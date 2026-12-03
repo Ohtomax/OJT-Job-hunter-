@@ -1,0 +1,263 @@
+# Data schema
+
+PostgreSQL on Supabase stores candidate-owned records and work state. Supabase Auth owns identities. Supabase Storage holds immutable CVs and generated letter PDFs in the private `candidate-files` bucket. This is a design contract for migrations after approval. The [API specification](SPECIFICATION.md) defines client field validation and the [system flows](SYSTEM_FLOW.md) define lifecycle transitions.
+
+## Relationship and identity
+
+```mermaid
+erDiagram
+    AUTH_USERS ||--o| PROFILES : owns
+    PROFILES ||--o{ CV_VERSIONS : uploads
+    PROFILES ||--o{ RULES : defines
+    PROFILES ||--o{ OPPORTUNITIES : discovers
+    OPPORTUNITIES ||--|{ LISTING_SOURCES : contains
+    OPPORTUNITIES ||--o| APPLICATIONS : qualifies
+    RULES ||--o{ APPLICATIONS : qualifies
+    CV_VERSIONS ||--o{ APPLICATIONS : grounds
+    APPLICATIONS ||--o{ DRAFTS : revises
+    APPLICATIONS ||--o| DISPATCHES : sends
+    DRAFTS ||--o| DISPATCHES : seals
+    PROFILES ||--o{ GMAIL_CONNECTIONS : connects
+    PROFILES ||--o{ OAUTH_ATTEMPTS : initiates
+    GMAIL_CONNECTIONS ||--o{ DISPATCHES : authorizes
+    DISPATCHES ||--o{ THREAD_MESSAGES : tracks
+    THREAD_MESSAGES ||--o{ ACTION_ITEMS : yields
+    PROFILES ||--o{ JOBS : owns
+    PROFILES ||--o{ DISCOVERY_CURSORS : checkpoints
+    PROFILES ||--o{ STORAGE_GRANTS : authorizes
+    JOBS o|--o{ STORAGE_GRANTS : bounds
+```
+
+### Column conventions
+
+- All application relations below reside in private schemas outside the Supabase Data API allowlist. Supabase manages the separate `auth.users` and `storage.objects` schemas. `profiles.user_id` is the UUID primary key and foreign key to `auth.users.id`. Provision the profile idempotently on first authenticated access.
+- **Owned row** in a table header adds `id uuid` PK, `user_id uuid` FK to `profiles.user_id`, and `created_at timestamptz` default database time. It also adds unique `(user_id, id)`, the target of every tenant-scoped FK. Generate UUIDs server-side except for client retry IDs on CV and rule creation. For those two tables the PK is the pair `(user_id, id)` so two candidates can independently choose the same retry ID. **Mutable** adds `version bigint` default 1, positive, incremented per committed change, and `updated_at timestamptz` default database time, maintained on writes. These are actual columns.
+- All listed columns are required unless marked `?` (nullable). All instants use `timestamptz`. Date-only source text stays separate from resolved instants. Enumerated text columns use database checks. Arrays are one-dimensional, have no null members, and default to empty unless specified. Object specifications for `jsonb` are closed, versioned by their producer and validated on write. Empty objects/arrays represent known empty collections. A null value represents missing or pending information.
+- Unless a stronger key is specified, a reference to an owned row uses `(user_id, referenced_id)` against `(user_id, id)`, with both columns included in the FK. Scope deeper relationships to their parent using the additional composite keys below. An authenticated subject, tenant path prefix and database ownership must agree before reading or writing a file.
+- Indexes below supplement PK/unique indexes. Index referencing FK columns beginning with `user_id` when the listed indexes do not already cover the same prefix. Physical index names are left to migrations. Referenced application evidence uses restrictive deletes. For approved erasure, clear nullable selection pointers and stop work before deleting descendants and Storage objects, then remove the identity. Retain a retryable restricted erasure manifest until all services confirm completion.
+
+## Candidate and rules
+
+### `profiles` — mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `user_id`, `created_at` | UUID PK/FK as above, and creation instant default now |
+| `full_name` | text?, null before setup, otherwise 1–120 trimmed characters. A resolved applicant name is required where a source template uses it. |
+| `time_zone` | text, validated IANA zone, default `Asia/Manila`. Used for presentation and future outbound quota windows. |
+| `daily_email_cap` | smallint, 0–100, default 10. Zero suspends dispatch. |
+| `active_cv_version_id` | uuid?, same-owner FK to `cv_versions`. Only a ready version may be activated. |
+| `quota_window_start`, `quota_window_end`, `quota_zone` | timestamptz?, timestamptz?, text?. Internal, set together under the profile lock. End is strictly later than start. |
+| `next_send_at` | timestamptz?, internal earliest account-wide allowed handoff after stagger. |
+
+Keep public preference edits versioned. Internal quota updates must preserve optimistic concurrency semantics. A candidate switches CVs by atomically changing the pointer. Historical drafts retain their own reference.
+
+### `cv_versions` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `original_filename`, `media_type` | text, sanitized basename and validated PDF or DOCX media type |
+| `object_key`, `byte_size`, `sha256` | text unique, bigint in 1–10,485,760, bytea exactly 32 bytes |
+| `request_digest` | bytea, 32 bytes over normalized creation metadata and file digest. Same ID and digest replay the accepted resource. A different digest conflicts. |
+| `parse_state` | text, one of `uploaded`, `processing`, `ready`, `failed`, default `uploaded` |
+| `extracted_text`, `structured_cv`, `parser_version` | text?, jsonb?, text?. Ready requires all three. Structured entries include stable evidence IDs, field kind, text and source page/paragraph or offset. Skills and project evidence must be individually addressable. |
+| `failure_code` | text?, safe machine-readable reason for a failed parse |
+
+Index `(user_id, created_at, id)`. Validate content, signature, archive expansion and scan before releasing artifacts for use. File bytes and successful extracted evidence are immutable for this version. A replacement upload receives a distinct ID.
+
+### `rules` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `name`, `enabled` | text 1–100 characters, boolean default true. Only enabled rules participate in qualification. |
+| `mode` | text, `approval_queue` or `auto_send`. Default `approval_queue`. |
+| `target_titles` | text[], at least one title |
+| `required_keywords`, `excluded_keywords`, `locations`, `work_modes` | text[] each. Work modes limited to `remote`, `hybrid`, `onsite`. Empty optional arrays impose no condition. |
+| `min_match_score`, `daily_email_cap` | smallint 0–100 each. Threshold defaults to 70 and rule cap to 5. Zero cap prevents sending under this rule. |
+| `request_digest` | bytea, 32 bytes over the original canonical create request, retained after edits for creation replay |
+
+Limit each array to 50 distinct normalized values of 1–120 trimmed characters and reject overlapping required/excluded keywords. Index enabled rules on `(user_id, created_at, id)`. Disable a used rule to preserve dispatch evidence.
+
+## Discovery, qualification and tailoring
+
+### `opportunities` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `company_normalized`, `role_normalized` | text, nonempty deterministic keys. Normalization follows the [matching contract](SPECIFICATION.md). Immutable once an application occupies the key. |
+| `company`, `title` | text, display values |
+| `first_seen_at`, `last_seen_at` | timestamptz, last greater than or equal to first |
+
+Unique `(user_id, company_normalized, role_normalized)`. The application FK targets a second unique key on `(user_id, id, company_normalized, role_normalized)`. Index `(user_id, last_seen_at, id)`. A nonmatch can retain provenance without an application. Duplicate listings from other platforms attach to the same opportunity.
+
+### `listing_sources` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `opportunity_id` | uuid FK to `opportunities` |
+| `platform`, `adapter_id`, `external_key` | text each. Platform is a registered board identifier such as `linkedin` or `jobstreet`. External key is provider listing ID or digest of canonical listing URL in a distinct key namespace. |
+| `listing_url`, `company`, `title`, `description` | text each, validated source HTTPS URL and normalized plain-text listing fields |
+| `location`, `work_mode` | text? each. Work mode uses the three rule values. Missing or ambiguous location/work mode stays null. |
+| `application_method`, `recruiter_email`, `portal_url` | text, text?, text?. Method is `direct_email` or `external_portal`. Direct requires a validated explicitly published email. Portal requires a validated posting/application URL. |
+| `subject_template`, `cover_letter_required`, `instructions` | text?, boolean?, jsonb. Preserve exact mandated subject string, source-labelled subject/recipient/letter instruction excerpts, required letter format, and employer questions with source references. Unknown letter requirements stay null until resolved. |
+| `content_sha256`, `posted_at`, `expires_at`, `first_seen_at`, `last_seen_at` | bytea (32 bytes), timestamptz?, timestamptz?, timestamptz, timestamptz. Preserve unknown publication/expiry dates as null. |
+| `availability` | text, `open`, `closed` or `unknown`. Explicit provider closure disables new sends from this source. |
+
+Unique `(user_id, adapter_id, external_key)` and `(user_id, opportunity_id, id)`. Index `(user_id, platform, opportunity_id)`. Upsert a source by its stable key. Historical application evidence is pinned before a later source edit. Conflicting instructions from distinct listings remain attributable to their source.
+
+### `applications` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `opportunity_id`, `company_normalized`, `role_normalized` | uuid, text, text. Composite FK includes the user and all three columns and must match the canonical opportunity. |
+| `rule_id`, `rule_version`, `cv_version_id`, `selected_source_id` | uuid FK to `rules`, bigint > 0, uuid FK to `cv_versions`, uuid FK to `listing_sources` within the same opportunity |
+| `rule_snapshot`, `source_snapshot`, `match_evidence`, `score_version`, `match_score` | jsonb, jsonb, jsonb, text, smallint 0–100. Record winning rule fields, listing revision/hash and instructions, hard-rule outcomes, distinct requirement phrases, supporting source spans and matched CV evidence IDs, scoring version and resulting score. |
+| `workflow` | text, `draft_pending`, `needs_review`, `queued`, `sending`, `delivery_unknown`, `sent`, `portal_ready`, `portal_submitted` or `closed` |
+| `derived_status`, `status_override` | text default `prospect`, text?. Allowed tracker vocabulary is `prospect`, `applied`, `replied`, `interview_invite`, `assessment`, `rejected`, `withdrawn`. The effective status is the override when present, otherwise the derived value. |
+| `status_message_id` | uuid?, FK to the same application's `thread_messages`. Points to the latest message supporting the derived reply outcome. Its provider instant and ID establish the comparison watermark. |
+| `current_draft_id`, `approved_draft_id` | uuid? each, FKs to `drafts` within this application. The approval pointer identifies the reviewed revision. |
+| `applied_at`, `last_reply_at`, `hold_reason` | timestamptz?, timestamptz?, text?. Applied instant comes only from provider acceptance or candidate-confirmed manual submission. Hold reason is a safe enum-like code. |
+
+**Duplicate boundary.** Unique `(user_id, company_normalized, role_normalized)` and unique `(user_id, opportunity_id)`. A worker inserts or reads the winner under concurrency and enqueues tailoring only for a new row. A closed, withdrawn, rejected or uncertain application retains the same key. A key collision on two real vacancies at one company/title deliberately shares one application in this release.
+
+Indexes support tracker access on `(user_id, workflow, created_at, id)`, `(user_id, effective status expression, id)`, `(user_id, match_score, id)`, `(user_id, applied_at, id)`, and `(user_id, created_at, id)`. Search company/title via the owner-scoped join to `opportunities`, with trigram indexes on normalized display search fields where substring search is required. The earliest open dated checklist item supplies `follow_up_due_at` at read time.
+
+### `drafts` — owned row, immutable revisions
+
+| Columns | Type and meaning |
+| --- | --- |
+| `application_id`, `revision`, `cv_version_id`, `source_id` | uuid FK to `applications`, positive integer, uuid FK to `cv_versions`, uuid FK to `listing_sources`. Creation checks the application opportunity and same pinned CV. |
+| `source_snapshot`, `template_version`, `model_version` | jsonb with source revision/hash, instructions and recipient provenance, text for generation policy/template, text? for actual provider/model |
+| `recipient`, `subject`, `body_text`, `cover_letter_text` | text? each. Direct email requires recipient, subject and body before eligibility. A required cover letter must be present. The portal packet carries copyable grounded text. |
+| `portal_answers`, `claim_citations`, `review_flags` | jsonb array of question/answer/provenance, jsonb array of claim → CV evidence/posting requirement, text[] of unresolved issues |
+| `letter_object_key`, `letter_filename`, `letter_sha256`, `letter_size` | text?, text?, bytea? (32 bytes), bigint? (> 0). All absent or all present. Represents final PDF bytes in Storage. |
+| `created_by` | text, `worker` or `candidate` |
+
+Unique `(user_id, application_id, revision)`, unique `(user_id, application_id, id)` for composite references. Enforce unique non-null letter keys. Allocate revision and switch application pointers under the application lock. Each edit creates a new immutable revision, clears any prior approval, and recomputes checks and required artifacts before sending. Source changes can select only an actual published source on the same opportunity.
+
+## Mail, replies and action items
+
+### `oauth_attempts` — owned row, server only
+
+| Columns | Type and meaning |
+| --- | --- |
+| `state_digest`, `verifier_ciphertext` | bytea unique (32-byte digest of a cryptographically random OAuth state), bytea? (authenticated encrypted PKCE verifier, erased on consumption) |
+| `browser_binding_digest`, `expires_at`, `consumed_at` | bytea (32-byte digest of a server-issued browser binding), timestamptz, timestamptz?. Expiry follows creation. |
+
+Index `(expires_at)` for cleanup. The callback locates one unexpired digest, verifies its originating browser binding and consumes the attempt exactly once under lock. The transaction returns its bound user and verifier only to the callback service. The return destination is fixed by deployment. Never retain an authorization code. A failed exchange requires a new attempt.
+
+### `gmail_connections` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `mailbox_email`, `scopes` | text, text[]. Verified Gmail mailbox identity from the authorized Gmail profile, canonicalized for lookup. Preserve actual granted scope names. |
+| `state`, `connected_at`, `disconnected_at`, `last_sync_at` | text (`connected`, `reauth_required`, `disconnected`), timestamptz, timestamptz?, timestamptz?. Last sync identifies the last successful tracked-mail synchronization for that connection. |
+| `token_ciphertext`, `wrapped_key`, `kms_key_ref`, `nonce`, `auth_tag`, `crypto_version` | bytea?, bytea?, text?, bytea?, bytea?, smallint?. Complete envelope while connected. AES-256-GCM authenticates ciphertext against connection and owner IDs with a fresh nonce per encryption. KMS wraps the data key with matching context. Rotate atomically. |
+
+Unique `(user_id, mailbox_email)` and unique active connection per user. Enforce unique active canonical mailbox globally to prevent multiple users dispatching through one mailbox, including during reauthorization. Acquiring a connection that belongs to another candidate fails opaquely. Reconnecting the same owner/mailbox can revive the historical binding. Atomically deactivate the prior binding when changing accounts. Disconnect clears the entire secret envelope, stops access and preserves historical receipt ownership. Limit status projection to mailbox, connection state, timestamps and granted capabilities. Access tokens remain transient. Gmail API IDs are opaque text scoped to their mailbox. [Gmail thread resource](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads)
+
+### `dispatches` — owned row, mutable delivery metadata, immutable sealed payload
+
+| Columns | Type and meaning |
+| --- | --- |
+| `application_id`, `draft_id`, `rule_id`, `gmail_connection_id` | uuid each, FKs to application, its exact draft revision, winning rule and authorized connection. Check the rule against the application at claim time. |
+| `state` | text, `in_flight`, `nonaccepted`, `unknown` or `accepted`. Applies to the latest authorized handoff for this intent. |
+| `rfc_message_id`, `sender`, `recipient`, `subject`, `body_text` | text each. Globally unique stable RFC Message-ID allocated before the first network call. Freeze envelope and exact subject/plain body being submitted. |
+| `cover_letter_text`, `attachment_manifest`, `payload_sha256` | text?, jsonb array, bytea (32 bytes). Ordered manifest contains kind, owning CV version or draft ID, immutable object key, filename, media type, byte length and SHA-256 per attachment. Require the pinned CV and the pinned PDF when instructed. |
+| `attempt_no`, `handoff_at`, `charge_window_start`, `charge_window_end`, `charge_zone`, `jitter_seconds` | positive integer, timestamptz each for handoff and both bounds, text, smallint 0–120. Persist before allowing the single designated worker to call Gmail. |
+| `rejection_history`, `last_error_code` | jsonb array default empty of definitively rejected attempts with attempt number, instant, charge window and safe proof/reason code, text?. Redact provider bodies. |
+| `gmail_message_id`, `gmail_thread_id`, `accepted_at`, `last_reconciled_at` | text?, text?, timestamptz?, timestamptz?. Accepted requires both IDs and accepted instant. |
+| `sync_status`, `last_sync_at` | text (`pending`, `current`, `unavailable`, default `pending`), timestamptz?. Scope this freshness evidence to the dispatch's own thread. Advance sync time only after a complete successful read/merge. |
+
+Unique `(user_id, application_id)`, unique `(user_id, application_id, id)`, unique `(user_id, gmail_connection_id, id)`. Unique non-null `(gmail_connection_id, gmail_message_id)`. Index `(gmail_connection_id, gmail_thread_id)`, `(user_id, charge_window_start, state, rule_id)`, and unresolved `(state, last_reconciled_at, id)`. Delivery metadata updates are guarded by prior state and attempt number. An accepted dispatch is irreversible. A Gmail thread may contain multiple application conversations. If an observed thread cannot be attributed uniquely, hold for review and never attach its contents to a different application by guesswork.
+
+### `thread_messages` — owned row, immutable observed mail, mutable extraction state
+
+| Columns | Type and meaning |
+| --- | --- |
+| `application_id`, `dispatch_id`, `gmail_connection_id` | uuid, tied by composite FKs to the same dispatch, application and mailbox |
+| `gmail_message_id`, `gmail_thread_id`, `rfc_message_id` | text, text, text?. Require the observed thread to match its accepted dispatch. |
+| `direction`, `sender`, `recipients`, `subject`, `body_text`, `provider_time` | text (`outbound` or `inbound`), text, text[], text, text, timestamptz. Store a safe text rendering of all correlated messages in chronological order, including the candidate's later sent replies. |
+| `attachments`, `body_state` | jsonb array of attachment filename, MIME type and byte size, text (`complete` or `unavailable`). Preserve explicit unavailable markers. Recruiter attachment bytes are outside the tracked thread record. |
+| `parse_state`, `parser_version`, `classification`, `extraction`, `processed_at` | text (`pending`, `complete`, `needs_review`, `failed`, `skipped`), text?, text? (allowlisted reply outcome), jsonb? (evidence spans, confidence or ambiguity, extracted item keys), timestamptz? |
+
+Unique `(gmail_connection_id, gmail_message_id)` and `(user_id, application_id, id)`. Index `(user_id, application_id, provider_time, gmail_message_id)`. Ignore duplicate provider IDs. Parse only relevant inbound human replies. Match the original sent message to the immutable dispatch. Strip scripts and remote resources while converting HTML to text. Show an unavailable marker when access to a tracked message is lost. No whole-mailbox body collection.
+
+### `action_items` — owned row, mutable
+
+| Columns | Type and meaning |
+| --- | --- |
+| `application_id`, `thread_message_id` | uuid each. FK to `applications` and composite FK to `thread_messages` scoped to this application. |
+| `item_key`, `kind`, `label`, `evidence_quote` | text each. Stable key within the source message, category (`document` or `next_step`), candidate-readable task, exact grounded source excerpt. |
+| `due_text`, `due_at`, `due_zone` | text?, timestamptz?, text?. Keep source wording. Reliable date-only requests resolve at the end of the named date in the candidate zone. Ambiguous deadlines keep only their text. |
+| `done`, `completed_at` | boolean default false, timestamptz?. Set or clear together on version-checked candidate action. |
+
+Unique `(user_id, thread_message_id, item_key)`. Partial index on `(user_id, application_id, due_at)` for open items with a due instant and another on `(user_id, due_at, application_id)` for the due filter. Extraction retries merge by key and preserve manually completed items. Candidate-facing action types and labels must be attributable to an inbound message.
+
+## Durable background work
+
+### `jobs` — owned row, mutable, server only
+
+| Columns | Type and meaning |
+| --- | --- |
+| `kind`, `dedupe_key`, `payload` | text (registered worker kind), text, jsonb with typed identifiers and revision/watermark. Payload carries pointers and expected versions only. |
+| `state`, `available_at`, `attempts`, `max_attempts` | text (`pending`, `running`, `succeeded`, `dead`), timestamptz, nonnegative integer default 0, positive integer. |
+| `lease_token`, `lease_until` | uuid?, timestamptz?. Required together only when running. |
+| `last_error_code`, `finished_at` | text?, timestamptz?. Store a sanitized reason on retry/dead-letter and terminal time on success/exhaustion. |
+
+Unique `(user_id, kind, dedupe_key)`. Example logical keys are CV ID for parsing, rule/time bucket for scans, source hash plus rule and CV version for qualification, application/draft revision for rendering or dispatch, and mailbox/message ID for reply extraction. Repeated polling and reconciliation use successive scheduled time buckets. Index `(kind, available_at, id)` for pending work and `(lease_until, id)` for running work. Handlers resolve each referenced row against leased `user_id` and verify type, parent, and version before effect. Keep domain uniqueness after expiring finished jobs.
+
+### `discovery_cursors` — owned row, mutable, server only
+
+| Columns | Type and meaning |
+| --- | --- |
+| `rule_id`, `rule_version`, `adapter_id` | uuid FK to `rules`, positive bigint, text for the authorized connector |
+| `query_digest`, `cursor_value`, `last_success_at`, `last_error_code` | bytea (32-byte digest of normalized query), text? (opaque page/watermark), timestamptz?, text? |
+
+Unique `(user_id, rule_id, rule_version, adapter_id, query_digest)`. Checkpoint a fetched page only in the transaction that persists its sources and enqueues dependent work. An interrupted or invalidated cursor can restart from a bounded provider window and rely on source/application uniqueness. Gmail polls known accepted threads independently, deduplicating by provider message ID.
+
+### `storage_grants` — owned row, server only
+
+| Columns | Type and meaning |
+| --- | --- |
+| `service_auth_uid` | uuid FK to `auth.users.id`. Must identify the deployment's dedicated allowlisted Storage workload identity for this capability. The candidate owner's UUID is carried separately in `user_id`. |
+| `bucket_id`, `object_key`, `operation` | text each. Bucket is `candidate-files`, object key must start with the exact owner UUID as its first path segment. Operation is `read`, `create` or `delete`. No wildcard or prefix grant. |
+| `job_id`, `lease_token` | uuid? each, required together for job-originated operations. Same-owner FK to `jobs`. Capture the issuing lease token and recheck it for current validity. |
+| `expires_at` | timestamptz, strictly after database issuance time, limited to the operation's short configured maximum and any worker lease expiry. |
+
+Index `(service_auth_uid, bucket_id, object_key, operation, expires_at)` and `(expires_at)` for cleanup. Issue a grant only after validating the candidate's requested reference or the current worker's job, asset and lease. A Storage RLS helper with fixed search path and limited privileges returns only a boolean for the current service Auth identity, bucket, exact object, operation, owner prefix, unexpired grant, and still-current lease when applicable. Candidate accounts cannot provision a workload identity or call the issuing routine. A service may remove its completed grant early. Periodically purge expired grants.
+
+## Row-level security and privileges
+
+Enable and force RLS on every application table named above. Schema owner/migrator is offline for normal operations. Runtime logins have no ownership, superuser or `BYPASSRLS` rights. Candidate browsers, Supabase `anon` and Supabase `authenticated` roles have no direct application-schema or mutation grants. Express verifies a Supabase JWT and sets its subject transaction-locally inside a pooled database transaction. An unset subject denies access. Never accept the subject as a request field. Use read-only safe column projections and bounded mutation routines. Routine ownership and search paths must preserve RLS, with execute revoked from public. A worker obtains a job-specific, transaction-local subject via a scoped claim. Separate capabilities guard scanning, mail secrets, writing drafts, reconciling mail, and checklist extraction. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security)
+
+The table lists allowed operations. Every candidate read, insert, update or removal enforces same-owner checks on existing and new rows. Internal writers enforce the same tenant boundary plus the indicated state/lease checks. All unlisted operations are denied. Cross-tenant scheduler access is limited to purpose-bound routines for selecting due work, recording leases and scheduling the next unit. Scheduler results contain only the job authority and identifiers required for that task.
+
+| Table | Express acting for verified candidate | Scoped internal capability |
+| --- | --- | --- |
+| `profiles` | Read safe personal fields, provision own profile, update allowed preferences and activate ready owned CV | Read qualification settings. Lock/update quota and stagger only in dispatch. |
+| `cv_versions` | Create owned version through upload, read its safe parse/file metadata and extracted preview | Parse worker reads original, writes extraction once and updates parse state. |
+| `rules` | Create, read and edit own rule through validation | Read eligible rules, compare versions on qualify/send. |
+| `opportunities` | Read own summary via tracker | Discovery inserts/merges normalized opportunity. |
+| `listing_sources` | Read eligible published listing fields for own tracker/drawer | Discovery upserts provenance under stable keys. |
+| `applications` | Read own tracker rows. Versioned routines edit permitted status/selection, close, approve or record portal submission. | Qualification creates. Tailoring, dispatch and reply workers advance only their allowed transitions. |
+| `drafts` | Read versions in own application and request a revised version | Tailoring/editor service appends validated revision with immutable asset and advances pointer. |
+| `oauth_attempts` | Initiate bound attempt only | Callback consumes exactly one bound attempt by state and browser binding, expiry worker purges. |
+| `gmail_connections` | Read secret-free connection status via projection. Initiate or disconnect own binding. | OAuth/token capability writes envelopes or reads a bound envelope for authorized mail operations. Polling/extraction never returns tokens to clients. |
+| `dispatches` | Read own safe audit projection including exact sent content and attachment identities | Dispatch claims and updates fenced attempt. Reconciliation may record only verified receipt or continued uncertainty. |
+| `thread_messages` | Read sanitized text and safe metadata for own correlated application | Poller appends messages, parser updates extraction fields only for its claimed inbound row. |
+| `action_items` | Read own checklist, change only completion through versioned action | Parser upserts grounded items while preserving manual completion. |
+| `jobs` | No table reads or direct writes. A bounded domain mutation can enqueue its corresponding job. | Scheduler claims due work, worker renews and resolves only its lease, dead-letter operations are audited. |
+| `discovery_cursors` | No access | Claimed discovery adapter reads/updates only its bound owner, rule, revision and adapter. |
+| `storage_grants` | No table reads or direct writes. An authorized file routine may issue one grant for one owned object and operation. | A job-bound routine issues scoped grants. A restricted helper checks an exact grant on behalf of Storage. A maintenance routine expires grants. |
+
+**Storage.** Keep `candidate-files` private. Originals use a server-generated immutable path beneath `{user_id}/cv/{cv_version_id}/`. Letters use `{user_id}/letters/{application_id}/{draft_id}/`. Use fixed safe basenames, MIME validation and no-overwrite creation. Each workload uses its own ordinary Supabase Auth identity. Storage RLS maps object SELECT to a read grant, INSERT to a create grant and DELETE to a delete grant, and denies UPDATE. If an operation also requires SELECT, authorize that exact read separately. Express checks the application's ownership and its CV/draft reference, then uses a read grant to sign only that object for at most five minutes. A signed link already issued remains usable until expiry. Keep unrestricted service credentials outside request/worker runtimes. A staged but unreferenced object can be deleted only after checking outstanding writes, a grace period and reference absence. Preserve a still-referenced CV or PDF during replacement/disconnect. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
+
+## Transaction and recovery contracts
+
+1. **Deduplication and source pinning.** Resolve the canonical opportunity and stable listing in one transaction. Treat a uniqueness conflict as an existing resource, even for different connectors or rules. Pin a qualifying application to a source revision, CV version and rule snapshot. Pre-handoff source reselection records fresh evidence and requires fresh content validation and approval as applicable. Never free a dedupe key by changing tracker status.
+2. **Authorization and race ordering.** Version-check all candidate edits and apply jobs with an expected application/draft version. Lock relevant rows in a common order for dispatch, approval, rule changes, disconnect and closing. One order is profile, rule, connection, application, dispatch. Recheck all eligibility after obtaining locks. Cap changes, disconnect, changed source instructions, stale approvals and cancellation must win or lose at a specific transaction boundary.
+3. **Quota accounting.** Resolve a half-open civil-day window from the database clock and candidate quota zone, including 23/25-hour clock-change dates. Under the locked profile, count `in_flight`, `unknown` and `accepted` charges in that window for the user and then for the winning rule. Both counts must be strictly below their respective caps. A preflight failure consumes no charge. A zone edit leaves the current bounds intact. At the next rollover adopt the new zone. The first transition window ends at the first midnight in the new zone at or after a full quota day from the previous reset, preventing a shortened reset. Persist new bounds before admitting work. Do not advance early on cap or preference edits.
+4. **Irreversible handoff.** With quota, minimum stagger, current candidate/rule/CV/source, connection, approved revision where applicable and attachment bytes verified, seal the dispatch and its charge, set `workflow=sending`, and persist `next_send_at` at handoff plus five minutes plus its sampled 0–120 second jitter. Commit before calling Gmail, release locks, and allow only the originating claimant one network submission. Disable implicit HTTP/SDK send retries. Only definite provider non-acceptance of that request permits reuse of the same sealed intent. Append rejection evidence, release the charge, recheck limits and place a fresh charge for the retry window. Rejection preserves minimum stagger. If the exact sealed draft is no longer eligible and a material change is required, set `needs_review` with `sealed_payload_changed` and block future Gmail handoffs for this application. The candidate may close it or select a documented external portal only when all attempts have definitive rejection evidence. An uncertain application remains fenced. [System flows](SYSTEM_FLOW.md)
+5. **Lost provider outcome.** An expired sending lease, timeout after an attempted send, ambiguous provider failure, or crash before receipt persistence leaves the charge and the unique intent intact. Move to `delivery_unknown`. Search the original authenticated mailbox for the stable RFC Message-ID and verify sender, recipient, and payload evidence before accepting a single result. No result or multiple/conflicting results leave the intent blocked. Never infer non-acceptance from absence. Store the returned Gmail IDs, original accepted time, workflow, applied status and first thread-sync job in one transaction. A transaction replay converges on the same receipt.
+6. **Reply ingestion.** Insert observed message and extraction job atomically. Record validated classifications, evidence, checklist upserts and the monotonic message watermark together. Replaying an older message cannot undo a newer classification, a manual status override, or human checklist completion. Resolve chronology by `provider_time` then opaque message ID for a stable tie-break. Retry parser/network failure independently of mail sending. Archiving an application or unlinking Gmail preserves its existing tracker audit subject to the retention and erasure contract.
