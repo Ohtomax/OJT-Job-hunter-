@@ -17,7 +17,7 @@ import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
 import { createQualificationWorker } from "./handlers/qualification-job.js";
 import { fixtureTailoring } from "./handlers/application-packet.js";
-import { createPrivateTailoring } from "./adapters/private-inference.js";
+import { createPrivateReplyExtraction, createPrivateTailoring } from "./adapters/private-inference.js";
 import { createTailoringWorker } from "./handlers/tailoring-job.js";
 import { createFixtureGmail, createGmailTransport } from "./adapters/gmail-send.js";
 import { createDispatchWorker } from "./handlers/dispatch-job.js";
@@ -26,11 +26,13 @@ import { searchSentApplication } from "./adapters/gmail-reconciliation.js";
 import { createReconciliationWorker } from "./handlers/reconcile-job.js";
 import { readGmailThread } from "./adapters/gmail-thread.js";
 import { createThreadPollWorker } from "./handlers/thread-poll-job.js";
+import { createReplyWorker } from "./handlers/reply-extraction-job.js";
+import { fixtureReply } from "./handlers/reply-evidence.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -57,6 +59,7 @@ const gmailSettings = z.object({
   GOOGLE_CLIENT_ID: z.string().trim().min(1), GOOGLE_CLIENT_SECRET: z.string().min(1),
   OAUTH_KMS_KEY_ARN: z.string().trim().min(1), AWS_REGION: z.string().trim().min(1),
 });
+const modelSettings = z.object({ MODEL_ENDPOINT: z.url({ protocol: /^https$/ }), AWS_REGION: z.string().trim().min(1) });
 
 function readSettings<Value>(schema: z.ZodType<Value>): Value {
   const parsed = schema.safeParse(process.env);
@@ -125,6 +128,9 @@ try {
           return recovery.runOne();
         };
       }
+    } else if (data.WORKER_CAPABILITY === "extract_reply") {
+      const settings = data.INTEGRATION_MODE === "fixture" ? null : readSettings(modelSettings);
+      perform = createReplyWorker(pool, settings ? createPrivateReplyExtraction(settings.MODEL_ENDPOINT, settings.AWS_REGION) : fixtureReply);
     } else {
       const settings = readSettings(storageSettings);
       secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
@@ -134,7 +140,7 @@ try {
       });
       if (data.WORKER_CAPABILITY === "tailoring") {
         const infer = data.INTEGRATION_MODE === "fixture" ? fixtureTailoring : createPrivateTailoring(
-          readSettings(z.object({ MODEL_ENDPOINT: z.url({ protocol: /^https$/ }) })).MODEL_ENDPOINT, settings.AWS_REGION,
+          readSettings(modelSettings).MODEL_ENDPOINT, settings.AWS_REGION,
         );
         perform = createTailoringWorker(pool, storage, infer);
       } else if (data.WORKER_CAPABILITY === "dispatch") {

@@ -64,6 +64,8 @@ Run the recovery worker with `WORKER_CAPABILITY=reconcile` and an `ojt_reconcile
 
 Run `WORKER_CAPABILITY=poll_thread` with an `ojt_mail_poll` database login to synchronize accepted Gmail threads in their original mailbox. Polling keeps the last successful thread time and observed conversation when Gmail access is unavailable. [Gmail thread retrieval](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get)
 
+Run `WORKER_CAPABILITY=extract_reply` with an `ojt_reply` database login. The private model endpoint receives `extract_reply_v1` with the current reply text and returns a proposed decision and actions with exact evidence quotes. The worker verifies the quotes and resolves unambiguous dates before changing the tracker.
+
 1. After the corresponding services are implemented, start `npm run dev:api`, `npm run dev:worker` and `npm run dev:web` in separate terminals. Open `http://localhost:5173`. The API listens on port 3000 by default. Check `GET /health/ready`, create and confirm a development account, upload a sample CV, activate the parsed version and create an approval-queue rule. A fixture listing should then appear in the tracker. Stop each process with Ctrl+C.
 2. For a live integration test, select the sandbox integration profile, register the exact Express callback URL in a separate Google Cloud OAuth web client, enable the Gmail API and add the test account to the OAuth consent configuration. Supply an authorized feed, private inference endpoint, development KMS key and test mailbox. The sandbox transport restricts recipients to the explicit test allowlist. Use a controlled recipient and confirm the same message/thread identifiers in Gmail and in the tracker.
 
