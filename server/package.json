@@ -7,6 +7,8 @@
     "./candidate-storage": "./dist/integrations/candidate-storage.js",
     "./database": "./dist/integrations/database.js",
     "./letter-pdf": "./dist/integrations/letter-pdf.js",
+    "./kms-data-keys": "./dist/integrations/kms-data-keys.js",
+    "./token-envelope": "./dist/modules/gmail/token-envelope.js",
     "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js",
     "./redis-rate-store": "./dist/integrations/redis-rate-store.js"
   },

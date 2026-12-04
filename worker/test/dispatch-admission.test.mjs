@@ -41,7 +41,13 @@ test("leased PostgreSQL admission serializes quotas and preserves stagger and se
 }, async context => {
   const admin = fixture("ojt_fixture");
   const worker = fixture("ojt_dispatch_fixture");
-  context.after(() => Promise.all([admin.end(), worker.end()]));
+  const dispatchFixture = await admin.connect();
+  await dispatchFixture.query("select pg_advisory_lock(61205000600)");
+  context.after(async () => {
+    await dispatchFixture.query("select pg_advisory_unlock(61205000600)");
+    dispatchFixture.release();
+    await Promise.all([admin.end(), worker.end()]);
+  });
 
   async function account(profileCap, ruleCap) {
     const owner = randomUUID(), mailbox = randomUUID(), rule = randomUUID(), cv = randomUUID();

@@ -9,6 +9,7 @@
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-kms": "3.1184.0",
     "@aws-sdk/client-secrets-manager": "3.1184.0",
     "@aws-sdk/credential-provider-node": "3.972.100",
     "@ojt-job-hunter/domain": "0.1.0",

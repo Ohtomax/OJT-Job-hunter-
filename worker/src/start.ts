@@ -1,9 +1,12 @@
 import { resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
 import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { KMSClient } from "@aws-sdk/client-kms";
 import { createCandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
 import { createCvOrphanSweep } from "@ojt-job-hunter/server/cv-orphan-sweep";
 import { createDatabasePool } from "@ojt-job-hunter/server/database";
+import { createKmsDataKeys } from "@ojt-job-hunter/server/kms-data-keys";
+import { createTokenEncryption } from "@ojt-job-hunter/server/token-envelope";
 import { createRedisRateStore } from "@ojt-job-hunter/server/redis-rate-store";
 import { createClient } from "redis";
 import { z } from "zod";
@@ -16,11 +19,13 @@ import { createQualificationWorker } from "./handlers/qualification-job.js";
 import { fixtureTailoring } from "./handlers/application-packet.js";
 import { createPrivateTailoring } from "./adapters/private-inference.js";
 import { createTailoringWorker } from "./handlers/tailoring-job.js";
+import { createFixtureGmail, createGmailTransport } from "./adapters/gmail-send.js";
+import { createDispatchWorker } from "./handlers/dispatch-job.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -58,6 +63,7 @@ try {
   pool.on("error", () => console.error("A worker database connection became unavailable."));
   const maintenance = data.WORKER_CAPABILITY === "storage_maintenance";
   let secretManager: SecretsManagerClient | undefined;
+  let kms: KMSClient | undefined;
   let redis: ReturnType<typeof createClient> | undefined;
 
   const stopping = new AbortController();
@@ -98,6 +104,24 @@ try {
           readSettings(z.object({ MODEL_ENDPOINT: z.url({ protocol: /^https$/ }) })).MODEL_ENDPOINT, settings.AWS_REGION,
         );
         perform = createTailoringWorker(pool, storage, infer);
+      } else if (data.WORKER_CAPABILITY === "dispatch") {
+        if (data.INTEGRATION_MODE === "fixture") {
+          perform = createDispatchWorker(pool, { storage, allows: recipient => recipient.endsWith(".test"), ...createFixtureGmail() });
+        } else {
+          const google = readSettings(z.object({
+            GOOGLE_CLIENT_ID: z.string().trim().min(1), GOOGLE_CLIENT_SECRET: z.string().min(1), OAUTH_KMS_KEY_ARN: z.string().trim().min(1),
+          }));
+          const allowlist = data.INTEGRATION_MODE === "sandbox" ? new Set(readSettings(z.object({
+            TEST_RECIPIENT_ALLOWLIST: z.string().transform(value => value.split(",").map(email => email.trim().toLowerCase()))
+              .pipe(z.array(z.email()).min(1).max(100)),
+          })).TEST_RECIPIENT_ALLOWLIST) : null;
+          kms = new KMSClient({ region: settings.AWS_REGION, maxAttempts: 2 });
+          const gmail = createGmailTransport({ clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET });
+          perform = createDispatchWorker(pool, {
+            storage, allows: recipient => allowlist === null || allowlist.has(recipient.toLowerCase()), send: gmail.send,
+            access: { encryption: createTokenEncryption(createKmsDataKeys(kms), google.OAUTH_KMS_KEY_ARN), exchange: gmail.access },
+          });
+        }
       } else {
         perform = maintenance ? createCvOrphanSweep(pool, storage)
           : createCvParseJob(pool, storage, createClamScanner(settings.CLAMSCAN_PATH || "clamscan"));
@@ -114,6 +138,7 @@ try {
       }
     }
   } finally {
+    kms?.destroy();
     secretManager?.destroy();
     if (redis?.isOpen) redis.destroy();
     await pool.end();
