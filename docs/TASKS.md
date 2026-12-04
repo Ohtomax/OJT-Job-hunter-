@@ -12,7 +12,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 - [x] **0.4 Establish the mail evidence schema.** Create `oauth_attempts`, `gmail_connections`, `dispatches`, `thread_messages` and `action_items`. **DoD** The database rejects a second dispatch for an application, a mismatched owner/parent for reply evidence, and a duplicate action key for the same source message.
 - [x] **0.5 Establish durable scheduling.** Create `jobs` and `discovery_cursors` and their claim, expiry and checkpoint indexes. **DoD** Duplicate logical work coalesces, expired work can be reclaimed, and a stale lease cannot commit over its successor.
 - [x] **0.6 Enforce database isolation.** Create the lease-bound `storage_grants` relation and apply the per-table RLS and role grants, including those for `profiles`, `gmail_connections` and `jobs`. **DoD** Every application-owned table has RLS enforced. Tests as anonymous, candidate A, candidate B and each workload verify the permissions matrix, including pooled connections with no subject.
-- [ ] **0.7 Provision file access.** Create the private candidate bucket and bind its object policies to `storage_grants`. **DoD** Authorized workloads can perform one permitted operation on the declared object. Another tenant, an expired grant, a different key, a direct browser write and a bucket listing are denied.
+- [x] **0.7 Provision file access.** Create the private candidate bucket and bind its object policies to `storage_grants`. **DoD** Authorized workloads can perform one permitted operation on the declared object. Another tenant, an expired grant, a different key, a direct browser write and a bucket listing are denied.
 
 ## Phase 1 — Core authentication and API
 

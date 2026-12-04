@@ -4,7 +4,7 @@ OJT Job Hunter helps a candidate apply to jobs and internships and keep track of
 
 Each company and role gets one application record per candidate, even when several boards list it. From that row, the candidate can inspect the original listing, the exact material sent, the Gmail conversation, and outstanding documents. A portal-only listing gets a copy-ready application packet for the candidate to submit. The tracker can export its filtered rows to CSV or XLSX.
 
-**Project status — Phase 0, local workspace setup.** The design baseline is approved. The remaining phases require separate approval.
+**Project status — Phase 0 migrations and local workspace.** The Phase 1 API and candidate session work follows this database foundation.
 
 ## Specification index
 
@@ -44,11 +44,16 @@ node --env-file=worker/.env scripts/check-config.mjs worker
 
 For a shell with the selected workspace variables already set, run `npm run config:check -- client`, substituting `server`, `worker` or `migration` as needed. The check verifies local configuration. Use the API’s planned `GET /health/ready` probe to check database connectivity after it is implemented.
 
+### Development database setup
+
+The checked-in [Supabase migrations](supabase/migrations/) contain the Phase 0 schema, role grants, RLS and private Storage bucket. As the operator, review the target project and apply the migrations to an isolated Supabase development instance. The Storage migration requires the operation-aware helpers from the Supabase Storage version serving that project. Provision separate runtime logins with the applicable `ojt_*` capabilities and separate Storage Auth users with operator-managed `app_metadata.ojt_storage_role` values of `api` or `worker`. Keep every private application schema outside the Data API allowlist.
+
 ### Planned development startup
 
-1. Once migration support is implemented, run `npm run db:migrate` against the development project. The Phase 0 bootstrap applies the reviewed schema, RLS/grants and private bucket policies, and provisions restricted runtime identities. Review the target project reference before the migration. Local fixture mode exercises discovery, model calls and Gmail outcomes with synthetic records.
-2. Start `npm run dev:api`, `npm run dev:worker` and `npm run dev:web` in separate terminals. Open `http://localhost:5173`. The API listens on port 3000 by default. Check `GET /health/ready`, create and confirm a development account, upload a sample CV, activate the parsed version and create an approval-queue rule. A fixture listing should then appear in the tracker. Stop each process with Ctrl+C.
-3. For a live integration test, select the sandbox integration profile, register the exact Express callback URL in a separate Google Cloud OAuth web client, enable the Gmail API and add the test account to the OAuth consent configuration. Supply an authorized feed, private inference endpoint, development KMS key and test mailbox. The sandbox transport restricts recipients to the explicit test allowlist. Use a controlled recipient and confirm the same message/thread identifiers in Gmail and in the tracker.
+1. After the corresponding services are implemented, start `npm run dev:api`, `npm run dev:worker` and `npm run dev:web` in separate terminals. Open `http://localhost:5173`. The API listens on port 3000 by default. Check `GET /health/ready`, create and confirm a development account, upload a sample CV, activate the parsed version and create an approval-queue rule. A fixture listing should then appear in the tracker. Stop each process with Ctrl+C.
+2. For a live integration test, select the sandbox integration profile, register the exact Express callback URL in a separate Google Cloud OAuth web client, enable the Gmail API and add the test account to the OAuth consent configuration. Supply an authorized feed, private inference endpoint, development KMS key and test mailbox. The sandbox transport restricts recipients to the explicit test allowlist. Use a controlled recipient and confirm the same message/thread identifiers in Gmail and in the tracker.
+
+The planned `npm run db:migrate` command is an operator entry point for the same development migrations.
 
 ### Environment inputs
 
