@@ -69,7 +69,7 @@ The variable names below are the environment contract. A value with a `VITE_` pr
 | Client | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY` | Public development project URL and publishable key for Supabase Auth |
 | API | `PORT`, `WEB_ORIGIN`, `API_PUBLIC_ORIGIN` | API port, exact allowed frontend origin, canonical external API origin. Local values use ports 3000, 5173 and 3000 respectively. |
 | API | `SUPABASE_JWT_AUDIENCE` | Expected user-token audience, `authenticated`. Derive the trusted issuer and JWKS URL from the configured project URL. |
-| API and worker | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `STORAGE_IDENTITY_SECRET_REF` | Project and reference to the component’s server-only Storage identity credentials. Use separate identities and bucket policies as specified in the architecture. |
+| API and worker | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `STORAGE_IDENTITY_SECRET_REF` | Supabase project and Secrets Manager reference for the component’s server-only Storage identity. The secret contains `email` and `password` fields. Configure `AWS_REGION` for the reference and use separate API and worker identities. |
 | API and worker | `DATABASE_URL` | Separate least-privilege PostgreSQL login for each process. Require TLS with full verification. |
 | API, worker and schema bootstrap | `DATABASE_CA_FILE` | Trusted PostgreSQL CA path |
 | Schema bootstrap only | `MIGRATION_DATABASE_URL` | Privileged development migration connection. Exclude from API and worker environments. |

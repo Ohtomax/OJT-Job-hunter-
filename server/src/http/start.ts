@@ -2,6 +2,7 @@ import { resolve } from "node:path";
 import { isIP } from "node:net";
 import { createClient } from "redis";
 import { KMSClient } from "@aws-sdk/client-kms";
+import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { z } from "zod";
 import { createDatabasePool } from "../integrations/database.js";
 import { createSupabaseAuthenticator } from "../middleware/candidate-auth.js";
@@ -10,6 +11,7 @@ import { createGoogleMailAuth, revokeGoogleGrant } from "../integrations/google-
 import { createKmsDataKeys } from "../integrations/kms-data-keys.js";
 import { createConsentService } from "../modules/gmail/consent-service.js";
 import { createTokenEncryption } from "../modules/gmail/token-envelope.js";
+import { createCandidateStorage } from "../integrations/candidate-storage.js";
 import { createApp } from "./app.js";
 
 const config = z.object({
@@ -22,6 +24,8 @@ const config = z.object({
   WEB_ORIGIN: z.url({ protocol: /^https?$/ }).refine(value => new URL(value).origin === value),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]),
+  STORAGE_IDENTITY_SECRET_REF: z.string().trim().optional(),
+  AWS_REGION: z.string().trim().optional(),
   TRUST_PROXY_CIDRS: z.string().optional().transform(input => input?.trim() ? input.split(",").map(part => part.trim()) : [])
     .refine(entries => entries.every((entry) => {
       const [address, prefix] = entry.split("/");
@@ -74,6 +78,12 @@ try {
   });
   const google = googleConfig?.data;
   const kms = google && new KMSClient({ region: google.AWS_REGION, maxAttempts: 2 });
+  const secrets = data.STORAGE_IDENTITY_SECRET_REF && data.AWS_REGION
+    ? new SecretsManagerClient({ region: data.AWS_REGION, maxAttempts: 2 }) : undefined;
+  const storage = secrets && data.STORAGE_IDENTITY_SECRET_REF ? createCandidateStorage({
+    url: data.SUPABASE_URL, publishableKey: data.SUPABASE_PUBLISHABLE_KEY,
+    secretRef: data.STORAGE_IDENTITY_SECRET_REF, secretManager: secrets, purpose: "api",
+  }) : undefined;
   const encryption = google && kms && createTokenEncryption(createKmsDataKeys(kms), google.OAUTH_KMS_KEY_ARN);
   const googleConsent = google && encryption && {
     secureCookie: google.GOOGLE_REDIRECT_URI.startsWith("https://"),
@@ -86,6 +96,7 @@ try {
     webOrigin: data.WEB_ORIGIN, trustedProxies: data.TRUST_PROXY_CIDRS,
     googleConsent,
     gmailRevocation: encryption && { encryption, revoke: revokeGoogleGrant },
+    cvStorage: storage,
   }).listen(data.PORT);
   function disconnectRedis() {
     if (redis.isOpen) redis.destroy();
@@ -94,12 +105,14 @@ try {
     console.error("The API could not listen on its configured port.");
     disconnectRedis();
     kms?.destroy();
+    secrets?.destroy();
     void pool.end().finally(() => { process.exitCode = 1; });
   });
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => listener.close(() => {
       disconnectRedis();
       kms?.destroy();
+      secrets?.destroy();
       void pool.end();
     }));
   }
