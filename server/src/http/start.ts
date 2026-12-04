@@ -6,7 +6,7 @@ import { z } from "zod";
 import { createDatabasePool } from "../integrations/database.js";
 import { createSupabaseAuthenticator } from "../middleware/candidate-auth.js";
 import { createRedisRateStore } from "../integrations/redis-rate-store.js";
-import { createGoogleMailAuth } from "../integrations/google-mail-auth.js";
+import { createGoogleMailAuth, revokeGoogleGrant } from "../integrations/google-mail-auth.js";
 import { createKmsDataKeys } from "../integrations/kms-data-keys.js";
 import { createConsentService } from "../modules/gmail/consent-service.js";
 import { createTokenEncryption } from "../modules/gmail/token-envelope.js";
@@ -74,16 +74,18 @@ try {
   });
   const google = googleConfig?.data;
   const kms = google && new KMSClient({ region: google.AWS_REGION, maxAttempts: 2 });
-  const googleConsent = google && kms && {
+  const encryption = google && kms && createTokenEncryption(createKmsDataKeys(kms), google.OAUTH_KMS_KEY_ARN);
+  const googleConsent = google && encryption && {
     secureCookie: google.GOOGLE_REDIRECT_URI.startsWith("https://"),
     service: createConsentService(pool, createGoogleMailAuth({
       clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET, redirectUri: google.GOOGLE_REDIRECT_URI,
-    }), createTokenEncryption(createKmsDataKeys(kms), google.OAUTH_KMS_KEY_ARN)),
+    }), encryption),
   };
   const listener = createApp({
     pool, authenticate, rateStore: createRedisRateStore(redis),
     webOrigin: data.WEB_ORIGIN, trustedProxies: data.TRUST_PROXY_CIDRS,
     googleConsent,
+    gmailRevocation: encryption && { encryption, revoke: revokeGoogleGrant },
   }).listen(data.PORT);
   function disconnectRedis() {
     if (redis.isOpen) redis.destroy();

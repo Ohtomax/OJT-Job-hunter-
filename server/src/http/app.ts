@@ -8,16 +8,19 @@ import { createProfileRouter } from "../modules/profile/profile-router.js";
 import { createProfileService } from "../modules/profile/profile-service.js";
 import { mountGoogleConsent } from "../modules/gmail/consent-router.js";
 import type { createConsentService } from "../modules/gmail/consent-service.js";
+import { createConnectionService, type GmailRevocation } from "../modules/gmail/connection-service.js";
+import { mountGmailConnection } from "../modules/gmail/connection-router.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
 
-export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent }: {
+export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate: CandidateAuthenticator;
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
   googleConsent?: { service: ReturnType<typeof createConsentService>; secureCookie: boolean };
+  gmailRevocation?: GmailRevocation;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -42,6 +45,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   });
   candidate.use(express.json({ limit: "512kb" }));
   if (googleConsent) mountGoogleConsent({ api, candidate, webOrigin, ...googleConsent });
+  mountGmailConnection(candidate, createConnectionService(pool, gmailRevocation));
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);

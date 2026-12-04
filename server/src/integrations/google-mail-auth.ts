@@ -25,6 +25,15 @@ export interface GoogleMailAuth {
   exchange(code: string, verifier: string, nonceHash: Uint8Array): Promise<GoogleMailbox>;
 }
 
+export async function revokeGoogleGrant(token: Uint8Array): Promise<void> {
+  const response = await fetch("https://oauth2.googleapis.com/revoke", {
+    method: "POST", redirect: "error", signal: AbortSignal.timeout(4_000),
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ token: Buffer.from(token.buffer, token.byteOffset, token.byteLength).toString("utf8") }),
+  });
+  if (!response.ok) throw new Error("Google grant revocation did not complete.");
+}
+
 export function createGoogleMailAuth(options: {
   clientId: string; clientSecret: string; redirectUri: string;
 }): GoogleMailAuth {

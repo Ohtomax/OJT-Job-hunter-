@@ -23,7 +23,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 - [x] **1.5 Expose health probes.** Implement `GET /health/live` and `GET /health/ready`. **DoD** Loss of a required database connection makes readiness return 503 while liveness still responds. Neither probe exposes credentials or internal addresses.
 - [x] **1.6 Establish Google consent.** Implement `POST /gmail/connect` and `GET /gmail/callback` backed by `oauth_attempts`. **DoD** A bound one-time callback connects the intended mailbox with `openid` and the two specified Gmail scopes. Denial, stale state, browser mismatch and callback replay leave credentials unavailable to the browser.
 - [x] **1.7 Protect the Gmail grant.** Implement the KMS envelope for `gmail_connections`. **DoD** A stored token cannot be read without its authorized key context. Tests cover key rotation and a reconnect response without a refresh token. No secret appears in the status projection or logs.
-- [ ] **1.8 Implement mailbox status and disconnect.** Ship `GET /gmail/connection` and `DELETE /gmail/connection`. **DoD** Repeating disconnect is safe, a queued send cannot claim the disconnected mailbox, a different mailbox cannot acquire its historical threads, and provider revocation failure leaves the local envelope erased.
+- [x] **1.8 Implement mailbox status and disconnect.** Ship `GET /gmail/connection` and `DELETE /gmail/connection`. **DoD** Repeating disconnect is safe, a queued send cannot claim the disconnected mailbox, a different mailbox cannot acquire its historical threads, and provider revocation failure leaves the local envelope erased.
 
 ## Phase 2 — Core features
 
