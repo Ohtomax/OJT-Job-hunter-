@@ -6,15 +6,18 @@ import type { RateStore } from "../integrations/redis-rate-store.js";
 import { allowBrowserOrigin, createRequestLimits } from "../middleware/request-admission.js";
 import { createProfileRouter } from "../modules/profile/profile-router.js";
 import { createProfileService } from "../modules/profile/profile-service.js";
+import { mountGoogleConsent } from "../modules/gmail/consent-router.js";
+import type { createConsentService } from "../modules/gmail/consent-service.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
 
-export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies }: {
+export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate: CandidateAuthenticator;
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
+  googleConsent?: { service: ReturnType<typeof createConsentService>; secureCookie: boolean };
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -38,6 +41,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
     next();
   });
   candidate.use(express.json({ limit: "512kb" }));
+  if (googleConsent) mountGoogleConsent({ api, candidate, webOrigin, ...googleConsent });
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);

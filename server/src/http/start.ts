@@ -1,10 +1,15 @@
 import { resolve } from "node:path";
 import { isIP } from "node:net";
 import { createClient } from "redis";
+import { KMSClient } from "@aws-sdk/client-kms";
 import { z } from "zod";
 import { createDatabasePool } from "../integrations/database.js";
 import { createSupabaseAuthenticator } from "../middleware/candidate-auth.js";
 import { createRedisRateStore } from "../integrations/redis-rate-store.js";
+import { createGoogleMailAuth } from "../integrations/google-mail-auth.js";
+import { createKmsDataKeys } from "../integrations/kms-data-keys.js";
+import { createConsentService } from "../modules/gmail/consent-service.js";
+import { createTokenEncryption } from "../modules/gmail/token-envelope.js";
 import { createApp } from "./app.js";
 
 const config = z.object({
@@ -37,6 +42,24 @@ if (!config.success) {
 }
 
 const { data } = config;
+const googleConfig = data.INTEGRATION_MODE === "fixture" ? undefined : z.object({
+  GOOGLE_CLIENT_ID: z.string().trim().min(1),
+  GOOGLE_CLIENT_SECRET: z.string().trim().min(1),
+  GOOGLE_REDIRECT_URI: z.url({ protocol: /^https?$/ }).refine((value) => {
+    const url = new URL(value);
+    return url.pathname === "/api/v1/gmail/callback" && !url.username && !url.password && !url.search && !url.hash;
+  }),
+  API_PUBLIC_ORIGIN: z.url({ protocol: /^https?$/ }),
+  AWS_REGION: z.string().trim().min(1),
+  OAUTH_KMS_KEY_ARN: z.string().trim().min(1),
+}).refine(value => new URL(value.GOOGLE_REDIRECT_URI).origin === value.API_PUBLIC_ORIGIN
+  && (data.INTEGRATION_MODE !== "production" || value.API_PUBLIC_ORIGIN.startsWith("https://")),
+{ path: ["GOOGLE_REDIRECT_URI"] }).safeParse(process.env);
+if (googleConfig && !googleConfig.success) {
+  for (const issue of googleConfig.error.issues) console.error(`Invalid server setting: ${String(issue.path[0])}`);
+  process.exit(1);
+}
+
 try {
   const directory = process.env.INIT_CWD || process.cwd();
   const pool = createDatabasePool(data.DATABASE_URL, resolve(directory, data.DATABASE_CA_FILE));
@@ -49,9 +72,18 @@ try {
     supabasePublishableKey: data.SUPABASE_PUBLISHABLE_KEY,
     audience: data.SUPABASE_JWT_AUDIENCE,
   });
+  const google = googleConfig?.data;
+  const kms = google && new KMSClient({ region: google.AWS_REGION, maxAttempts: 2 });
+  const googleConsent = google && kms && {
+    secureCookie: google.GOOGLE_REDIRECT_URI.startsWith("https://"),
+    service: createConsentService(pool, createGoogleMailAuth({
+      clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET, redirectUri: google.GOOGLE_REDIRECT_URI,
+    }), createTokenEncryption(createKmsDataKeys(kms), google.OAUTH_KMS_KEY_ARN)),
+  };
   const listener = createApp({
     pool, authenticate, rateStore: createRedisRateStore(redis),
     webOrigin: data.WEB_ORIGIN, trustedProxies: data.TRUST_PROXY_CIDRS,
+    googleConsent,
   }).listen(data.PORT);
   function disconnectRedis() {
     if (redis.isOpen) redis.destroy();
@@ -59,11 +91,13 @@ try {
   listener.once("error", () => {
     console.error("The API could not listen on its configured port.");
     disconnectRedis();
+    kms?.destroy();
     void pool.end().finally(() => { process.exitCode = 1; });
   });
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => listener.close(() => {
       disconnectRedis();
+      kms?.destroy();
       void pool.end();
     }));
   }

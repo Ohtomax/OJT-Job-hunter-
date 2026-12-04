@@ -48,6 +48,8 @@ For a shell with the selected workspace variables already set, run `npm run conf
 
 The checked-in [Supabase migrations](supabase/migrations/) contain the Phase 0 schema, role grants, RLS and private Storage bucket. As the operator, review the target project and apply the migrations to an isolated Supabase development instance. The Storage migration requires the operation-aware helpers from the Supabase Storage version serving that project. Provision separate runtime logins with the applicable `ojt_*` capabilities and separate Storage Auth users with operator-managed `app_metadata.ojt_storage_role` values of `api` or `worker`. Keep every private application schema outside the Data API allowlist.
 
+The API database login needs the `ojt_api` capability for candidate routes and `ojt_oauth` when Google consent is enabled. In sandbox or production, set the Google web client and KMS values manually. The Google redirect URI must be the exact API origin plus `/api/v1/gmail/callback`.
+
 ### Planned development startup
 
 Start the Phase 1 profile API with `npm run dev:api` after applying the migrations and loading the `server/.env` values into the shell manually. Use `npm run dev:web` for the candidate sign-in page. Register `http://localhost:5173/auth/callback` as a permitted Supabase Auth redirect. Confirmation and recovery emails can include the Supabase email verification code for candidates who open the email in another tab or device.
