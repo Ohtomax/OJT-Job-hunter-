@@ -11,6 +11,7 @@
     "config:check": "node scripts/check-config.mjs",
     "dev:api": "npm run build --workspace server && npm run start --workspace server",
     "dev:web": "npm run dev --workspace client",
+    "dev:worker": "npm run build --workspace server && npm run build --workspace worker && npm run start --workspace worker",
     "test": "node --test scripts/check-config.test.mjs"
   },
   "devDependencies": {

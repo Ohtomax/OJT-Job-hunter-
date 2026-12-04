@@ -5,6 +5,7 @@ import { z } from "zod";
 export interface CandidateStorageActor {
   id: string;
   upload(key: string, contents: Buffer, mediaType: string): Promise<void>;
+  download(key: string, maxBytes: number): Promise<Buffer>;
   remove(key: string): Promise<void>;
 }
 
@@ -40,9 +41,10 @@ export function createCandidateStorage(options: {
       validSession = await starting;
     }
     const session = validSession;
-    async function objectRequest(method: "POST" | "DELETE", key: string, body?: Buffer, type?: string) {
+    async function objectRequest(method: "POST" | "GET" | "DELETE", key: string, body?: Buffer, type?: string) {
       const path = key.split("/").map(encodeURIComponent).join("/");
-      const remote = await fetch(new URL(`/storage/v1/object/candidate-files/${path}`, options.url), {
+      const authenticated = method === "GET" ? "authenticated/" : "";
+      const remote = await fetch(new URL(`/storage/v1/object/${authenticated}candidate-files/${path}`, options.url), {
         method,
         headers: {
           apikey: options.publishableKey, Authorization: `Bearer ${session.access_token}`,
@@ -51,13 +53,35 @@ export function createCandidateStorage(options: {
         body: body ? new Uint8Array(body) : undefined,
         redirect: "error", signal: AbortSignal.timeout(30_000),
       });
-      await remote.body?.cancel();
-      if (!remote.ok && !(method === "DELETE" && remote.status === 404)) throw new Error("Private Storage operation failed.");
+      if (!remote.ok && !(method === "DELETE" && remote.status === 404)) {
+        await remote.body?.cancel();
+        throw new Error("Private Storage operation failed.");
+      }
+      return remote;
     }
     return {
       id: session.user.id,
-      upload: (key, contents, type) => objectRequest("POST", key, contents, type),
-      remove: key => objectRequest("DELETE", key),
+      async upload(key, contents, type) { await (await objectRequest("POST", key, contents, type)).body?.cancel(); },
+      async remove(key) { await (await objectRequest("DELETE", key)).body?.cancel(); },
+      async download(key, maxBytes) {
+        const response = await objectRequest("GET", key);
+        const reader = response.body?.getReader();
+        if (!reader) throw new Error("Private Storage returned no file.");
+        const parts: Buffer[] = [];
+        let size = 0;
+        try {
+          for (;;) {
+            const next = await reader.read();
+            if (next.done) return Buffer.concat(parts, size);
+            size += next.value.length;
+            if (size > maxBytes) throw new Error("Private Storage file exceeds the allowed size.");
+            parts.push(Buffer.from(next.value));
+          }
+        } finally {
+          await reader.cancel().catch(() => {});
+          reader.releaseLock();
+        }
+      },
     };
   };
 }

@@ -5,6 +5,7 @@
     "rootDir": "src",
     "outDir": "dist",
     "strict": true,
+    "declaration": true,
     "noEmitOnError": true,
     "forceConsistentCasingInFileNames": true,
     "types": ["node"]

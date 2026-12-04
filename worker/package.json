@@ -2,5 +2,25 @@
   "name": "@ojt-job-hunter/worker",
   "version": "0.1.0",
   "private": true,
-  "type": "module"
+  "type": "module",
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/start.js",
+    "test": "npm run build && node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "@aws-sdk/client-secrets-manager": "3.1184.0",
+    "@ojt-job-hunter/server": "0.1.0",
+    "fast-xml-parser": "5.12.1",
+    "pdfjs-dist": "6.5.438",
+    "yauzl": "3.4.0",
+    "pg": "8.23.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.4",
+    "@types/pg": "8.23.1",
+    "@types/yauzl": "2.10.3",
+    "typescript": "5.9.3"
+  }
 }

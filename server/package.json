@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./candidate-storage": "./dist/integrations/candidate-storage.js",
+    "./database": "./dist/integrations/database.js",
+    "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js"
+  },
   "scripts": {
     "build": "tsc",
     "start": "node dist/http/start.js",

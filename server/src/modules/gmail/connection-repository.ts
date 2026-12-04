@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { TokenEnvelope } from "./token-envelope.js";
 
-interface ActiveConnection {
+export interface ActiveConnection {
   status: "connected" | "reauth_required" | "disconnected";
   mailbox_email: string | null;
   connected_at: Date | null;
