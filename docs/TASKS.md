@@ -6,7 +6,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 
 ## Phase 0 — Setup and database
 
-- [ ] **0.1 Establish the local workspace.** Anchor the future npm scripts and environment validation to `GET /health/ready`. **DoD** A fresh checkout can follow the [README](../README.md) through dependency installation and configuration validation. A missing database CA or required value produces a named, secret-free setup error.
+- [x] **0.1 Establish the local workspace.** Anchor the future npm scripts and environment validation to `GET /health/ready`. **DoD** A fresh checkout can follow the [README](../README.md) through dependency installation and configuration validation. A missing database CA or required value produces a named, secret-free setup error.
 - [ ] **0.2 Provision the candidate and rule schema.** Create `profiles`, `cv_versions` and `rules` with their Auth and same-owner references. **DoD** A fresh test database migrates successfully, rejects a foreign active CV, and applies the specified cap, time-zone and rule defaults.
 - [ ] **0.3 Establish the canonical application identity.** Create `opportunities`, `listing_sources`, `applications` and `drafts` with their composite keys and revision constraints. **DoD** Concurrent inserts from two boards for one candidate/company/role yield one canonical opportunity and one application. A second candidate can track the same role independently.
 - [ ] **0.4 Establish the mail evidence schema.** Create `oauth_attempts`, `gmail_connections`, `dispatches`, `thread_messages` and `action_items`. **DoD** The database rejects a second dispatch for an application, a mismatched owner/parent for reply evidence, and a duplicate action key for the same source message.

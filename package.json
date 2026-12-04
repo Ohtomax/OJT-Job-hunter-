@@ -1,0 +1,17 @@
+{
+  "name": "ojt-job-hunter",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": ["client", "server", "worker"],
+  "engines": {
+    "node": ">=24.12.0 <25",
+    "npm": "^11.6.2"
+  },
+  "scripts": {
+    "config:check": "node scripts/check-config.mjs",
+    "test": "node --test scripts/check-config.test.mjs"
+  },
+  "devDependencies": {
+    "zod": "4.6.7"
+  }
+}

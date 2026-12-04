@@ -4,7 +4,7 @@ OJT Job Hunter helps a candidate apply to jobs and internships and keep track of
 
 Each company and role gets one application record per candidate, even when several boards list it. From that row, the candidate can inspect the original listing, the exact material sent, the Gmail conversation, and outstanding documents. A portal-only listing gets a copy-ready application packet for the candidate to submit. The tracker can export its filtered rows to CSV or XLSX.
 
-**Project status — specification review.** The repository contains the design baseline. The directories, commands, credentials and cloud resources described below are the contract for future implementation. Approval is required before scaffolding, database setup or Phase 1 implementation begins.
+**Project status — Phase 0, local workspace setup.** The design baseline is approved. The remaining phases require separate approval.
 
 ## Specification index
 
@@ -28,17 +28,31 @@ Changes to an endpoint, data invariant or workflow must update its owning specif
 | External integrations | Authorized listing feeds, a private model inference endpoint for tailoring and reply extraction, and the Gmail API using the candidate’s separate Google consent |
 | Hosting and operations | AWS S3 and CloudFront for the web app, ALB and ECS Fargate for API and workers, KMS, Secrets Manager, CloudWatch and ElastiCache |
 
-## Local environment after approval
+## Local workspace
 
-1. Use a supported Node.js LTS release, npm, Git and a local Redis-compatible instance. Phase 0 pins the runtime and lockfile. Create an isolated Supabase development project with email/password sign-in, confirmed emails, an asymmetric signing key, and the local web origin and recovery redirect on its allowlist.
-2. Create `client/.env.local`, `server/.env` and `worker/.env` from the variables below in the future scaffold. Use a migration login only for the schema step. Copy the provider’s PostgreSQL connection information for each runtime role and install the project CA used for hostname and certificate verification. Keep development and production projects, mailboxes, OAuth clients, secrets and buckets separate.
-3. From the future repository root, run `npm ci` and then `npm run db:migrate` against the development project. The Phase 0 bootstrap applies the reviewed schema, RLS/grants and private bucket policies, and provisions restricted runtime identities. Review the target project reference before the migration. Local fixture mode exercises discovery, model calls and Gmail outcomes with synthetic records.
-4. Start `npm run dev:api`, `npm run dev:worker` and `npm run dev:web` in separate terminals. Open `http://localhost:5173`. The API listens on port 3000 by default. Check `GET /health/ready`, create and confirm a development account, upload a sample CV, activate the parsed version and create an approval-queue rule. A fixture listing should then appear in the tracker. Stop each process with Ctrl+C.
-5. For a live integration test, select the sandbox integration profile, register the exact Express callback URL in a separate Google Cloud OAuth web client, enable the Gmail API and add the test account to the OAuth consent configuration. Supply an authorized feed, private inference endpoint, development KMS key and test mailbox. The sandbox transport restricts recipients to the explicit test allowlist. Use a controlled recipient and confirm the same message/thread identifiers in Gmail and in the tracker.
+1. Use Node.js 24 LTS (24.12 or later), npm 11.6.2 or later within npm 11, and Git. If you use a Node version manager that supports `.nvmrc`, run `nvm use`. From the repository root, run `npm ci` using the committed lockfile, then `npm test` to verify the setup with synthetic values.
+2. For development integration, prepare an isolated Supabase development project with email/password sign-in, confirmed emails, an asymmetric signing key, and the local web origin and recovery redirect on its allowlist. Use a local Redis-compatible instance. Keep development and production projects, mailboxes, OAuth clients, secrets and buckets separate.
+3. Manually copy the placeholder examples to `client/.env.local`, `server/.env` and `worker/.env` and fill in the development values. Use separate PostgreSQL logins for each runtime and a migration login only for the schema step. Set `DATABASE_CA_FILE` to the trusted project CA file, with relative paths resolved from the directory where you run the check.
+
+Validate the files locally from the repository root. The checks report missing or invalid variable names without printing values.
+
+```sh
+node --env-file=client/.env.local scripts/check-config.mjs client
+node --env-file=server/.env scripts/check-config.mjs server
+node --env-file=worker/.env scripts/check-config.mjs worker
+```
+
+For a shell with the selected workspace variables already set, run `npm run config:check -- client`, substituting `server`, `worker` or `migration` as needed. The check verifies local configuration. Use the API’s planned `GET /health/ready` probe to check database connectivity after it is implemented.
+
+### Planned development startup
+
+1. Once migration support is implemented, run `npm run db:migrate` against the development project. The Phase 0 bootstrap applies the reviewed schema, RLS/grants and private bucket policies, and provisions restricted runtime identities. Review the target project reference before the migration. Local fixture mode exercises discovery, model calls and Gmail outcomes with synthetic records.
+2. Start `npm run dev:api`, `npm run dev:worker` and `npm run dev:web` in separate terminals. Open `http://localhost:5173`. The API listens on port 3000 by default. Check `GET /health/ready`, create and confirm a development account, upload a sample CV, activate the parsed version and create an approval-queue rule. A fixture listing should then appear in the tracker. Stop each process with Ctrl+C.
+3. For a live integration test, select the sandbox integration profile, register the exact Express callback URL in a separate Google Cloud OAuth web client, enable the Gmail API and add the test account to the OAuth consent configuration. Supply an authorized feed, private inference endpoint, development KMS key and test mailbox. The sandbox transport restricts recipients to the explicit test allowlist. Use a controlled recipient and confirm the same message/thread identifiers in Gmail and in the tracker.
 
 ### Environment inputs
 
-The variable names below are the interface for the future scaffold. A value with a `VITE_` prefix is public in the browser bundle. Keep credentials out of version control, build output and request logs.
+The variable names below are the environment contract. A value with a `VITE_` prefix is public in the browser bundle. Keep credentials out of version control, build output and request logs.
 
 | Location | Variable | Purpose |
 | --- | --- | --- |
@@ -47,12 +61,13 @@ The variable names below are the interface for the future scaffold. A value with
 | API | `PORT`, `WEB_ORIGIN`, `API_PUBLIC_ORIGIN` | API port, exact allowed frontend origin, canonical external API origin. Local values use ports 3000, 5173 and 3000 respectively. |
 | API | `SUPABASE_JWT_AUDIENCE` | Expected user-token audience, `authenticated`. Derive the trusted issuer and JWKS URL from the configured project URL. |
 | API and worker | `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `STORAGE_IDENTITY_SECRET_REF` | Project and reference to the component’s server-only Storage identity credentials. Use separate identities and bucket policies as specified in the architecture. |
-| API and worker | `DATABASE_URL`, `DATABASE_CA_FILE` | Separate least-privilege PostgreSQL login for each process and provider CA path. Require TLS with full verification. |
+| API and worker | `DATABASE_URL` | Separate least-privilege PostgreSQL login for each process. Require TLS with full verification. |
+| API, worker and schema bootstrap | `DATABASE_CA_FILE` | Trusted PostgreSQL CA path |
 | Schema bootstrap only | `MIGRATION_DATABASE_URL` | Privileged development migration connection. Exclude from API and worker environments. |
 | API | `REDIS_URL` | Shared HTTP rate-limit store. Require authenticated TLS in deployed environments. |
 | API and Gmail worker | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Confidential web OAuth client. Local callback is `http://localhost:3000/api/v1/gmail/callback`. |
 | API and authorized worker | `AWS_REGION`, `OAUTH_KMS_KEY_ARN` | Regional key for OAuth envelope encryption. Use the AWS credential chain and task IAM roles. |
 | Worker | `DISCOVERY_PROVIDER_SECRET_REF`, `MODEL_ENDPOINT` | Secret reference for enabled feed adapters and private model inference address. Use IAM or workload credentials for inference. |
-| API and worker | `INTEGRATION_MODE`, `TEST_RECIPIENT_ALLOWLIST` | `fixture` uses deterministic adapters; `sandbox` uses test credentials and an explicit recipient allowlist; `production` uses approved providers and normal per-rule controls. |
+| API and worker | `INTEGRATION_MODE`, `TEST_RECIPIENT_ALLOWLIST` | `fixture` uses deterministic adapters. `sandbox` uses test credentials and a comma-separated list of allowed email addresses. `production` uses approved providers and normal per-rule controls. |
 
 The fixture profile requires the Supabase, database, Storage and Redis setup. Synthetic discovery, inference and Gmail adapters supply their own fixtures, so their live credentials are optional in that profile. In hosted environments, inject secret values through Secrets Manager and restrict access by workload. No Supabase database password, Google client secret, refresh token or KMS credential belongs in the browser.
