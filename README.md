@@ -50,7 +50,7 @@ The checked-in [Supabase migrations](supabase/migrations/) contain the Phase 0 s
 
 ### Planned development startup
 
-The Phase 1 profile API can be started with `npm run dev:api` after applying the migrations and loading the `server/.env` values into the shell manually.
+Start the Phase 1 profile API with `npm run dev:api` after applying the migrations and loading the `server/.env` values into the shell manually. Use `npm run dev:web` for the candidate sign-in page. Register `http://localhost:5173/auth/callback` as a permitted Supabase Auth redirect. Confirmation and recovery emails can include the Supabase email verification code for candidates who open the email in another tab or device.
 
 1. After the corresponding services are implemented, start `npm run dev:api`, `npm run dev:worker` and `npm run dev:web` in separate terminals. Open `http://localhost:5173`. The API listens on port 3000 by default. Check `GET /health/ready`, create and confirm a development account, upload a sample CV, activate the parsed version and create an approval-queue rule. A fixture listing should then appear in the tracker. Stop each process with Ctrl+C.
 2. For a live integration test, select the sandbox integration profile, register the exact Express callback URL in a separate Google Cloud OAuth web client, enable the Gmail API and add the test account to the OAuth consent configuration. Supply an authorized feed, private inference endpoint, development KMS key and test mailbox. The sandbox transport restricts recipients to the explicit test allowlist. Use a controlled recipient and confirm the same message/thread identifiers in Gmail and in the tracker.

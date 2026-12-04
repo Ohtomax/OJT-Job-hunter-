@@ -16,7 +16,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 
 ## Phase 1 — Core authentication and API
 
-- [ ] **1.1 Establish candidate sessions.** Wire Supabase sign-up, confirmation, sign-in, recovery, refresh and sign-out to access to `GET /profile`. **DoD** A confirmed test user can recover an account and reach their profile. Unconfirmed accounts, expired credentials and Storage workload identities cannot enter a candidate workspace.
+- [x] **1.1 Establish candidate sessions.** Wire Supabase sign-up, confirmation, sign-in, recovery, refresh and sign-out to access to `GET /profile`. **DoD** A confirmed test user can recover an account and reach their profile. Unconfirmed accounts, expired credentials and Storage workload identities cannot enter a candidate workspace.
 - [x] **1.2 Verify requests at the API boundary.** Bind the verified JWT subject to the transaction used for `GET /profile`. **DoD** Invalid issuer, audience, signature and expiry are rejected. A rotating signing key works after bounded refresh, and a reused database connection never carries the previous candidate's identity.
 - [x] **1.3 Implement profile settings.** Ship `GET /profile` and `PATCH /profile`. **DoD** First use provisions exactly one profile. Two concurrent edits with the same version produce one update and one conflict. An invalid cap or IANA zone produces a field error.
 - [x] **1.4 Enforce request admission.** Apply the shared limits and input/error contract to `POST /gmail/connect` and the other documented routes. **DoD** Requests through two API replicas share a limiter. Excess requests return 429 with retry advice. Invalid origins, oversized input and malformed fields receive the documented response without internal details.
