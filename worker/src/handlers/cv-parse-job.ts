@@ -1,39 +1,15 @@
 import { createHash } from "node:crypto";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import type { CandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
 import { extractCvInWorker, type CvScanner } from "./cv-document.js";
 import type { ExtractionResult } from "./cv-extraction.js";
-
-interface JobLease {
-  job_id: string;
-  lease_token: string;
-}
+import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 
 interface ParseTarget {
   id: string;
   object_key: string;
   media_type: string;
   sha256: Buffer;
-}
-
-function leaseTransaction(pool: Pick<Pool, "connect">, job: JobLease) {
-  return async <Result>(operation: (db: PoolClient) => Promise<Result>): Promise<Result> => {
-    const db = await pool.connect();
-    let discard = false;
-    try {
-      await db.query("begin");
-      await db.query("select set_config('app.job_id',$1,true),set_config('app.lease_token',$2,true)",
-        [job.job_id, job.lease_token]);
-      const result = await operation(db);
-      await db.query("commit");
-      return result;
-    } catch (error) {
-      try { await db.query("rollback"); } catch { discard = true; }
-      throw error;
-    } finally {
-      db.release(discard);
-    }
-  };
 }
 
 export function createCvParseJob(

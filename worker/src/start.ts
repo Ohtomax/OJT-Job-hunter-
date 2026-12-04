@@ -1,22 +1,23 @@
 import { resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
+import { GetSecretValueCommand, SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { createCandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
 import { createCvOrphanSweep } from "@ojt-job-hunter/server/cv-orphan-sweep";
 import { createDatabasePool } from "@ojt-job-hunter/server/database";
+import { createRedisRateStore } from "@ojt-job-hunter/server/redis-rate-store";
+import { createClient } from "redis";
 import { z } from "zod";
 import { createClamScanner } from "./handlers/cv-document.js";
 import { createCvParseJob } from "./handlers/cv-parse-job.js";
+import { createFixtureFeeds } from "./adapters/fixture-feeds.js";
+import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
+import { createDiscoveryWorker } from "./handlers/discovery-job.js";
 
 const environment = z.object({
-  SUPABASE_URL: z.url({ protocol: /^https?$/ }),
-  SUPABASE_PUBLISHABLE_KEY: z.string().trim().min(1),
-  STORAGE_IDENTITY_SECRET_REF: z.string().trim().min(1),
-  AWS_REGION: z.string().trim().min(1),
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance"]).default("parse_cv"),
-  CLAMSCAN_PATH: z.string().trim().optional(),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery"]).default("parse_cv"),
+  INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
   for (const issue of environment.error.issues) console.error(`Invalid worker setting: ${String(issue.path[0])}`);
@@ -24,22 +25,72 @@ if (!environment.success) {
 }
 
 const data = environment.data;
+const storageSettings = z.object({
+  SUPABASE_URL: z.url({ protocol: /^https?$/ }),
+  SUPABASE_PUBLISHABLE_KEY: z.string().trim().min(1),
+  STORAGE_IDENTITY_SECRET_REF: z.string().trim().min(1),
+  AWS_REGION: z.string().trim().min(1),
+  CLAMSCAN_PATH: z.string().trim().optional(),
+});
+const feedSettings = z.object({
+  DISCOVERY_PROVIDER_SECRET_REF: z.string().trim().min(1),
+  AWS_REGION: z.string().trim().min(1),
+  REDIS_URL: z.url({ protocol: /^rediss?$/ }),
+}).refine(value => data.INTEGRATION_MODE !== "production"
+  || (new URL(value.REDIS_URL).protocol === "rediss:" && new URL(value.REDIS_URL).password.length > 0),
+{ path: ["REDIS_URL"] });
+
+function readSettings<Value>(schema: z.ZodType<Value>): Value {
+  const parsed = schema.safeParse(process.env);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) console.error(`Invalid worker setting: ${String(issue.path[0])}`);
+    process.exit(1);
+  }
+  return parsed.data;
+}
+
 try {
   const pool = createDatabasePool(data.DATABASE_URL, resolve(process.env.INIT_CWD || process.cwd(), data.DATABASE_CA_FILE));
   pool.on("error", () => console.error("A worker database connection became unavailable."));
-  const secretManager = new SecretsManagerClient({ region: data.AWS_REGION, maxAttempts: 2 });
-  const storage = createCandidateStorage({
-    url: data.SUPABASE_URL, publishableKey: data.SUPABASE_PUBLISHABLE_KEY,
-    secretRef: data.STORAGE_IDENTITY_SECRET_REF, secretManager, purpose: "worker",
-  });
   const maintenance = data.WORKER_CAPABILITY === "storage_maintenance";
-  const perform = maintenance
-    ? createCvOrphanSweep(pool, storage)
-    : createCvParseJob(pool, storage, createClamScanner(data.CLAMSCAN_PATH || "clamscan"));
+  let secretManager: SecretsManagerClient | undefined;
+  let redis: ReturnType<typeof createClient> | undefined;
 
   const stopping = new AbortController();
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stopping.abort());
   try {
+    let perform: () => Promise<boolean>;
+    if (data.WORKER_CAPABILITY === "discovery") {
+      let adapters = createFixtureFeeds();
+      if (data.INTEGRATION_MODE !== "fixture") {
+        const settings = readSettings(feedSettings);
+        secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
+        const secret = await secretManager.send(new GetSecretValueCommand({ SecretId: settings.DISCOVERY_PROVIDER_SECRET_REF }));
+        adapters = createLicensedFeeds(JSON.parse(secret.SecretString ?? "") as unknown);
+        redis = createClient({ url: settings.REDIS_URL, disableOfflineQueue: true, socket: { connectTimeout: 2_000 } });
+        redis.on("error", () => {});
+        await redis.connect();
+      }
+      const discovery = createDiscoveryWorker(pool, adapters, redis && createRedisRateStore(redis));
+      let nextSchedule = 0;
+      perform = async () => {
+        if (Date.now() >= nextSchedule) {
+          await discovery.schedule();
+          nextSchedule = Date.now() + 60_000;
+        }
+        return discovery.runOne();
+      };
+    } else {
+      const settings = readSettings(storageSettings);
+      secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
+      const storage = createCandidateStorage({
+        url: settings.SUPABASE_URL, publishableKey: settings.SUPABASE_PUBLISHABLE_KEY,
+        secretRef: settings.STORAGE_IDENTITY_SECRET_REF, secretManager, purpose: "worker",
+      });
+      perform = maintenance ? createCvOrphanSweep(pool, storage)
+        : createCvParseJob(pool, storage, createClamScanner(settings.CLAMSCAN_PATH || "clamscan"));
+    }
+
     while (!stopping.signal.aborted) {
       let ran = false;
       try { ran = await perform(); } catch {
@@ -50,10 +101,11 @@ try {
       }
     }
   } finally {
-    secretManager.destroy();
+    secretManager?.destroy();
+    if (redis?.isOpen) redis.destroy();
     await pool.end();
   }
 } catch {
-  console.error("The worker could not initialize. Check DATABASE_URL and DATABASE_CA_FILE.");
+  console.error("The worker could not initialize. Check its database and integration settings.");
   process.exitCode = 1;
 }

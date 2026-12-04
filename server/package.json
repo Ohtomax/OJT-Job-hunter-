@@ -6,7 +6,8 @@
   "exports": {
     "./candidate-storage": "./dist/integrations/candidate-storage.js",
     "./database": "./dist/integrations/database.js",
-    "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js"
+    "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js",
+    "./redis-rate-store": "./dist/integrations/redis-rate-store.js"
   },
   "scripts": {
     "build": "npm run build --workspace @ojt-job-hunter/domain && tsc",

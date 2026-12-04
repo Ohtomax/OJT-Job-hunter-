@@ -10,11 +10,13 @@
   },
   "dependencies": {
     "@aws-sdk/client-secrets-manager": "3.1184.0",
+    "@ojt-job-hunter/domain": "0.1.0",
     "@ojt-job-hunter/server": "0.1.0",
     "fast-xml-parser": "5.12.1",
     "pdfjs-dist": "6.5.438",
     "yauzl": "3.4.0",
     "pg": "8.23.1",
+    "redis": "5.12.5",
     "zod": "4.6.7"
   },
   "devDependencies": {

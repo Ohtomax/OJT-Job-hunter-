@@ -87,6 +87,7 @@ Limit each array to 50 distinct normalized values of 1–120 trimmed characters 
 | `company_normalized`, `role_normalized` | text, nonempty deterministic keys. Normalization follows the [matching contract](SPECIFICATION.md). Immutable once an application occupies the key. |
 | `company`, `title` | text, display values |
 | `first_seen_at`, `last_seen_at` | timestamptz, last greater than or equal to first |
+| `requires_distinct_vacancy_review` | boolean default false. Set when a stable board listing identity is observed under a different canonical company or role. The restriction applies even if another source is chosen for this opportunity. |
 
 Unique `(user_id, company_normalized, role_normalized)`. The application FK targets a second unique key on `(user_id, id, company_normalized, role_normalized)`. Index `(user_id, last_seen_at, id)`. A nonmatch can retain provenance without an application. Duplicate listings from other platforms attach to the same opportunity.
 
@@ -103,7 +104,7 @@ Unique `(user_id, company_normalized, role_normalized)`. The application FK targ
 | `content_sha256`, `posted_at`, `expires_at`, `first_seen_at`, `last_seen_at` | bytea (32 bytes), timestamptz?, timestamptz?, timestamptz, timestamptz. Preserve unknown publication/expiry dates as null. |
 | `availability` | text, `open`, `closed` or `unknown`. Explicit provider closure disables new sends from this source. |
 
-Unique `(user_id, adapter_id, external_key)` and `(user_id, opportunity_id, id)`. Index `(user_id, platform, opportunity_id)`. Upsert a source by its stable key. Historical application evidence is pinned before a later source edit. Conflicting instructions from distinct listings remain attributable to their source.
+Unique `(user_id, adapter_id, external_key, opportunity_id)` and `(user_id, opportunity_id, id)`. A partial unique index on `(user_id, adapter_id, external_key)` allows one current canonical source per stable board listing. The `is_current` boolean defaults to true. For a material identity change, preserve the historical source, clear its current flag, and insert or restore the source for the newly observed canonical identity. Preserve original application and dispatch links. Index `(user_id, platform, opportunity_id)`.
 
 ### `applications` — owned row, mutable
 
