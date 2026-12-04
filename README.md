@@ -72,6 +72,7 @@ The variable names below are the environment contract. A value with a `VITE_` pr
 | API, worker and schema bootstrap | `DATABASE_CA_FILE` | Trusted PostgreSQL CA path |
 | Schema bootstrap only | `MIGRATION_DATABASE_URL` | Privileged development migration connection. Exclude from API and worker environments. |
 | API | `REDIS_URL` | Shared HTTP rate-limit store. Require authenticated TLS in deployed environments. |
+| API | `TRUST_PROXY_CIDRS` | Optional comma-separated CIDR ranges for trusted proxy hops. Leave unset for direct local access. |
 | API and Gmail worker | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Confidential web OAuth client. Local callback is `http://localhost:3000/api/v1/gmail/callback`. |
 | API and authorized worker | `AWS_REGION`, `OAUTH_KMS_KEY_ARN` | Regional key for OAuth envelope encryption. Use the AWS credential chain and task IAM roles. |
 | Worker | `DISCOVERY_PROVIDER_SECRET_REF`, `MODEL_ENDPOINT` | Secret reference for enabled feed adapters and private model inference address. Use IAM or workload credentials for inference. |

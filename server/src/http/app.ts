@@ -1,23 +1,47 @@
-import express from "express";
+import express, { Router } from "express";
 import type { Pool } from "pg";
 import { createCandidateTransaction } from "../integrations/candidate-transaction.js";
 import { requireCandidate, type CandidateAuthenticator } from "../middleware/candidate-auth.js";
+import type { RateStore } from "../integrations/redis-rate-store.js";
+import { allowBrowserOrigin, createRequestLimits } from "../middleware/request-admission.js";
 import { createProfileRouter } from "../modules/profile/profile-router.js";
 import { createProfileService } from "../modules/profile/profile-service.js";
-import { handleHttpError, requestContext } from "./errors.js";
+import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
 
-export function createApp({ pool, authenticate }: {
+export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate: CandidateAuthenticator;
+  rateStore: RateStore;
+  webOrigin: string;
+  trustedProxies?: string[];
 }) {
   const app = express();
   app.disable("x-powered-by");
+  app.set("case sensitive routing", true);
+  app.set("strict routing", true);
+  if (trustedProxies?.length) app.set("trust proxy", trustedProxies);
   app.use(requestContext);
   mountHealthProbes(app, pool);
-  app.use("/api/v1/profile", requireCandidate(authenticate), express.json({ limit: "512kb" }),
-    createProfileRouter(createProfileService(createCandidateTransaction(pool))),
-  );
+
+  const api = Router({ caseSensitive: true, strict: true });
+  const limits = createRequestLimits(rateStore);
+  api.use(allowBrowserOrigin(webOrigin), limits.ip);
+  const candidate = Router({ caseSensitive: true, strict: true });
+  candidate.use(requireCandidate(authenticate), limits.candidate);
+  candidate.use((request, _response, next) => {
+    const hasBody = Boolean(request.get("Transfer-Encoding")) || Number(request.get("Content-Length")) > 0;
+    const cvUpload = request.method === "POST" && request.path.replace(/\/$/, "") === "/cvs";
+    if (hasBody && !cvUpload && !request.is("application/json")) {
+      throw new HttpError(415, "unsupported_media_type", "Send the request body as application/json.");
+    }
+    next();
+  });
+  candidate.use(express.json({ limit: "512kb" }));
+  candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
+  api.use(candidate);
+  app.use("/api/v1", api);
+  app.use((_request, _response, next) => next(new HttpError(404, "not_found", "The requested resource was not found.")));
   app.use(handleHttpError);
   return app;
 }

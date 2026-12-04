@@ -33,7 +33,10 @@ test("the profile endpoints provision once and fence concurrent edits in Postgre
   const owner = randomUUID();
   const fixturePool = new pg.Pool({ ...config, user: "ojt_fixture" });
   const pool = new pg.Pool({ ...config, user: "ojt_api_fixture" });
-  const app = createApp({ pool, authenticate: async () => ({ userId: owner }) });
+  const app = createApp({
+    pool, authenticate: async () => ({ userId: owner }),
+    rateStore: { retryAfter: async () => 0 }, webOrigin: "http://localhost:5173",
+  });
   const server = app.listen(0, "127.0.0.1");
   context.after(async () => {
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));

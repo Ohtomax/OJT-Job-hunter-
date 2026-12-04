@@ -15,6 +15,8 @@ test("readiness reflects database failure and liveness remains available", async
       },
     },
     authenticate: async () => { throw new Error("Health probes must not require authentication"); },
+    rateStore: { retryAfter: async () => 0 },
+    webOrigin: "http://localhost:5173",
   });
   const server = app.listen(0, "127.0.0.1");
   context.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
@@ -40,7 +42,10 @@ test("the readiness probe queries PostgreSQL and fails after the pool closes", {
     host: "127.0.0.1", port: Number(process.env.OJT_FIXTURE_PG_PORT),
     database: "ojt_permissions_fixture", user: "ojt_api_fixture",
   });
-  const app = createApp({ pool, authenticate: async () => { throw new Error("Unexpected authentication"); } });
+  const app = createApp({
+    pool, authenticate: async () => { throw new Error("Unexpected authentication"); },
+    rateStore: { retryAfter: async () => 0 }, webOrigin: "http://localhost:5173",
+  });
   const server = app.listen(0, "127.0.0.1");
   context.after(() => new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve())));
   await once(server, "listening");
