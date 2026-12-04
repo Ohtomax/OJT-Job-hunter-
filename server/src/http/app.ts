@@ -14,6 +14,7 @@ import type { CandidateStorage } from "../integrations/candidate-storage.js";
 import { mountCvUpload } from "../modules/cv/cv-upload-router.js";
 import { createCvUploadService } from "../modules/cv/cv-upload-service.js";
 import { mountCvVersions } from "../modules/cv/cv-versions-router.js";
+import { mountRules } from "../modules/rules/rule-router.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
 
@@ -53,6 +54,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountGmailConnection(candidate, createConnectionService(pool, gmailRevocation));
   mountCvUpload(candidate, cvStorage && createCvUploadService(pool, cvStorage));
   mountCvVersions(candidate, pool);
+  mountRules(candidate, pool);
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);

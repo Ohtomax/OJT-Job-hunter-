@@ -9,12 +9,13 @@
     "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js"
   },
   "scripts": {
-    "build": "tsc",
+    "build": "npm run build --workspace @ojt-job-hunter/domain && tsc",
     "start": "node dist/http/start.js",
     "typecheck": "tsc --noEmit",
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "dependencies": {
+    "@ojt-job-hunter/domain": "0.1.0",
     "@aws-sdk/client-kms": "3.1184.0",
     "@aws-sdk/client-secrets-manager": "3.1184.0",
     "@supabase/supabase-js": "2.120.0",

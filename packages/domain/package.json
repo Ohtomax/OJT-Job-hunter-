@@ -1,0 +1,10 @@
+{
+  "name": "@ojt-job-hunter/domain",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": "./dist/index.js",
+  "scripts": { "build": "tsc" },
+  "dependencies": { "unicode-case-folding": "2.1.0" },
+  "devDependencies": { "typescript": "5.9.3" }
+}

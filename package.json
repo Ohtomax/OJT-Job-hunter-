@@ -2,7 +2,7 @@
   "name": "ojt-job-hunter",
   "version": "0.1.0",
   "private": true,
-  "workspaces": ["client", "server", "worker"],
+  "workspaces": ["client", "server", "worker", "packages/domain"],
   "engines": {
     "node": ">=24.12.0 <25",
     "npm": "^11.6.2"
