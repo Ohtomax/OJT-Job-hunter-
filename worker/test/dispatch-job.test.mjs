@@ -183,6 +183,7 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
     assert.deepEqual(parsed.parts[2].bytes, pdf);
     if (replyKind === "unknown") return Response.json({ error: { code: 502, errors: [{ reason: "backendError" }] } }, { status: 502 });
     if (replyKind === "rejected") return Response.json({ error: { code: 400, errors: [{ reason: "badRequest" }] } }, { status: 400 });
+    if (replyKind === "reauthentication") return Response.json({ error: { code: 401, errors: [{ reason: "authError" }] } }, { status: 401 });
     mailboxInbox.push(raw);
     return Response.json({ id: `message-${active.application}`, threadId: `thread-${active.application}` });
   });
@@ -239,6 +240,11 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
   await send();
   assert.equal((await state(active)).state, null);
   assert.equal((await state(active)).workflow, "needs_review");
-  assert.equal(fetchSend, 4);
+  replyKind = "reauthentication";
+  active = await queued("Expired Gmail Grant Intern", true);
+  await send();
+  assert.deepEqual([(await state(active)).workflow, (await state(active)).state], ["queued", "nonaccepted"]);
+  assert.equal((await admin.query("select state from app.gmail_connections where id=$1", [active.mailbox])).rows[0].state, "reauth_required");
+  assert.equal(fetchSend, 5);
   assert.equal(mailboxInbox.length, 2);
 });

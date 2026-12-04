@@ -24,11 +24,13 @@ import { createDispatchWorker } from "./handlers/dispatch-job.js";
 import { createMailboxAccess } from "./adapters/gmail-mailbox.js";
 import { searchSentApplication } from "./adapters/gmail-reconciliation.js";
 import { createReconciliationWorker } from "./handlers/reconcile-job.js";
+import { readGmailThread } from "./adapters/gmail-thread.js";
+import { createThreadPollWorker } from "./handlers/thread-poll-job.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -99,27 +101,30 @@ try {
         const discovered = await discovery.runOne();
         return await qualify() || discovered;
       };
-    } else if (data.WORKER_CAPABILITY === "reconcile") {
+    } else if (data.WORKER_CAPABILITY === "reconcile" || data.WORKER_CAPABILITY === "poll_thread") {
       const settings = data.INTEGRATION_MODE === "fixture" ? undefined : readSettings(gmailSettings);
-      let recovery;
+      let access;
       if (settings) {
         kms = new KMSClient({ region: settings.AWS_REGION, maxAttempts: 2 });
-        recovery = createReconciliationWorker(pool, { search: searchSentApplication, access: {
+        access = {
           encryption: createTokenEncryption(createKmsDataKeys(kms), settings.OAUTH_KMS_KEY_ARN),
           exchange: createMailboxAccess({ clientId: settings.GOOGLE_CLIENT_ID, clientSecret: settings.GOOGLE_CLIENT_SECRET },
             "https://www.googleapis.com/auth/gmail.readonly"),
-        } });
-      } else {
-        recovery = createReconciliationWorker(pool, { search: async () => ({ result: "sent_not_found" }) });
+        };
       }
-      let nextRecovery = 0;
-      perform = async () => {
-        if (Date.now() >= nextRecovery) {
-          await recovery.recover();
-          nextRecovery = Date.now() + 60_000;
-        }
-        return recovery.runOne();
-      };
+      if (data.WORKER_CAPABILITY === "poll_thread") {
+        perform = createThreadPollWorker(pool, { access, read: settings ? readGmailThread : async () => [] });
+      } else {
+        const recovery = createReconciliationWorker(pool, { access, search: settings ? searchSentApplication : async () => ({ result: "sent_not_found" }) });
+        let nextRecovery = 0;
+        perform = async () => {
+          if (Date.now() >= nextRecovery) {
+            await recovery.recover();
+            nextRecovery = Date.now() + 60_000;
+          }
+          return recovery.runOne();
+        };
+      }
     } else {
       const settings = readSettings(storageSettings);
       secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
