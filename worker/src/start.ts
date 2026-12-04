@@ -13,11 +13,14 @@ import { createFixtureFeeds } from "./adapters/fixture-feeds.js";
 import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
 import { createQualificationWorker } from "./handlers/qualification-job.js";
+import { fixtureTailoring } from "./handlers/application-packet.js";
+import { createPrivateTailoring } from "./adapters/private-inference.js";
+import { createTailoringWorker } from "./handlers/tailoring-job.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -90,8 +93,15 @@ try {
         url: settings.SUPABASE_URL, publishableKey: settings.SUPABASE_PUBLISHABLE_KEY,
         secretRef: settings.STORAGE_IDENTITY_SECRET_REF, secretManager, purpose: "worker",
       });
-      perform = maintenance ? createCvOrphanSweep(pool, storage)
-        : createCvParseJob(pool, storage, createClamScanner(settings.CLAMSCAN_PATH || "clamscan"));
+      if (data.WORKER_CAPABILITY === "tailoring") {
+        const infer = data.INTEGRATION_MODE === "fixture" ? fixtureTailoring : createPrivateTailoring(
+          readSettings(z.object({ MODEL_ENDPOINT: z.url({ protocol: /^https$/ }) })).MODEL_ENDPOINT, settings.AWS_REGION,
+        );
+        perform = createTailoringWorker(pool, storage, infer);
+      } else {
+        perform = maintenance ? createCvOrphanSweep(pool, storage)
+          : createCvParseJob(pool, storage, createClamScanner(settings.CLAMSCAN_PATH || "clamscan"));
+      }
     }
 
     while (!stopping.signal.aborted) {

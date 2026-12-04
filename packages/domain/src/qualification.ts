@@ -61,6 +61,10 @@ function normalizeSkill(value: string): string {
     .split(/\s+/).map(token => token.replace(/\.+$/, "")).filter(Boolean).join(" ");
 }
 
+export function mentionsSkill(text: string, skill: string): boolean {
+  return containsPhrase(normalizeSkill(text), normalizeSkill(skill));
+}
+
 function requirementsFrom(source: MatchSource): Requirement[] {
   const requirements = new Map<string, Requirement>();
   function add(name: string, excerpt: string) {
