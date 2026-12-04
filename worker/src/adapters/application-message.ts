@@ -34,9 +34,13 @@ function encodeSubject(subject: string): string {
   return lines.join("\r\n ");
 }
 
+export function attachmentAsciiName(value: string) {
+  return value.replace(/[^a-zA-Z0-9._ -]/g, "_").slice(-100);
+}
+
 function attachmentFilename(value: string): string[] {
   if (invalidHeader.test(value)) throw new Error("Invalid attachment filename.");
-  const fallback = value.replace(/[^a-zA-Z0-9._ -]/g, "_").slice(-100);
+  const fallback = attachmentAsciiName(value);
   const encoded = encodeURIComponent(value).replace(/[!'()*]/g, symbol => `%${symbol.charCodeAt(0).toString(16).toUpperCase()}`);
   const tokens = encoded.match(/%[A-F0-9]{2}|./g) ?? [];
   const segments: string[] = [];

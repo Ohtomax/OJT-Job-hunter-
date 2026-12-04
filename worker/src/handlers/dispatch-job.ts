@@ -3,12 +3,13 @@ import {
   hasResolvedLetterInstructions, hasUnsupportedAttachment, postedRecipient, postedSubject,
 } from "@ojt-job-hunter/domain";
 import type { CandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
-import type { TokenEncryption } from "@ojt-job-hunter/server/token-envelope";
-import type { Pool, PoolClient } from "pg";
+import type { Pool } from "pg";
 import { z } from "zod";
 import { artifactSchema, buildApplicationMessage } from "../adapters/application-message.js";
-import { GmailReauthorization, type SendOutcome } from "../adapters/gmail-send.js";
+import { GmailReauthorization } from "../adapters/gmail-mailbox.js";
+import type { SendOutcome } from "../adapters/gmail-send.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
+import { exchangeLeasedMailbox, type MailboxAccess } from "../queue/leased-mailbox.js";
 
 const optionalText = z.string().nullish();
 const contextSchema = z.object({
@@ -29,24 +30,7 @@ interface DispatchOptions {
   storage: CandidateStorage;
   allows(recipient: string): boolean;
   send(access: string, message: Buffer): Promise<SendOutcome>;
-  access?: { encryption: TokenEncryption; exchange(refresh: Uint8Array, expectedMailbox: string): Promise<string> };
-}
-
-interface EncryptedGrant {
-  token_ciphertext: Buffer;
-  wrapped_key: Buffer;
-  kms_key_ref: string;
-  nonce: Buffer;
-  auth_tag: Buffer;
-  crypto_version: number;
-}
-
-async function findGrant(db: PoolClient, context: DispatchContext): Promise<EncryptedGrant> {
-  const { rows } = await db.query<EncryptedGrant>(`select token_ciphertext,wrapped_key,kms_key_ref,nonce,auth_tag,crypto_version
-    from app.gmail_connections where user_id=$1 and id=$2 and version=$3 and state='connected'`,
-  [context.user_id, context.mailbox_id, context.mailbox_version]);
-  if (!rows[0]) throw new GmailReauthorization();
-  return rows[0];
+  access?: MailboxAccess;
 }
 
 function digest(bytes: Buffer) { return createHash("sha256").update(bytes).digest(); }
@@ -110,13 +94,8 @@ export function createDispatchWorker(pool: Pick<Pool, "connect" | "query">, opti
       } catch { await defer("review_unresolved"); return true; }
 
       if (options.access) {
-        const current = context;
-        const grant = await run(db => findGrant(db, current));
-        const refresh = await options.access.encryption.open({ ciphertext: grant.token_ciphertext, wrappedKey: grant.wrapped_key,
-          keyRef: grant.kms_key_ref, nonce: grant.nonce, authTag: grant.auth_tag, version: grant.crypto_version },
-        { userId: current.user_id, recordId: current.mailbox_id, purpose: "gmail_refresh" });
-        try { accessToken = await options.access.exchange(refresh, current.sender); }
-        finally { refresh.fill(0); }
+        accessToken = await exchangeLeasedMailbox(run, options.access, { userId: context.user_id,
+          connectionId: context.mailbox_id, version: context.mailbox_version, address: context.sender });
       }
 
       const current = context;

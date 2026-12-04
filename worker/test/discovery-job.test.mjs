@@ -89,7 +89,12 @@ test("PostgreSQL feed pages recover from outages, deduplicate replays, and retai
     },
   }], { retryAfter: async () => limited ? 60 : 0 });
   assert.ok(await worker.schedule() > 0);
-  assert.equal(await worker.schedule(), 0);
+  const scheduled = (await admin.query(`select payload->>'cycle' as cycle from app.jobs where kind='discover'
+    and user_id=$1 and payload->>'adapter_id'=$2`, [owner, adapterId])).rows[0];
+  assert.ok(scheduled);
+  await worker.schedule();
+  assert.equal((await admin.query(`select id from app.jobs where kind='discover' and user_id=$1
+    and payload->>'adapter_id'=$2 and payload->>'cycle'=$3`, [owner, adapterId, scheduled.cycle])).rowCount, 1);
   await admin.query(`update app.jobs set state='dead', finished_at=clock_timestamp() where kind='discover'
     and user_id<>$1 and payload->>'adapter_id'=$2`, [owner, adapterId]);
   const jobs = () => admin.query("select kind,state,dedupe_key,attempts from app.jobs where user_id=$1 order by created_at,id", [owner]);

@@ -21,11 +21,14 @@ import { createPrivateTailoring } from "./adapters/private-inference.js";
 import { createTailoringWorker } from "./handlers/tailoring-job.js";
 import { createFixtureGmail, createGmailTransport } from "./adapters/gmail-send.js";
 import { createDispatchWorker } from "./handlers/dispatch-job.js";
+import { createMailboxAccess } from "./adapters/gmail-mailbox.js";
+import { searchSentApplication } from "./adapters/gmail-reconciliation.js";
+import { createReconciliationWorker } from "./handlers/reconcile-job.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -48,6 +51,10 @@ const feedSettings = z.object({
 }).refine(value => data.INTEGRATION_MODE !== "production"
   || (new URL(value.REDIS_URL).protocol === "rediss:" && new URL(value.REDIS_URL).password.length > 0),
 { path: ["REDIS_URL"] });
+const gmailSettings = z.object({
+  GOOGLE_CLIENT_ID: z.string().trim().min(1), GOOGLE_CLIENT_SECRET: z.string().min(1),
+  OAUTH_KMS_KEY_ARN: z.string().trim().min(1), AWS_REGION: z.string().trim().min(1),
+});
 
 function readSettings<Value>(schema: z.ZodType<Value>): Value {
   const parsed = schema.safeParse(process.env);
@@ -92,6 +99,27 @@ try {
         const discovered = await discovery.runOne();
         return await qualify() || discovered;
       };
+    } else if (data.WORKER_CAPABILITY === "reconcile") {
+      const settings = data.INTEGRATION_MODE === "fixture" ? undefined : readSettings(gmailSettings);
+      let recovery;
+      if (settings) {
+        kms = new KMSClient({ region: settings.AWS_REGION, maxAttempts: 2 });
+        recovery = createReconciliationWorker(pool, { search: searchSentApplication, access: {
+          encryption: createTokenEncryption(createKmsDataKeys(kms), settings.OAUTH_KMS_KEY_ARN),
+          exchange: createMailboxAccess({ clientId: settings.GOOGLE_CLIENT_ID, clientSecret: settings.GOOGLE_CLIENT_SECRET },
+            "https://www.googleapis.com/auth/gmail.readonly"),
+        } });
+      } else {
+        recovery = createReconciliationWorker(pool, { search: async () => ({ result: "sent_not_found" }) });
+      }
+      let nextRecovery = 0;
+      perform = async () => {
+        if (Date.now() >= nextRecovery) {
+          await recovery.recover();
+          nextRecovery = Date.now() + 60_000;
+        }
+        return recovery.runOne();
+      };
     } else {
       const settings = readSettings(storageSettings);
       secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
@@ -108,9 +136,7 @@ try {
         if (data.INTEGRATION_MODE === "fixture") {
           perform = createDispatchWorker(pool, { storage, allows: recipient => recipient.endsWith(".test"), ...createFixtureGmail() });
         } else {
-          const google = readSettings(z.object({
-            GOOGLE_CLIENT_ID: z.string().trim().min(1), GOOGLE_CLIENT_SECRET: z.string().min(1), OAUTH_KMS_KEY_ARN: z.string().trim().min(1),
-          }));
+          const google = readSettings(gmailSettings);
           const allowlist = data.INTEGRATION_MODE === "sandbox" ? new Set(readSettings(z.object({
             TEST_RECIPIENT_ALLOWLIST: z.string().transform(value => value.split(",").map(email => email.trim().toLowerCase()))
               .pipe(z.array(z.email()).min(1).max(100)),
