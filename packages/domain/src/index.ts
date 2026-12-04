@@ -1,9 +1,2 @@
-import { caseFold } from "unicode-case-folding";
-
-export function normalizePhrase(value: string): string {
-  return caseFold(value.normalize("NFKC")).replace(/[\p{P}\s]+/gu, " ").trim();
-}
-
-export function containsPhrase(normalizedText: string, normalizedPhrase: string): boolean {
-  return normalizedPhrase !== "" && ` ${normalizedText} `.includes(` ${normalizedPhrase} `);
-}
+export { containsPhrase, normalizePhrase } from "./normalization.js";
+export { qualificationVersion, qualifyOpportunity, type MatchRule, type MatchSource } from "./qualification.js";

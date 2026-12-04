@@ -12,6 +12,7 @@ import { createCvParseJob } from "./handlers/cv-parse-job.js";
 import { createFixtureFeeds } from "./adapters/fixture-feeds.js";
 import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
+import { createQualificationWorker } from "./handlers/qualification-job.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
@@ -72,13 +73,15 @@ try {
         await redis.connect();
       }
       const discovery = createDiscoveryWorker(pool, adapters, redis && createRedisRateStore(redis));
+      const qualify = createQualificationWorker(pool);
       let nextSchedule = 0;
       perform = async () => {
         if (Date.now() >= nextSchedule) {
           await discovery.schedule();
           nextSchedule = Date.now() + 60_000;
         }
-        return discovery.runOne();
+        const discovered = await discovery.runOne();
+        return await qualify() || discovered;
       };
     } else {
       const settings = readSettings(storageSettings);

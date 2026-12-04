@@ -4,7 +4,7 @@ function fixture(platform: "linkedin" | "jobstreet"): DiscoveryAdapter {
   const direct = {
     listing_id: `${platform}-email`, company: "Fixture Labs", title: "Software Engineer Intern",
     listing_url: `https://jobs.example.test/${platform}/email`,
-    description: "Build internal tools with TypeScript and PostgreSQL.", location: "Manila",
+    description: "Build internal tools.\nRequired skills: TypeScript, PostgreSQL", location: "Manila",
     work_mode: "hybrid", recruiter_email: "hiring@example.test",
     recipient_excerpt: "Email your CV to hiring@example.test.",
     subject_template: "INTERN - [Full Name]", subject_excerpt: "Use subject INTERN - [Full Name].",
@@ -14,7 +14,7 @@ function fixture(platform: "linkedin" | "jobstreet"): DiscoveryAdapter {
   const portal = {
     listing_id: `${platform}-portal`, company: "Fixture Studio", title: "Full-Stack Developer",
     listing_url: `https://jobs.example.test/${platform}/portal`, listing_is_apply_page: true,
-    description: "Develop and test React interfaces.", work_mode: "remote", location: "Philippines",
+    description: "Develop and test interfaces.\nRequired skills: React, TypeScript", work_mode: "remote", location: "Philippines",
     questions: [{ question: "Share a portfolio link.", excerpt: "Include a portfolio link with your application." }],
     availability: "open",
   };

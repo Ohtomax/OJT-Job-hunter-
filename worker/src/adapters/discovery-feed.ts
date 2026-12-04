@@ -14,6 +14,7 @@ const listingInput = z.object({
   recipient_excerpt: nullableText(2000), subject_excerpt: nullableText(2000), letter_excerpt: nullableText(2000),
   letter_format: z.enum(["pdf", "inline"]).nullish(), reference_number: nullableText(255),
   questions: z.array(z.object({ question: z.string().max(1_000), excerpt: z.string().max(2_000) })).max(50).optional(),
+  requirements: z.array(z.object({ skill: z.string().min(1).max(120), excerpt: z.string().min(1).max(2_000) })).max(100).optional(),
   posted_at: z.iso.datetime({ offset: true }).nullish(), expires_at: z.iso.datetime({ offset: true }).nullish(),
   availability: z.enum(["open", "closed", "unknown"]).default("unknown"),
 });
@@ -71,6 +72,7 @@ export function normalizeListings(platform: string, inputs: unknown[]) {
         recipient_excerpt: data.recipient_excerpt ?? null, subject_excerpt: data.subject_excerpt ?? null,
         letter_excerpt: data.letter_excerpt ?? null, letter_format: data.letter_format ?? null,
         reference_number: data.reference_number ?? null, questions: data.questions ?? [],
+        requirements: data.requirements ?? [],
       },
       posted_at: data.posted_at ?? null, expires_at: data.expires_at ?? null, availability: data.availability,
     };
