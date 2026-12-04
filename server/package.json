@@ -6,6 +6,7 @@
   "exports": {
     "./candidate-storage": "./dist/integrations/candidate-storage.js",
     "./database": "./dist/integrations/database.js",
+    "./letter-pdf": "./dist/integrations/letter-pdf.js",
     "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js",
     "./redis-rate-store": "./dist/integrations/redis-rate-store.js"
   },
@@ -19,10 +20,13 @@
     "@ojt-job-hunter/domain": "0.1.0",
     "@aws-sdk/client-kms": "3.1184.0",
     "@aws-sdk/client-secrets-manager": "3.1184.0",
+    "@fontsource/noto-sans": "5.3.0",
+    "@pdf-lib/fontkit": "1.1.1",
     "@supabase/supabase-js": "2.120.0",
     "busboy": "1.6.0",
     "express": "5.3.0",
     "jose": "6.2.19",
+    "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "redis": "5.12.5",
     "yauzl": "3.4.0",

@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { CandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
 import type { Pool } from "pg";
-import { renderLetterPdf, UnsupportedLetterText } from "../adapters/letter-pdf.js";
+import { renderLetterPdf, UnsupportedLetterText } from "@ojt-job-hunter/server/letter-pdf";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 import { buildPacket, packetInput, prepareTailoring, type TailoringPrompt } from "./application-packet.js";
 
