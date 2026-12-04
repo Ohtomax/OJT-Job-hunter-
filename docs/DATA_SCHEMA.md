@@ -142,7 +142,7 @@ Unique `(user_id, application_id, revision)`, unique `(user_id, application_id, 
 | Columns | Type and meaning |
 | --- | --- |
 | `state_digest`, `verifier_ciphertext` | bytea unique (32-byte digest of a cryptographically random OAuth state), bytea? (authenticated encrypted PKCE verifier, erased on consumption) |
-| `browser_binding_digest`, `expires_at`, `consumed_at` | bytea (32-byte digest of a server-issued browser binding), timestamptz, timestamptz?. Expiry follows creation. |
+| `browser_binding_digest`, `oidc_nonce_digest`, `expires_at`, `consumed_at` | bytea (32-byte digest of a server-issued browser binding), bytea (32-byte digest of the one-time OpenID Connect nonce), timestamptz, timestamptz?. Expiry follows creation. |
 
 Index `(expires_at)` for cleanup. The callback locates one unexpired digest, verifies its originating browser binding and consumes the attempt exactly once under lock. The transaction returns its bound user and verifier only to the callback service. The return destination is fixed by deployment. Never retain an authorization code. A failed exchange requires a new attempt.
 
@@ -150,11 +150,11 @@ Index `(expires_at)` for cleanup. The callback locates one unexpired digest, ver
 
 | Columns | Type and meaning |
 | --- | --- |
-| `mailbox_email`, `scopes` | text, text[]. Verified Gmail mailbox identity from the authorized Gmail profile, canonicalized for lookup. Preserve actual granted scope names. |
+| `google_subject`, `mailbox_email`, `scopes` | text (private, immutable Google OpenID Connect `sub`, 1–255 characters), text (current Gmail profile address, canonicalized), text[]. Preserve actual granted scope names. |
 | `state`, `connected_at`, `disconnected_at`, `last_sync_at` | text (`connected`, `reauth_required`, `disconnected`), timestamptz, timestamptz?, timestamptz?. Last sync identifies the last successful tracked-mail synchronization for that connection. |
 | `token_ciphertext`, `wrapped_key`, `kms_key_ref`, `nonce`, `auth_tag`, `crypto_version` | bytea?, bytea?, text?, bytea?, bytea?, smallint?. Complete envelope while connected. AES-256-GCM authenticates ciphertext against connection and owner IDs with a fresh nonce per encryption. KMS wraps the data key with matching context. Rotate atomically. |
 
-Unique `(user_id, mailbox_email)` and unique active connection per user. Enforce unique active canonical mailbox globally to prevent multiple users dispatching through one mailbox, including during reauthorization. Acquiring a connection that belongs to another candidate fails opaquely. Reconnecting the same owner/mailbox can revive the historical binding. Atomically deactivate the prior binding when changing accounts. Disconnect locks the connection and erases its entire envelope in the transaction that disables local access. The revocation handler may retain one transient copy for an immediate upstream revocation attempt after commit. A crash or provider outage leaves the local disconnect effective. Historical receipts retain their mailbox binding. Limit status projection to mailbox, connection state, timestamps and granted capabilities. Access tokens remain transient. Gmail API IDs are opaque text scoped to their mailbox. [Gmail thread resource](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads)
+Unique `(user_id, google_subject)` and unique active connection per user. Enforce global uniqueness of the active Google subject and active canonical mailbox address, including during reauthorization. An active binding owned by another candidate fails opaquely. Only the same owner and verified subject can revive a historical binding. A returning subject can update the display address without reassigning thread identities. Atomically deactivate the prior binding when changing accounts. Disconnect locks the connection and erases its entire envelope in the transaction that disables local access. The revocation handler may retain one transient copy for an immediate upstream revocation attempt after commit. A crash or provider outage leaves the local disconnect effective. Historical receipts retain their mailbox binding. Limit status projection to mailbox, connection state, timestamps and granted capabilities. Access tokens remain transient. Gmail API IDs are opaque text scoped to their mailbox. [Gmail thread resource](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads)
 
 ### `dispatches` — owned row, mutable delivery metadata, immutable sealed payload
 

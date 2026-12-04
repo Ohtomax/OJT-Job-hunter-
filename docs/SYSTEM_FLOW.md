@@ -27,14 +27,14 @@ sequenceDiagram
     R->>G: Open consent screen
     G->>E: Return code and state to registered callback
     E->>D: Validate and consume bound state
-    E->>G: Exchange code and verify scopes and mailbox identity
+    E->>G: Exchange code and verify scopes, ID token and Gmail profile
     E->>D: Protect refresh token with KMS and save mailbox binding
     E-->>R: Redirect to connection status
 ```
 
-The Supabase access token identifies the tenant on each Express request. A browser-provided owner ID cannot change that identity. Invalid credentials stop the request before any candidate data is read. Google consent separately authorizes the mail worker. A denied consent or callback replay cannot activate a connection. The browser receives connection status and the linked mailbox, with tokens kept on the server. [Supabase JWT verification](https://supabase.com/docs/guides/auth/jwts)
+The Supabase access token identifies the tenant on each Express request. A browser-provided owner ID cannot change that identity. Invalid credentials stop the request before any candidate data is read. Google consent separately authorizes the mail worker. A denied consent or callback replay cannot activate a connection. The server binds the connection to the verified Google `sub` from `openid` and uses the Gmail profile address for display and sending. The browser receives connection status and the linked address. [Supabase JWT verification](https://supabase.com/docs/guides/auth/jwts)
 
-Revoking the connection prevents new dispatches and polling. An in-flight Gmail request might already have crossed the network boundary. Preserve its evidence and resolve it against the original mailbox when authorized. Reconnecting a different mailbox never reassigns an old thread.
+Revoking the connection prevents new dispatches and polling. An in-flight Gmail request might already have crossed the network boundary. Preserve its evidence and resolve it against the original mailbox when authorized. A reconnect with the same verified Google subject can resume its own threads after an address change. A different subject cannot take over an old thread.
 
 ## 2. Upload a CV and activate a rule
 
