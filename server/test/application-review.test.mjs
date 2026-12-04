@@ -168,4 +168,24 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
   assert.equal(manual.status, 200, JSON.stringify(manual.data));
   assert.equal(manual.data.application.workflow_state, "portal_ready");
   assert.equal(manual.data.draft.recipient, null);
+  const submission = { expected_version: manual.data.application.version };
+  assert.equal(manual.data.application.applied_at, null);
+  assert.equal((await send(portalCandidate, "portal-submission", submission, "ey.b.c")).status, 404);
+  assert.equal((await send(portalCandidate, "portal-submission", { ...submission, applied_at: "2026-11-01T00:00:00Z" })).status, 422);
+  assert.equal((await send(original, "portal-submission", { expected_version: accepted.data.version })).status, 409);
+  const confirmations = await Promise.all([send(portalCandidate, "portal-submission", submission),
+    send(portalCandidate, "portal-submission", submission)]);
+  assert.deepEqual(confirmations.map(response => response.status).sort(), [200, 409]);
+  const submitted = confirmations.find(response => response.status === 200).data;
+  assert.deepEqual([submitted.workflow_state, submitted.status, submitted.method, submitted.version],
+    ["portal_submitted", "applied", "external_portal", submission.expected_version + 1]);
+  assert.ok(Date.parse(submitted.applied_at) <= Date.now());
+  assert.equal((await send(portalCandidate, "portal-submission", { expected_version: submitted.version })).status, 409);
+  await admin.query("update app.applications set status_override='interview_invite' where id=$1", [portalCandidate.id]);
+  const [manualRow] = (await admin.query("select version,applied_at from app.applications where id=$1", [portalCandidate.id])).rows;
+  assert.equal((await send(portalCandidate, "portal-submission", { expected_version: Number(manualRow.version) })).status, 409);
+  assert.equal(manualRow.applied_at.getTime(), Date.parse(submitted.applied_at));
+  assert.equal((await admin.query("select from app.dispatches where application_id=$1", [portalCandidate.id])).rowCount, 0);
+  assert.equal((await admin.query("select from app.jobs where payload->>'application_id'=$1", [portalCandidate.id])).rowCount, 0);
+  assert.equal((await admin.query("select from app.applications where opportunity_id=$1", [portalCandidate.role])).rowCount, 1);
 });

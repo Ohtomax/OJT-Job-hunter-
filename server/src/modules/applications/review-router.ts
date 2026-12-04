@@ -4,7 +4,7 @@ import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
 import type { CandidateStorage } from "../../integrations/candidate-storage.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
-import { parseApproval, parseClosing, parseDraftPatch } from "./review-input.js";
+import { parseApproval, parseDraftPatch, parseVersionCommand } from "./review-input.js";
 import { createApplicationReview } from "./review-service.js";
 
 function applicationId(value: unknown): string {
@@ -25,6 +25,10 @@ export function mountApplicationReview(router: Router, pool: Pick<Pool, "connect
   });
   router.post("/applications/:id/close", async (request, response) => {
     const id = applicationId(request.params.id);
-    response.json(await review.close(response.locals.candidate as CandidateIdentity, id, parseClosing(request.body).expected_version));
+    response.json(await review.close(response.locals.candidate as CandidateIdentity, id, parseVersionCommand(request.body).expected_version));
+  });
+  router.post("/applications/:id/portal-submission", async (request, response) => {
+    const id = applicationId(request.params.id);
+    response.json(await review.recordPortalSubmission(response.locals.candidate as CandidateIdentity, id, parseVersionCommand(request.body).expected_version));
   });
 }

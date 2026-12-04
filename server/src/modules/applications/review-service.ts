@@ -23,6 +23,16 @@ async function getStorage(storage: CandidateStorage | undefined): Promise<Candid
 export function createApplicationReview(pool: Pick<Pool, "connect">, storage?: CandidateStorage) {
   const run = createCandidateTransaction(pool);
 
+  function transition(candidate: CandidateIdentity, id: string, version: number, action: "close" | "portal_submission") {
+    return run(candidate, async db => {
+      const command = action === "close" ? "select app.close_candidate_application($1,$2) as result"
+        : "select app.record_portal_submission($1,$2) as result";
+      const { rows } = await db.query<{ result: string }>(command, [id, version]);
+      assertReviewResult(rows[0]?.result);
+      return readApplicationRow(db, candidate.userId, id);
+    });
+  }
+
   return {
     async edit(candidate: CandidateIdentity, id: string, change: DraftPatch) {
       const version = change.expected_version;
@@ -89,11 +99,11 @@ export function createApplicationReview(pool: Pick<Pool, "connect">, storage?: C
     },
 
     close(candidate: CandidateIdentity, id: string, version: number) {
-      return run(candidate, async db => {
-        const { rows } = await db.query<{ result: string }>("select app.close_candidate_application($1,$2) as result", [id, version]);
-        assertReviewResult(rows[0]?.result);
-        return readApplicationRow(db, candidate.userId, id);
-      });
+      return transition(candidate, id, version, "close");
+    },
+
+    recordPortalSubmission(candidate: CandidateIdentity, id: string, version: number) {
+      return transition(candidate, id, version, "portal_submission");
     },
   };
 }
