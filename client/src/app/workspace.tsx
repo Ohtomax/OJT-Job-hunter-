@@ -36,6 +36,7 @@ export function Workspace({ auth, base, owner }: { auth: CandidateSession; base:
         <NavLink to="/rules">Rules</NavLink>
         <NavLink to="/approval">Approval</NavLink>
         <NavLink to="/portal">Portal</NavLink>
+        <NavLink to="/tracker">Tracker</NavLink>
       </nav>
       <button type="button" disabled={signingOut} onClick={() => void signOut()}>Sign out</button>
     </header>

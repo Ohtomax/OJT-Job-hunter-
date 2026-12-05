@@ -8,6 +8,7 @@ import { ProfilePage } from "../features/profile/profile-page.tsx";
 import { ApprovalPage } from "../features/queues/approval-page.tsx";
 import { PortalPage } from "../features/queues/portal-page.tsx";
 import { RulesPage } from "../features/rules/rules-page.tsx";
+import { TrackerPage } from "../features/tracker/tracker-page.tsx";
 import { Workspace } from "./workspace.tsx";
 import "./styles.css";
 
@@ -143,6 +144,7 @@ function SessionRoutes({ auth, base }: { auth: CandidateSession; base: string })
       <Route path="/rules" element={<RulesPage />} />
       <Route path="/approval" element={<ApprovalPage />} />
       <Route path="/portal" element={<PortalPage />} />
+      <Route path="/tracker" element={<TrackerPage />} />
     </Route>
     <Route path="/sign-in" element={<AuthForm key="sign-in" auth={auth} initialMode="sign_in" notice={notice} />} />
     <Route path="/reset-password" element={session && auth.recoveryInProgress()

@@ -87,3 +87,24 @@ textarea { resize: vertical; }
 .portal-answers li + li { margin-top: 1rem; }
 button.primary { background: #214738; color: #fff; }
 @media (max-width: 44rem) { .queue-layout { grid-template-columns: minmax(0, 1fr); } }
+.tracker-main { max-width: 88rem; }
+.tracker-filters { margin-bottom: 1rem; background: #fff; padding: 0.9rem; border: 1px solid #ccd8d0; border-radius: 0.75rem; }
+.filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.65rem; }
+.tracker-filters details[open] .filter-fields { margin-top: 0.65rem; }
+.tracker-table-scroll { overflow: auto; background: #fff; border: 1px solid #ccd8d0; border-radius: 0.65rem; }
+.tracker-table { width: 100%; border-collapse: collapse; text-align: left; }
+.tracker-table th, .tracker-table td { padding: 0.6rem 0.7rem; border-bottom: 1px solid #d8e2da; vertical-align: top; min-width: 6rem; }
+.tracker-table thead { background: #eaf2ed; }
+.tracker-table tbody tr:nth-child(even) { background: #f8faf8; }
+.tracker-table tbody tr:focus-within { background: #eef6ef; }
+.tracker-table tbody tr:last-child > * { border-bottom: 0; }
+.tracker-table th[scope="row"] { min-width: 9rem; }
+.column-sort { background: none; border: 0; padding: 0; font-weight: 700; display: inline-flex; gap: 0.35rem; white-space: nowrap; }
+.cell-stack, .status-cell { display: grid; gap: 0.2rem; justify-items: start; }
+.status-cell button, .status-cell select { padding: 0.25rem 0.4rem; font-size: 0.88rem; }
+.status-cell form { min-width: 10rem; gap: 0.4rem; }
+.due-label { border-radius: 0.3rem; padding-inline: 0.3rem; white-space: nowrap; }
+.due-overdue { background: #fce8e1; color: #772c18; }
+.due-today { background: #fff0ce; color: #664500; }
+.due-upcoming { background: #e4efe7; color: #27503d; }
+.tracker-pagination { margin-top: 0.7rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
