@@ -16,6 +16,7 @@ import { createCvUploadService } from "../modules/cv/cv-upload-service.js";
 import { mountCvVersions } from "../modules/cv/cv-versions-router.js";
 import { mountRules } from "../modules/rules/rule-router.js";
 import { mountApplicationReview } from "../modules/applications/review-router.js";
+import { mountTracker } from "../modules/applications/tracker-router.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
 
@@ -57,6 +58,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountCvVersions(candidate, pool);
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
+  mountTracker(candidate, pool);
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);
