@@ -82,5 +82,8 @@ textarea { resize: vertical; }
 .review-note { margin-block: 1rem; padding: 0.7rem; border: 1px solid #ccd8d0; border-radius: 0.375rem; }
 .review-note p, .review-note ul { margin-top: 0; }
 .review-note .choice { margin-bottom: 0.5rem; }
+.copy-text { display: grid; gap: 0.5rem; }
+.portal-answers { list-style: none; padding: 0; }
+.portal-answers li + li { margin-top: 1rem; }
 button.primary { background: #214738; color: #fff; }
 @media (max-width: 44rem) { .queue-layout { grid-template-columns: minmax(0, 1fr); } }

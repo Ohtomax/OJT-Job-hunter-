@@ -5,6 +5,7 @@ import { ApiError } from "../../api/candidate.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { ApplicationFiles } from "../../components/ui/application-files.tsx";
 import { Feedback, FieldError, Panel } from "../../components/ui/feedback.tsx";
+import { QueueList } from "./queue-list.tsx";
 import { useApplicationQueue } from "./use-application-queue.ts";
 
 const reviewExplanations: Record<string, string> = {
@@ -171,22 +172,12 @@ export function ApprovalPage() {
   const queue = useApplicationQueue("needs_review");
   const [selected, setSelected] = useState<string>();
   const [notice, setNotice] = useState("");
-  const rows = queue.data?.pages.flatMap(page => page.items) ?? [];
   return <main className="workspace-main">
     <h1>Approval queue</h1>
     {notice && <p role="status">{notice}</p>}
     <div className="queue-layout">
-      <Panel title="Needs review">
-        {queue.isPending && <p role="status">Loading approval queue…</p>}
-        <Feedback error={queue.error} retry={() => void queue.refetch()} />
-        {queue.error && queue.data && <p>Last loaded {new Date(queue.dataUpdatedAt).toLocaleString()}.</p>}
-        {queue.isSuccess && !rows.length && <p>No applications need review.</p>}
-        {!!rows.length && <ul className="resource-list">{rows.map(row => <li key={row.id}>
-          <button type="button" className="queue-select" aria-pressed={selected === row.id} onClick={() => { setNotice(""); setSelected(row.id); }}>
-            <strong>{row.company}</strong><span>{row.role} · {row.match_score}%</span>
-          </button></li>)}</ul>}
-        {queue.hasNextPage && <button type="button" disabled={queue.isFetching} onClick={() => void queue.fetchNextPage()}>Load more applications</button>}
-      </Panel>
+      <QueueList queue={queue} title="Needs review" empty="No applications need review." selected={selected}
+        select={id => { setNotice(""); setSelected(id); }} />
       {selected && <ApprovalDetail key={selected} id={selected} action={updated => {
         setNotice(updated.workflow_state === "queued" ? "Approved and queued. The tracker will show confirmed delivery."
           : updated.workflow_state === "closed" ? "Application closed."
