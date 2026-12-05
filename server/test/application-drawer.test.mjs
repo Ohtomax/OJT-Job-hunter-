@@ -136,4 +136,50 @@ test("drawer preserves accepted content and files, pages replies, and authorizes
   assert.equal(failure.status, 503);
   assert.equal(failure.data.error.code, "artifact_unavailable");
   assert.deepEqual(signed, [[path, 300], [letterPath, 300]]);
+
+  await context.test("tracker edits preserve derived outcomes, reject stale and foreign commands, and never enqueue mail", async () => {
+    async function patch(suffix, data, token = "ey.a.b") {
+      const response = await fetch(`http://127.0.0.1:${listener.address().port}/api/v1/applications/${suffix}`, {
+        method: "PATCH", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(data),
+      });
+      return { status: response.status, data: await response.json() };
+    }
+    const statusPath = `${app.id}/status`;
+    const version = page.data.application.version;
+    const item = page.data.action_items[0];
+    const itemPath = `${app.id}/action-items/${item.id}`;
+    const jobs = async () => (await admin.query("select count(*) from app.jobs where user_id=$1", [owner])).rows[0].count;
+    const count = await jobs();
+    assert.equal((await patch(statusPath, { expected_version: version, status_override: "prospect" })).status, 422);
+    assert.equal((await patch(statusPath, { expected_version: version, status_override: "withdrawn" }, "ey.b.c")).status, 404);
+    const changed = await patch(statusPath, { expected_version: version, status_override: "withdrawn" });
+    assert.equal(changed.status, 200, JSON.stringify(changed.data));
+    assert.deepEqual([changed.data.status, changed.data.status_override], ["withdrawn", "withdrawn"]);
+    assert.equal((await patch(statusPath, { expected_version: version, status_override: null })).status, 409);
+    await admin.query("update app.applications set derived_status='interview_invite' where id=$1", [app.id]);
+    const newer = (await get(app.id)).data.application;
+    assert.equal(newer.status, "withdrawn");
+    const released = await patch(statusPath, { expected_version: newer.version, status_override: null });
+    assert.deepEqual([released.data.status, released.data.status_override], ["interview_invite", null]);
+    const portalStatus = await patch(`${prior.id}/status`, { expected_version: portal.data.application.version, status_override: "rejected" });
+    assert.equal(portalStatus.data.status, "rejected");
+
+    await admin.query("update app.action_items set due_at='2026-12-01T12:00Z' where id=$1", [item.id]);
+    const before = (await get(app.id)).data;
+    const completion = { expected_version: before.action_items[0].version, done: true };
+    assert.ok(before.application.follow_up_due_at);
+    assert.equal((await patch(itemPath, completion, "ey.b.c")).status, 404);
+    assert.equal((await patch(`${prior.id}/action-items/${item.id}`, completion)).status, 404);
+    const races = await Promise.all([patch(itemPath, completion), patch(itemPath, completion)]);
+    assert.deepEqual(races.map(result => result.status).sort(), [200, 409]);
+    const completed = races.find(result => result.status === 200).data;
+    assert.equal(completed.done, true);
+    assert.equal(completed.source_quote, item.source_quote);
+    assert.equal((await get(app.id)).data.application.follow_up_due_at, null);
+    const reopened = await patch(itemPath, { expected_version: completed.version, done: false });
+    assert.equal(reopened.data.done, false);
+    assert.equal((await get(app.id)).data.application.follow_up_due_at, before.application.follow_up_due_at);
+    assert.equal((await admin.query("select completed_at from app.action_items where id=$1", [item.id])).rows[0].completed_at, null);
+    assert.equal(await jobs(), count);
+  });
 });

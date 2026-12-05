@@ -14,6 +14,11 @@ const patch = z.strictObject({
 }).refine(input => Object.keys(input).length > 1, { message: "Specify at least one editable field." });
 const approval = z.strictObject({ expected_version: version, draft_id: z.uuid(), confirm_distinct_vacancy: z.boolean().optional() });
 const versionCommand = z.strictObject({ expected_version: version });
+const statusCommand = z.strictObject({
+  expected_version: version,
+  status_override: z.enum(["applied", "replied", "interview_invite", "assessment", "rejected", "withdrawn"]).nullable(),
+});
+const itemCommand = z.strictObject({ expected_version: version, done: z.boolean() });
 
 export type DraftPatch = z.infer<typeof patch>;
 export type Approval = z.infer<typeof approval>;
@@ -32,3 +37,5 @@ function parse<T>(schema: z.ZodType<T>, data: unknown): T {
 export const parseDraftPatch = (data: unknown) => parse(patch, data);
 export const parseApproval = (data: unknown) => parse(approval, data);
 export const parseVersionCommand = (data: unknown) => parse(versionCommand, data);
+export const parseStatusCommand = (data: unknown) => parse(statusCommand, data);
+export const parseItemCommand = (data: unknown) => parse(itemCommand, data);
