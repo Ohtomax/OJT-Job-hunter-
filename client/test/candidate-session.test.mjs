@@ -5,7 +5,8 @@ import { createServer, request } from "node:http";
 import { setTimeout } from "node:timers/promises";
 import { test } from "node:test";
 import { createClient } from "@supabase/supabase-js";
-import { fetchProfile } from "../src/api/profile.ts";
+import { createCandidateApi } from "../src/api/candidate.ts";
+import { readProfile } from "../src/api/profile.ts";
 import { createCandidateSession } from "../src/features/auth/session.ts";
 
 const callback = "http://localhost:5173/auth/callback";
@@ -128,7 +129,7 @@ test("Supabase signs up, confirms, recovers, refreshes and reaches the protected
     }),
   });
   const apiOrigin = await listen(createServer(app), context);
-  const profile = await fetchProfile(`${apiOrigin}/api/v1`, session, auth);
+  const profile = await readProfile(createCandidateApi(`${apiOrigin}/api/v1`, session.user.id, auth));
   assert.equal(profile.user_id, session.user.id);
   assert.equal(profile.time_zone, "Asia/Manila");
 

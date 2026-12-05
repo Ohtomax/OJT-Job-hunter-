@@ -47,7 +47,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 
 ## Phase 3 — Frontend integration
 
-- [ ] **3.1 Connect onboarding and settings.** Integrate `GET /profile`, `POST /cvs`, `POST /cvs/:id/activate` and `GET /gmail/connection`. **DoD** A new candidate can complete sign-in, follow parse progress, select a ready CV and return from Gmail consent to their original session. Signing out clears cached personal data.
+- [x] **3.1 Connect onboarding and settings.** Integrate `GET /profile`, `POST /cvs`, `POST /cvs/:id/activate` and `GET /gmail/connection`. **DoD** A new candidate can complete sign-in, follow parse progress, select a ready CV and return from Gmail consent to their original session. Signing out clears cached personal data.
 - [ ] **3.2 Build the rule editor.** Integrate `POST /rules` and `PATCH /rules/:id`. **DoD** The form shows the mode and both applicable caps, requires a deliberate choice of Auto-Send, and presents server validation or concurrency errors alongside the affected input.
 - [ ] **3.3 Build the approval queue.** Integrate the review filter on `GET /applications` and the draft, approve and close commands. **DoD** A reviewer sees recipient, subject, CV and letter, can edit and approve the latest revision, and sees a recoverable conflict from a stale tab.
 - [ ] **3.4 Build the portal queue.** Integrate `GET /applications/:id` and `POST /applications/:id/portal-submission`. **DoD** A keyboard-only user can copy the letter and each answer, visit the source and explicitly record submission. Copying or opening the link leaves the application unsubmitted.

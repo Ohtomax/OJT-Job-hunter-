@@ -1,0 +1,42 @@
+import { useEffect, useState } from "react";
+import { NavLink, Outlet, useOutletContext } from "react-router-dom";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createCandidateApi, type CandidateApi } from "../api/candidate.ts";
+import type { CandidateSession } from "../features/auth/session.ts";
+
+export function useWorkspace() {
+  return useOutletContext<CandidateApi>();
+}
+
+export function Workspace({ auth, base, owner }: { auth: CandidateSession; base: string; owner: string }) {
+  const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
+  const [api] = useState(() => createCandidateApi(base, owner, auth));
+  const [error, setError] = useState("");
+  const [signingOut, setSigningOut] = useState(false);
+  useEffect(() => () => client.clear(), [client]);
+
+  async function signOut() {
+    setSigningOut(true);
+    setError("");
+    try {
+      await auth.signOut();
+      client.clear();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Sign-out could not be confirmed.");
+      setSigningOut(false);
+    }
+  }
+
+  return <QueryClientProvider client={client}>
+    <header className="workspace-header">
+      <NavLink to="/profile" className="workspace-brand">OJT Job Hunter</NavLink>
+      <nav aria-label="Workspace">
+        <NavLink to="/profile">Profile &amp; CV</NavLink>
+        <NavLink to="/settings/connections">Gmail</NavLink>
+      </nav>
+      <button type="button" disabled={signingOut} onClick={() => void signOut()}>Sign out</button>
+    </header>
+    {error && <p className="workspace-error" role="alert">{error}</p>}
+    {!signingOut && <Outlet context={api} />}
+  </QueryClientProvider>;
+}
