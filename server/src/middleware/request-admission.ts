@@ -18,7 +18,7 @@ export function allowBrowserOrigin(webOrigin: string): RequestHandler {
     if (origin !== webOrigin) throw new HttpError(403, "origin_denied", "This origin is not allowed.");
 
     response.setHeader("Access-Control-Allow-Origin", webOrigin);
-    response.setHeader("Access-Control-Expose-Headers", "Retry-After");
+    response.setHeader("Access-Control-Expose-Headers", "Retry-After, Content-Disposition");
     if (request.path === "/gmail/connect") response.setHeader("Access-Control-Allow-Credentials", "true");
 
     if (request.method !== "OPTIONS") {

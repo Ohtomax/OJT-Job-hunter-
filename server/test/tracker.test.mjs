@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import pg from "pg";
+import { readSheet } from "read-excel-file/node";
 import { createApp } from "../dist/http/app.js";
 import { parseTrackerPage } from "../dist/modules/applications/tracker-query.js";
 
@@ -87,4 +88,72 @@ test("tracker pages combine filters, compare local dates, and bind tied and null
   assert.deepEqual((await get({ q: "100%", sort: "applied_at" })).data.items.map(item => item.id), [pending]);
   const byDate = await get({ sort: "applied_at", direction: "desc" });
   assert.equal(byDate.data.items.at(-1).id, pending);
+
+  await context.test("exports use the whole grid selection, keep typed literals, and reject overflow before writing an attachment", async fixture => {
+    async function exportRows(query, token = "ey.a.b") {
+      return fetch(`http://127.0.0.1:${listener.address().port}/api/v1/exports/applications?${new URLSearchParams(query)}`,
+        { headers: { Authorization: `Bearer ${token}`, Origin: "http://localhost:5173" } });
+    }
+    const { limit, ...selection } = filters;
+    const csv = await exportRows({ ...selection, format: "csv" });
+    assert.equal(csv.status, 200, (csv.status === 200 ? "" : await csv.text()));
+    assert.match(csv.headers.get("content-type"), /text\/csv; charset=utf-8/);
+    assert.match(csv.headers.get("content-disposition"), /attachment; filename="?applications\.csv"?$/);
+    assert.match(csv.headers.get("access-control-expose-headers"), /Content-Disposition/);
+    const csvLines = (await csv.text()).trimEnd().split("\r\n");
+    assert.deepEqual(csvLines.slice(1).map(line => line.split(",")[0]), [first, second].sort().map(id => `"${id}"`));
+    assert.equal((await exportRows({ format: "csv", limit })).status, 422);
+    assert.equal((await exportRows({ format: "csv", cursor })).status, 422);
+
+    const xlsx = await exportRows({ ...selection, format: "xlsx" });
+    assert.equal(xlsx.status, 200);
+    const xlsxBytes = Buffer.from(await xlsx.arrayBuffer());
+    assert.equal(xlsxBytes.length, Number(xlsx.headers.get("content-length")));
+    const cells = await readSheet(xlsxBytes);
+    assert.equal(cells[0].length, 14);
+    assert.deepEqual(cells.slice(1).map(current => current[0]), [first, second].sort());
+    assert.equal(cells[1][6], 80);
+    assert.equal(cells[1][10].toISOString(), "2026-12-04T16:30:00.000Z");
+    assert.equal(cells[1][13], "https://example.test/apply");
+
+    const suspiciousTitle = '\t  =1+2, "fixture export"';
+    await row(owned, suspiciousTitle);
+    const literalQuery = { q: "fixture export" };
+    assert.match(await (await exportRows({ format: "csv", ...literalQuery })).text(), /"'\t  =1\+2, ""fixture export"""/);
+    const literalCells = await readSheet(Buffer.from(await (await exportRows({ format: "xlsx", ...literalQuery })).arrayBuffer()),
+      { trim: false });
+    assert.equal(literalCells[1][2], suspiciousTitle);
+    const emptyCsv = await exportRows({ format: "csv", ...literalQuery }, "ey.b.c");
+    assert.equal(await emptyCsv.text(), `${csvLines[0]}\r\n`);
+    const emptyXlsx = await exportRows({ format: "xlsx", ...literalQuery }, "ey.b.c");
+    assert.deepEqual(await readSheet(Buffer.from(await emptyXlsx.arrayBuffer())), [cells[0]]);
+
+    await admin.query(`with roles as (
+      insert into app.opportunities(user_id,company_normalized,role_normalized,company,title,first_seen_at,last_seen_at)
+      select $1,'bulk export','intern '||n,'Bulk Export','Intern '||n,now(),now() from generate_series(1,10001) n returning *
+    ), sources as (
+      insert into app.listing_sources(user_id,opportunity_id,platform,adapter_id,external_key,company,title,description,
+        application_method,portal_url,instructions,content_sha256,first_seen_at,last_seen_at,availability)
+      select user_id,id,'linkedin','fixture',id::text,company,title,'Export fixture','external_portal',
+        'https://example.test/apply','{}',$4,now(),now(),'open' from roles returning id,opportunity_id
+    ) insert into app.applications(user_id,opportunity_id,company_normalized,role_normalized,rule_id,rule_version,cv_version_id,selected_source_id,
+      rule_snapshot,source_snapshot,match_evidence,score_version,match_score,workflow,derived_status)
+      select r.user_id,r.id,r.company_normalized,r.role_normalized,$2,1,$3,s.id,'{}','{}','{}','fixture',
+        case when r.role_normalized='intern 10001' then 79 else 80 end,'portal_ready','prospect'
+      from roles r join sources s on s.opportunity_id=r.id`, [owner, owned.rule, owned.cv, hash]);
+    for (const format of ["csv", "xlsx"]) {
+      const started = performance.now();
+      const rejected = await exportRows({ format, q: "bulk export" });
+      assert.equal(rejected.status, 422);
+      assert.equal(rejected.headers.get("content-disposition"), null);
+      assert.equal((await rejected.json()).error.code, "export_limit_exceeded");
+      fixture.diagnostic(`${format.toUpperCase()} overflow rejected in ${Math.round(performance.now() - started)} ms`);
+    }
+    const started = performance.now();
+    const atLimit = await exportRows({ format: "xlsx", q: "bulk export", min_score: "80" });
+    assert.equal(atLimit.status, 200);
+    const bytes = Buffer.from(await atLimit.arrayBuffer());
+    fixture.diagnostic(`10,000-row XLSX received in ${Math.round(performance.now() - started)} ms`);
+    assert.equal((await readSheet(bytes)).length, 10_001);
+  });
 });

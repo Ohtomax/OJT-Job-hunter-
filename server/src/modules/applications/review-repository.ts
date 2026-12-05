@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { PostingInstructions } from "@ojt-job-hunter/domain";
 import { HttpError } from "../../http/errors.js";
+import { publicApplicationRow } from "./tracker-repository.js";
 
 type Method = "direct_email" | "external_portal" | null;
 export type Answer = { question: string; answer: string | null };
@@ -63,7 +64,7 @@ export async function readReviewFiles(db: PoolClient, id: string, version: numbe
 
 export async function readApplicationRow(db: PoolClient, user: string, id: string) {
   const { rows } = await db.query<{ payload: unknown }>(
-    "select to_jsonb(r)-'user_id' as payload from app.application_rows r where r.user_id=$1 and r.id=$2", [user, id],
+    `select ${publicApplicationRow} as payload from app.application_rows r where r.user_id=$1 and r.id=$2`, [user, id],
   );
   if (!rows[0]) assertReviewResult("missing");
   return rows[0].payload;

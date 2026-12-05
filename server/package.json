@@ -31,6 +31,7 @@
     "pdf-lib": "1.17.1",
     "pg": "8.23.1",
     "redis": "5.12.5",
+    "write-excel-file": "4.1.1",
     "yauzl": "3.4.0",
     "zod": "4.6.7"
   },
@@ -40,6 +41,7 @@
     "@types/node": "24.19.4",
     "@types/pg": "8.23.1",
     "@types/yauzl": "2.10.3",
+    "read-excel-file": "9.3.20",
     "typescript": "5.9.3"
   }
 }

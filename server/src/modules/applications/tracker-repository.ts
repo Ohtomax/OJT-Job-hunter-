@@ -22,12 +22,12 @@ export function trackerSelection(owner: string, query: GridQuery) {
   if (query.min_score !== undefined) clauses.push(`r.match_score>=${bind(query.min_score)}`);
   if (query.max_score !== undefined) clauses.push(`r.match_score<=${bind(query.max_score)}`);
   if (query.due) clauses.push(`r.due=${bind(query.due)}`);
-  if (query.applied_from) clauses.push(`r.applied_at>=(${bind(query.applied_from)}::date::timestamp at time zone p.time_zone)`);
-  if (query.applied_to) clauses.push(`r.applied_at<((${bind(query.applied_to)}::date+1)::timestamp at time zone p.time_zone)`);
+  if (query.applied_from) clauses.push(`r.applied_at>=(${bind(query.applied_from)}::date::timestamp at time zone r.time_zone)`);
+  if (query.applied_to) clauses.push(`r.applied_at<((${bind(query.applied_to)}::date+1)::timestamp at time zone r.time_zone)`);
   const { field, type } = sorts[query.sort];
   const order = query.direction === "asc" ? "asc" : "desc";
   return {
-    from: "from app.application_rows r join app.profiles p on p.user_id=r.user_id",
+    from: "from app.application_rows r",
     where: clauses.join(" and "), sortField: field, sortType: type, parameters, bind,
     orderBy: `order by ${field} ${order} nulls last,r.id ${order}`, comparison: order === "asc" ? ">" : "<",
   };
@@ -52,6 +52,8 @@ export async function readTrackerPage(db: PoolClient, owner: string, filter: Gri
   }
   const count = bind(limit + 1);
   return (await db.query<{ id: string; payload: unknown }>(
-    `select r.id,to_jsonb(r)-'user_id' as payload ${from} where ${where}${seek} ${orderBy} limit ${count}`, parameters,
+    `select r.id, ${publicApplicationRow} as payload ${from} where ${where}${seek} ${orderBy} limit ${count}`, parameters,
   )).rows;
 }
+
+export const publicApplicationRow = "to_jsonb(r)-array['user_id','found_at','source_url','time_zone']";

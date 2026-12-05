@@ -18,6 +18,7 @@ import { mountRules } from "../modules/rules/rule-router.js";
 import { mountApplicationReview } from "../modules/applications/review-router.js";
 import { mountApplicationDrawer } from "../modules/applications/drawer-router.js";
 import { mountTracker } from "../modules/applications/tracker-router.js";
+import { mountApplicationExport } from "../modules/exports/export-router.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
 
@@ -61,6 +62,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountApplicationReview(candidate, pool, cvStorage);
   mountApplicationDrawer(candidate, pool, cvStorage);
   mountTracker(candidate, pool);
+  mountApplicationExport(candidate, pool);
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);

@@ -16,6 +16,7 @@ const filters = {
   direction: z.enum(["asc", "desc"]).default("desc"),
 };
 const pageSchema = z.strictObject({ ...filters, limit: integer(1, 100).optional(), cursor: z.unknown().optional() });
+const exportSchema = z.strictObject({ ...filters, format: z.enum(["csv", "xlsx"]) });
 export type GridQuery = z.output<z.ZodObject<typeof filters>>;
 export const trackerFilters = z.strictObject(filters);
 
@@ -38,6 +39,14 @@ export function parseTrackerPage(value: unknown) {
   const { limit = 50, cursor, ...query } = parsed.data;
   checkGridRange(query);
   return { query, limit, cursor };
+}
+
+export function parseTrackerExport(value: unknown) {
+  const parsed = exportSchema.safeParse(value);
+  if (!parsed.success) throw invalidGridQuery();
+  const { format, ...query } = parsed.data;
+  checkGridRange(query);
+  return { format, query };
 }
 
 export function trackerScope(owner: string, query: GridQuery): string {
