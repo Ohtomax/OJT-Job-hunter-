@@ -68,3 +68,10 @@ dd { margin: 0 0 0.5rem; }
 .actions a { color: #214738; }
 .feedback { display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap; padding: 0.6rem; margin: 0.65rem 0; background: #fff3ee; color: #772c18; border-radius: 0.375rem; }
 .field-error { color: #772c18; font-size: 0.9rem; }
+fieldset { min-width: 0; display: grid; gap: 0.75rem; margin: 0; padding: 0.75rem; border: 1px solid #ccd8d0; border-radius: 0.375rem; }
+legend { font-weight: 650; padding-inline: 0.35rem; }
+textarea { resize: vertical; }
+.choice { display: flex; align-items: baseline; gap: 0.45rem; }
+.choice input { flex: none; width: auto; }
+.choices { display: flex; gap: 0.75rem; flex-wrap: wrap; }
+.field-guidance { margin: 0; color: #466054; font-size: 0.9rem; }

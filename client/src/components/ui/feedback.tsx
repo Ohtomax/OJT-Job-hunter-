@@ -11,8 +11,9 @@ export function Feedback({ error, retry }: { error: unknown; retry?: () => void 
 }
 
 export function FieldError({ error, field }: { error: unknown; field: string }) {
-  const messages = error instanceof ApiError ? error.fields[field] : undefined;
-  return messages?.length ? <span className="field-error" role="alert">{messages.join(" ")}</span> : null;
+  const messages = error instanceof ApiError ? Object.entries(error.fields)
+    .flatMap(([path, list]) => path === field || path.startsWith(`${field}.`) ? list : []) : [];
+  return messages.length ? <span className="field-error" role="alert">{[...new Set(messages)].join(" ")}</span> : null;
 }
 
 export function Panel({ title, children }: { title: string; children: ReactNode }) {

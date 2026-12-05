@@ -5,6 +5,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { createCandidateSession, type CandidateSession } from "../features/auth/session.ts";
 import { ConnectionsPage } from "../features/connections/connections-page.tsx";
 import { ProfilePage } from "../features/profile/profile-page.tsx";
+import { RulesPage } from "../features/rules/rules-page.tsx";
 import { Workspace } from "./workspace.tsx";
 import "./styles.css";
 
@@ -137,6 +138,7 @@ function SessionRoutes({ auth, base }: { auth: CandidateSession; base: string })
       : <Navigate to="/sign-in" replace />}>
       <Route path="/profile" element={<ProfilePage />} />
       <Route path="/settings/connections" element={<ConnectionsPage />} />
+      <Route path="/rules" element={<RulesPage />} />
     </Route>
     <Route path="/sign-in" element={<AuthForm key="sign-in" auth={auth} initialMode="sign_in" notice={notice} />} />
     <Route path="/reset-password" element={session && auth.recoveryInProgress()

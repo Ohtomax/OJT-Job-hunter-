@@ -33,6 +33,7 @@ export function Workspace({ auth, base, owner }: { auth: CandidateSession; base:
       <nav aria-label="Workspace">
         <NavLink to="/profile">Profile &amp; CV</NavLink>
         <NavLink to="/settings/connections">Gmail</NavLink>
+        <NavLink to="/rules">Rules</NavLink>
       </nav>
       <button type="button" disabled={signingOut} onClick={() => void signOut()}>Sign out</button>
     </header>
