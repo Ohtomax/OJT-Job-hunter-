@@ -23,6 +23,7 @@ export function mountApplicationExport(router: Router, pool: Pick<Pool, "connect
       throw unavailable();
     }
     response.attachment(`applications.${format}`);
+    response.setHeader("Cache-Control", "no-store, no-transform");
     response.setHeader("Content-Type", format === "csv" ? "text/csv; charset=utf-8"
       : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
     response.setHeader("Content-Length", file.length);

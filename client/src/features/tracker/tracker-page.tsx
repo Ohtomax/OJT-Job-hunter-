@@ -6,6 +6,7 @@ import { profileQuery } from "../../api/profile.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback } from "../../components/ui/feedback.tsx";
 import { ApplicationDrawer } from "./application-drawer.tsx";
+import { ExportControls } from "./export-controls.tsx";
 import { StatusCell } from "./status-cell.tsx";
 import { TrackerFilters } from "./tracker-filters.tsx";
 import { dueLabel, methodLabel, workflowLabel } from "./tracker-labels.ts";
@@ -71,7 +72,10 @@ export function TrackerPage() {
   </th>;
 
   return <main className="workspace-main tracker-main">
-    <h1 ref={heading} tabIndex={-1}>Application tracker</h1>
+    <div className="tracker-heading">
+      <h1 ref={heading} tabIndex={-1}>Application tracker</h1>
+      <ExportControls filters={requestFilters} />
+    </div>
     <TrackerFilters platforms={platforms} apply={values => { setFilters(values); setCursors([""]); }} />
     {page.isPending && <p role="status">Loading applications…</p>}
     <Feedback error={page.error} retry={() => void page.refetch()} />

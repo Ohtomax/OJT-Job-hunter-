@@ -53,7 +53,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 - [x] **3.4 Build the portal queue.** Integrate `GET /applications/:id` and `POST /applications/:id/portal-submission`. **DoD** A keyboard-only user can copy the letter and each answer, visit the source and explicitly record submission. Copying or opening the link leaves the application unsubmitted.
 - [x] **3.5 Build the spreadsheet grid.** Integrate `GET /applications` and `PATCH /applications/:id/status`. **DoD** Sorting, server pagination, search, filters, inline editing, applied dates and due indicators work with keyboard controls. Loading, empty, conflict and retry states are distinguishable.
 - [x] **3.6 Build the sent-email drawer.** Integrate `GET /applications/:id` and `PATCH /applications/:id/action-items/:item_id`. **DoD** Opening a sent row presents exact sent content, referenced downloads, chronological replies and grounded actions. A sync outage shows freshness. Closing the drawer restores focus to the selected row.
-- [ ] **3.7 Connect spreadsheet downloads.** Integrate `GET /exports/applications`. **DoD** A filtered export includes rows beyond the visible page, opens correctly in a spreadsheet reader, and presents a narrow-filters prompt on overflow. A broken stream cannot appear as a successful download.
+- [x] **3.7 Connect spreadsheet downloads.** Integrate `GET /exports/applications`. **DoD** A filtered export includes rows beyond the visible page, opens correctly in a spreadsheet reader, and presents a narrow-filters prompt on overflow. A broken stream cannot appear as a successful download.
 
 ## Phase 4 — AWS deployment and QA
 

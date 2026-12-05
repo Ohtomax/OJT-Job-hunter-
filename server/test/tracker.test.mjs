@@ -98,6 +98,7 @@ test("tracker pages combine filters, compare local dates, and bind tied and null
     const csv = await exportRows({ ...selection, format: "csv" });
     assert.equal(csv.status, 200, (csv.status === 200 ? "" : await csv.text()));
     assert.match(csv.headers.get("content-type"), /text\/csv; charset=utf-8/);
+    assert.equal(csv.headers.get("cache-control"), "no-store, no-transform");
     assert.match(csv.headers.get("content-disposition"), /attachment; filename="?applications\.csv"?$/);
     assert.match(csv.headers.get("access-control-expose-headers"), /Content-Disposition/);
     const csvLines = (await csv.text()).trimEnd().split("\r\n");

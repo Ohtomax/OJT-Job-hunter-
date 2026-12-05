@@ -89,6 +89,9 @@ textarea { resize: vertical; }
 button.primary { background: #214738; color: #fff; }
 @media (max-width: 44rem) { .queue-layout { grid-template-columns: minmax(0, 1fr); } }
 .tracker-main { max-width: 88rem; }
+.tracker-heading { display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 0.5rem 1rem; margin-bottom: 1rem; }
+.tracker-heading h1 { margin: 0; }
+.tracker-export p { margin: 0.4rem 0 0; }
 .tracker-filters { margin-bottom: 1rem; background: #fff; padding: 0.9rem; border: 1px solid #ccd8d0; border-radius: 0.75rem; }
 .filter-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: 0.65rem; }
 .tracker-filters details[open] .filter-fields { margin-top: 0.65rem; }
