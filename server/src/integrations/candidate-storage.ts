@@ -7,6 +7,7 @@ export interface CandidateStorageActor {
   upload(key: string, contents: Buffer, mediaType: string): Promise<void>;
   download(key: string, maxBytes: number): Promise<Buffer>;
   remove(key: string): Promise<void>;
+  signDownload?(key: string, expiresIn: number): Promise<string>;
 }
 
 export type CandidateStorage = () => Promise<CandidateStorageActor>;
@@ -63,6 +64,28 @@ export function createCandidateStorage(options: {
       id: session.user.id,
       async upload(key, contents, type) { await (await objectRequest("POST", key, contents, type)).body?.cancel(); },
       async remove(key) { await (await objectRequest("DELETE", key)).body?.cancel(); },
+      async signDownload(key, expiresIn) {
+        const path = key.split("/").map(encodeURIComponent).join("/");
+        const objectPath = `/object/sign/candidate-files/${path}`;
+        const endpoint = new URL(`/storage/v1${objectPath}`, options.url);
+        const response = await fetch(endpoint, {
+          method: "POST", headers: {
+            apikey: options.publishableKey, Authorization: `Bearer ${session.access_token}`, "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ expiresIn }), redirect: "error", signal: AbortSignal.timeout(30_000),
+        });
+        if (!response.ok) {
+          await response.body?.cancel();
+          throw new Error("Private Storage signing failed.");
+        }
+        const { signedURL } = z.object({ signedURL: z.string().startsWith(`${objectPath}?`) }).parse(await response.json());
+        const signed = new URL(`/storage/v1${signedURL}`, endpoint.origin);
+        if (signed.pathname !== endpoint.pathname || !signed.searchParams.get("token")) {
+          throw new Error("Private Storage returned an invalid signed download.");
+        }
+        signed.searchParams.set("download", "");
+        return signed.href;
+      },
       async download(key, maxBytes) {
         const response = await objectRequest("GET", key);
         const reader = response.body?.getReader();

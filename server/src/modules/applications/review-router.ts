@@ -7,10 +7,10 @@ import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
 import { parseApproval, parseDraftPatch, parseVersionCommand } from "./review-input.js";
 import { createApplicationReview } from "./review-service.js";
 
-function applicationId(value: unknown): string {
+export function applicationId(value: unknown): string {
   const result = z.uuid().safeParse(value);
   if (!result.success) throw new HttpError(404, "application_not_found", "This application could not be found.");
-  return result.data;
+  return result.data.toLowerCase();
 }
 
 export function mountApplicationReview(router: Router, pool: Pick<Pool, "connect">, storage?: CandidateStorage) {

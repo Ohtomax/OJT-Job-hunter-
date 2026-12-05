@@ -29,7 +29,7 @@ export function invalidGridQuery() {
 }
 
 export function invalidTrackerCursor() {
-  return new HttpError(400, "invalid_cursor", "This tracker cursor is invalid for the current query.");
+  return new HttpError(400, "invalid_cursor", "This cursor is invalid for the current query.");
 }
 
 export function parseTrackerPage(value: unknown) {
