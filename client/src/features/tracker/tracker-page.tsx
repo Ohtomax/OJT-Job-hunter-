@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { applicationListKey, readApplications } from "../../api/applications.ts";
+import { applicationListKey, readApplications, type Application } from "../../api/applications.ts";
 import { ApiError } from "../../api/candidate.ts";
 import { profileQuery } from "../../api/profile.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback } from "../../components/ui/feedback.tsx";
+import { ApplicationDrawer } from "./application-drawer.tsx";
 import { StatusCell } from "./status-cell.tsx";
 import { TrackerFilters } from "./tracker-filters.tsx";
 import { dueLabel, methodLabel, workflowLabel } from "./tracker-labels.ts";
@@ -27,6 +28,9 @@ export function TrackerPage() {
   const [filters, setFilters] = useState<Record<string, string>>({});
   const [order, setOrder] = useState<Order>({ sort: "created_at", direction: "desc" });
   const [cursors, setCursors] = useState([""]);
+  const [selected, setSelected] = useState<Application>();
+  const openedFrom = useRef<HTMLButtonElement | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null);
   const cursor = cursors.at(-1) ?? "";
   const requestFilters = { ...filters, ...order };
   const profile = useQuery(profileQuery(api));
@@ -52,6 +56,14 @@ export function TrackerPage() {
     setCursors([""]);
   }
 
+  function closeDrawer() {
+    setSelected(undefined);
+    requestAnimationFrame(() => {
+      if (openedFrom.current?.isConnected) openedFrom.current.focus();
+      else heading.current?.focus();
+    });
+  }
+
   const header = (column: SortColumn) => <th scope="col" aria-sort={order.sort === column
     ? order.direction === "asc" ? "ascending" : "descending" : undefined}>
     <button type="button" className="column-sort" onClick={() => sort(column)}>{columnLabel[column]}
@@ -59,7 +71,7 @@ export function TrackerPage() {
   </th>;
 
   return <main className="workspace-main tracker-main">
-    <h1>Application tracker</h1>
+    <h1 ref={heading} tabIndex={-1}>Application tracker</h1>
     <TrackerFilters platforms={platforms} apply={values => { setFilters(values); setCursors([""]); }} />
     {page.isPending && <p role="status">Loading applications…</p>}
     <Feedback error={page.error} retry={() => void page.refetch()} />
@@ -74,7 +86,9 @@ export function TrackerPage() {
           <th scope="col">Outcome</th>{header("applied_at")}{header("follow_up_due_at")}{header("created_at")}
         </tr></thead>
         <tbody>{rows.map(row => <tr key={row.id}>
-          <th scope="row">{row.company}</th><td>{row.role}</td><td>{row.platforms.join(", ") || "—"}</td><td>{row.match_score}%</td>
+          <th scope="row"><button className="company-link" type="button" aria-label={`Open ${row.company} · ${row.role}`}
+            onClick={event => { openedFrom.current = event.currentTarget; setSelected(row); }}>{row.company}</button></th>
+          <td>{row.role}</td><td>{row.platforms.join(", ") || "—"}</td><td>{row.match_score}%</td>
           <td><div className="cell-stack">{workflowLabel[row.workflow_state]}
             {row.method && <small>{methodLabel[row.method]}</small>}{row.hold_reason && <small>{holds[row.hold_reason] ?? row.hold_reason.replaceAll("_", " ")}</small>}
           </div></td>
@@ -96,5 +110,6 @@ export function TrackerPage() {
         }}>Next page</button>
       </div>
     </div>}
+    {selected && <ApplicationDrawer key={selected.id} row={selected} format={formatter} close={closeDrawer} />}
   </main>;
 }

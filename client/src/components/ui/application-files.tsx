@@ -35,7 +35,7 @@ export function ApplicationFiles({ id, files }: { id: string; files: Application
   if (!files.length) return null;
   return <>
     <ul className="resource-list" aria-label="Application attachments">{files.map(file => <li key={file.file_id}>
-      <div><strong>{file.filename}</strong><p>{file.kind === "cv" ? "CV version" : "Cover letter PDF"}</p></div>
+      <div><strong>{file.filename}</strong><p>{file.kind === "cv" ? `CV version ${file.file_id}` : "Cover letter PDF"}</p></div>
       <button type="button" disabled={pending} onClick={() => void download(file)} aria-label={`Download ${file.filename}`}>Download</button>
     </li>)}</ul>
     <Feedback error={error} />

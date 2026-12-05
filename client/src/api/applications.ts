@@ -24,15 +24,35 @@ export type ApplicationDraft = {
   subject: string | null; body: string | null; cover_letter: string | null; answers: { question: string; answer: string | null }[];
   evidence: { claim: string; cv_reference: string; posting_excerpt: string }[]; files: ApplicationFile[]; created_at: string;
 };
+export type SentApplication = {
+  to: string; from: string; subject: string; body: string; cover_letter: string | null; files: ApplicationFile[];
+  draft_id: string; cv_version_id: string; gmail_message_id: string; gmail_thread_id: string; sent_at: string;
+};
+export type ThreadMessage = {
+  gmail_message_id: string; direction: "inbound" | "outbound"; from: string; to: string[]; subject: string;
+  body: string | null; body_state: "complete" | "unavailable"; received_at: string;
+  attachments: { filename: string; media_type: string; size_bytes: number }[];
+};
+export type ApplicationAction = {
+  id: string; version: number; kind: "document" | "next_step"; text: string; source_message_id: string;
+  source_quote: string; due_text: string | null; due_at: string | null; done: boolean;
+};
 export type ApplicationDetail = {
   application: Application; draft: ApplicationDraft | null; sources: ApplicationSource[];
   prior_applications: { id: string; company: string; role: string; applied_at: string }[];
+  sent: SentApplication | null; messages: ThreadMessage[]; next_message_cursor: string | null;
+  action_items: ApplicationAction[]; sync_status: "pending" | "current" | "unavailable"; last_sync_at: string | null;
 };
 
 export const applicationListKey = (api: CandidateApi) => ["applications", api.owner];
 export function applicationDetailQuery(api: CandidateApi, id: string) {
   return { queryKey: ["application", api.owner, id], queryFn: ({ signal }: { signal: AbortSignal }) =>
-    api.json<ApplicationDetail>(`/applications/${id}`, { signal }) };
+    readApplicationDetail(api, id, "", signal) };
+}
+
+export function readApplicationDetail(api: CandidateApi, id: string, cursor: string, signal: AbortSignal) {
+  const query = cursor ? `?${new URLSearchParams({ message_cursor: cursor })}` : "";
+  return api.json<ApplicationDetail>(`/applications/${id}${query}`, { signal });
 }
 
 export function readApplications(api: CandidateApi, filters: Record<string, string>, cursor: string, signal: AbortSignal) {

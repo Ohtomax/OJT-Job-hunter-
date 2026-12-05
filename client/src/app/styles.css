@@ -60,6 +60,7 @@ dd { margin: 0 0 0.5rem; }
 .resource-list { list-style: none; padding: 0; margin: 1rem 0 0; }
 .resource-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem; border-top: 1px solid #d8e2da; padding: 0.75rem 0; }
 .resource-list p { margin: 0; }
+.resource-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .resource-list strong, .summary-list dd { overflow-wrap: anywhere; }
 .summary-list { display: flex; flex-wrap: wrap; gap: 0.6rem 2rem; }
 .summary-list dt, small { color: #466054; }
@@ -108,3 +109,25 @@ button.primary { background: #214738; color: #fff; }
 .due-today { background: #fff0ce; color: #664500; }
 .due-upcoming { background: #e4efe7; color: #27503d; }
 .tracker-pagination { margin-top: 0.7rem; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+.company-link { border: 0; background: none; color: #214738; padding: 0; font-weight: 700; text-align: left; text-decoration: underline; text-underline-offset: 0.18em; }
+.application-drawer { inset: 0 0 0 auto; width: min(100%, 37rem); max-width: none; height: 100dvh; max-height: none; box-sizing: border-box;
+  margin: 0; padding: 0; border: 0; background: #fff; color: inherit; box-shadow: -0.6rem 0 2rem #18252228; }
+.application-drawer::backdrop { background: #12271da0; }
+.drawer-header { position: sticky; top: 0; display: flex; align-items: start; justify-content: space-between; gap: 1rem;
+  padding: 1rem 1.25rem; background: #fff; border-bottom: 1px solid #ccd8d0; z-index: 1; }
+.drawer-header h2, .drawer-header p { margin: 0; overflow-wrap: anywhere; }
+.drawer-body { padding: 1rem 1.25rem 2rem; overflow-wrap: anywhere; }
+.drawer-section { border-top: 1px solid #ccd8d0; margin-top: 1rem; padding-top: 0.75rem; }
+.drawer-section h3, .drawer-section h4 { margin: 0 0 0.55rem; }
+.drawer-section a { color: #214738; }
+.message-meta { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.25rem 0.65rem; }
+.message-meta dt { color: #466054; }
+.message-meta dd { margin: 0; }
+.mail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.timeline, .action-checklist { list-style: none; padding: 0; display: grid; gap: 0.65rem; }
+.timeline > li, .checklist-item { border: 1px solid #ccd8d0; padding: 0.65rem; border-radius: 0.375rem; scroll-margin-top: 6rem; }
+.timeline-header { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0.5rem; }
+.timeline-header time { color: #466054; font-size: 0.88rem; }
+.checklist-item blockquote { margin: 0.5rem 0; padding-left: 0.7rem; border-left: 3px solid #b0c9b7; white-space: pre-wrap; }
+.checklist-item > a { display: inline-block; margin-bottom: 0.55rem; }
+.sync-warning { color: #772c18; }
