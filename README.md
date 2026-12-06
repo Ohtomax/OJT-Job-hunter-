@@ -73,6 +73,8 @@ The planned `npm run db:migrate` command is an operator entry point for the same
 
 ### Environment inputs
 
+To use **Draft with ChatGPT Plus** on your PC, manually set `CHATGPT_PLUS_LOCAL=1` for the API, keep `WEB_ORIGIN` on `localhost` or `127.0.0.1`, and set the browser's `VITE_API_BASE_URL` to `http://127.0.0.1:3000/api/v1` (adjust the port if needed). Restart the API and web app. In **Approval**, open a matched application, select its posting, connect your ChatGPT account, and review the excerpts before generating. Use the suggestion in the editor and save a revision before a separate Gmail approval. You can reconnect after restarting the API or when the session expires. An eligible ChatGPT plan and internet access are required. [OpenAI Sign in with ChatGPT](https://developers.openai.com/cookbook/articles/sign-in-with-chatgpt)
+
 The variable names below are the environment contract. A value with a `VITE_` prefix is public in the browser bundle. Keep credentials out of version control, build output and request logs.
 
 | Location | Variable | Purpose |

@@ -21,8 +21,10 @@ import { mountTracker } from "../modules/applications/tracker-router.js";
 import { mountApplicationExport } from "../modules/exports/export-router.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
 import { mountHealthProbes } from "./health.js";
+import type { ChatgptPlan } from "../integrations/chatgpt-plan.js";
+import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
 
-export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage }: {
+export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate: CandidateAuthenticator;
   rateStore: RateStore;
@@ -31,6 +33,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   googleConsent?: { service: ReturnType<typeof createConsentService>; secureCookie: boolean };
   gmailRevocation?: GmailRevocation;
   cvStorage?: CandidateStorage;
+  chatgptPlan?: ChatgptPlan;
 }) {
   const app = express();
   app.disable("x-powered-by");
@@ -60,6 +63,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountCvVersions(candidate, pool);
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
+  mountChatgptDraft(candidate, pool, chatgptPlan);
   mountApplicationDrawer(candidate, pool, cvStorage);
   mountTracker(candidate, pool);
   mountApplicationExport(candidate, pool);

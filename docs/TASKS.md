@@ -54,6 +54,7 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 - [x] **3.5 Build the spreadsheet grid.** Integrate `GET /applications` and `PATCH /applications/:id/status`. **DoD** Sorting, server pagination, search, filters, inline editing, applied dates and due indicators work with keyboard controls. Loading, empty, conflict and retry states are distinguishable.
 - [x] **3.6 Build the sent-email drawer.** Integrate `GET /applications/:id` and `PATCH /applications/:id/action-items/:item_id`. **DoD** Opening a sent row presents exact sent content, referenced downloads, chronological replies and grounded actions. A sync outage shows freshness. Closing the drawer restores focus to the selected row.
 - [x] **3.7 Connect spreadsheet downloads.** Integrate `GET /exports/applications`. **DoD** A filtered export includes rows beyond the visible page, opens correctly in a spreadsheet reader, and presents a narrow-filters prompt on overflow. A broken stream cannot appear as a successful download.
+- [x] **3.8 Draft with ChatGPT Plus locally.** Integrate `/chatgpt/connection`, `POST /chatgpt/connect`, and `POST /applications/:id/chatgpt-preview` and `/chatgpt-draft`. **DoD** After explicit confirmation, use the connected ChatGPT plan to match approved posting excerpts to the pinned CV. Show a grounded letter suggestion and keep revision saving and Gmail approval as separate actions. Verify disabled mode, stale previews, denied sign-in and provider failure with synthetic fixtures.
 
 ## Phase 4 — AWS deployment and QA
 

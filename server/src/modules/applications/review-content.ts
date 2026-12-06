@@ -7,18 +7,18 @@ import { HttpError } from "../../http/errors.js";
 import type { DraftPatch } from "./review-input.js";
 import type { ReviewContext, ReviewSource } from "./review-repository.js";
 
-const cvRecord = z.object({
+export const reviewCvRecord = z.object({
   skills: z.array(z.object({ name: z.string() })).default([]),
   projects: z.array(z.object({ title: z.string(), description: z.string() })).default([]),
   experience: z.array(z.object({ title: z.string(), description: z.string() })).default([]),
 });
-const parts = (text: string | null | undefined) => (text ?? "").split(/(?:\r?\n)+|(?<=[.!?])(?=\s+\p{Lu})/u)
+export const reviewStatements = (text: string | null | undefined) => (text ?? "").split(/(?:\r?\n)+|(?<=[.!?])(?=\s+\p{Lu})/u)
   .map(singleLine).filter(Boolean);
 const statement = (text: string) => text.replace(/[.!,;:?]+$/u, "").toLowerCase();
 
 function containsInlineLetter(body: string | null, letter: string | null): boolean {
-  const lines = new Set(parts(body));
-  return !!letter?.trim() && parts(letter).every(line => lines.has(line));
+  const lines = new Set(reviewStatements(body));
+  return !!letter?.trim() && reviewStatements(letter).every(line => lines.has(line));
 }
 
 export const requiresReviewPdf = (source: ReviewSource) => source.application_method === "direct_email"
@@ -37,19 +37,19 @@ function validateSource(context: ReviewContext) {
   throw new HttpError(422, "source_unavailable", "Select a current source with verified application instructions.");
 }
 
-function supportedStatements(context: ReviewContext, texts: (string | null)[]): boolean {
-  const parsed = cvRecord.safeParse(context.cv);
+export function supportedStatements(context: ReviewContext, texts: (string | null)[]): boolean {
+  const parsed = reviewCvRecord.safeParse(context.cv);
   const entries = parsed.success ? [...parsed.data.projects, ...parsed.data.experience] : [];
   const evidence = [
-    ...parts(context.baseline?.body_text), ...parts(context.baseline?.cover_letter_text),
+    ...reviewStatements(context.baseline?.body_text), ...reviewStatements(context.baseline?.cover_letter_text),
     ...(parsed.success ? parsed.data.skills.flatMap(({ name }) => [name, `My CV lists ${name}`]) : []),
-    ...entries.flatMap(entry => [entry.title, ...parts(entry.description)]),
+    ...entries.flatMap(entry => [entry.title, ...reviewStatements(entry.description)]),
     context.full_name ?? "", `I’m applying for the ${context.source.title} role at ${context.source.company}.`,
     `I'm applying for the ${context.source.title} role at ${context.source.company}.`,
   ].map(text => statement(singleLine(text)));
   const allowed = new Set(evidence);
   const nonFactual = /^(?:dear(?: hiring team| recruiter)?|hello(?: hiring team)?|hi|thank you(?: for (?:your time(?: and consideration)?|your consideration|considering my application))?|best(?: regards)?|kind regards|regards|sincerely|please find my cv attached|my cv is attached(?: for your consideration)?)$/u;
-  return texts.flatMap(parts).every(text => !unsafeInstruction.test(text)
+  return texts.flatMap(reviewStatements).every(text => !unsafeInstruction.test(text)
     && (allowed.has(statement(text)) || nonFactual.test(statement(text))));
 }
 

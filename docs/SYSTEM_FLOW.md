@@ -130,6 +130,37 @@ stateDiagram-v2
 
 Workflow tracks submission mechanics. The tracker status starts at `prospect`, and delivery acceptance or candidate-confirmed portal submission sets `applied`. Subsequent statuses are `replied`, `interview_invite`, `assessment`, `rejected`, and `withdrawn`. Editing an outcome cannot trigger a send, manufacture a Gmail receipt, or turn an uncertain handoff into a confirmed application.
 
+### Local ChatGPT Plus suggestion from Approval
+
+```mermaid
+sequenceDiagram
+    actor Candidate
+    participant UI as Approval editor
+    participant API as Local Express API
+    participant PG as PostgreSQL
+    participant AI as OpenAI
+    Candidate->>UI: Connect ChatGPT
+    UI->>API: Start local sign-in
+    Candidate->>AI: Choose account and approve plan use
+    AI-->>API: Loopback callback with authorization code
+    API->>AI: Exchange code and verify identity
+    Candidate->>UI: Preview excerpts for selected posting
+    UI->>API: Request versioned preview
+    API->>PG: Read review context and pinned CV
+    API-->>UI: Posting and CV excerpts with confirmation
+    Candidate->>UI: Confirm and generate
+    UI->>API: Submit confirmation
+    API->>PG: Recheck the same review context
+    alt Preview current and ChatGPT connected
+        API->>AI: Match confirmed excerpts
+        AI-->>API: Proposed evidence pairs
+        API-->>UI: Validated matches and letter suggestion
+        Candidate->>UI: Use, edit, and save a revision
+    else Preview changed or provider unavailable
+        API-->>UI: Show recovery message and keep editor available
+    end
+```
+
 ## 5. Dispatch once and reconcile uncertain delivery
 
 ```mermaid

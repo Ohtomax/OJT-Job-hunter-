@@ -88,3 +88,68 @@ test("the approval queue reviews the exact draft and binds different-vacancy con
   await page.getByText("Application closed.", { exact: true }).waitFor();
   assert.equal(closeApp.workflow_state, "closed");
 });
+
+test("ChatGPT excerpts require confirmation and a suggestion stays in the editor until saved", browserOptions, async context => {
+  const id = randomUUID(), sourceId = randomUUID();
+  let app = { id, version: 1, company: "Fixture Labs", role: "Platform Intern", match_score: 94, method: "direct_email",
+    workflow_state: "needs_review", review_flags: [], status: "prospect" };
+  let draft = { id: randomUUID(), revision: 1, selected_source_id: sourceId, cv_version_id: randomUUID(),
+    recipient: "recruiter@example.test", subject: "Application", body: "Hello", cover_letter: "Original letter", answers: [], evidence: [], files: [] };
+  const source = { id: sourceId, title: app.role, platform: "linkedin", method: "direct_email" };
+  const selected = { expected_version: 1, selected_source_id: sourceId };
+  const requirement = "Develop a React dashboard.";
+  const evidence = "Built a React dashboard.";
+  const letter = `Dear hiring team,\n\n${evidence}`;
+  let generations = 0, saves = 0, approvals = 0;
+  const { page, signIn } = await startBrowserFixture(context, ({ request, path, user, reply }) => {
+    if (!user) return reply({}, 401);
+    if (path === "/profile") return reply(fixtureProfile(user));
+    if (path === "/cvs") return reply({ items: [], next_cursor: null });
+    if (path === "/chatgpt/connection") return reply({ enabled: true, connected: true, connecting: false });
+    if (path === "/applications") return reply({ items: [app], next_cursor: null });
+    if (path === `/applications/${id}`) return reply({ application: app, draft, sources: [source], prior_applications: [] });
+    if (path === `/applications/${id}/chatgpt-preview`) {
+      assert.deepEqual(request.postDataJSON(), selected);
+      return reply({ confirmation: "preview-token", input: { role: app.role, company: app.company,
+        requirements: [{ id: "job-1", text: requirement }], cv_evidence: [{ id: "cv-1", text: evidence }] } });
+    }
+    if (path === `/applications/${id}/chatgpt-draft`) {
+      generations++;
+      assert.deepEqual(request.postDataJSON(), { ...selected, confirmation: "preview-token" });
+      return reply({ cover_letter: letter, matches: [{ requirement, cv_evidence: evidence }], unmatched_requirements: [], inline: false });
+    }
+    if (path === `/applications/${id}/draft`) {
+      saves++;
+      assert.deepEqual(request.postDataJSON(), { expected_version: 1, cover_letter: letter });
+      app = { ...app, version: 2 };
+      draft = { ...draft, id: randomUUID(), revision: 2, cover_letter: letter };
+      return reply({ application: app, draft });
+    }
+    if (path === `/applications/${id}/approve`) approvals++;
+    return reply({}, 404);
+  });
+  await signIn();
+  await page.getByRole("link", { name: "Approval", exact: true }).click();
+  await page.getByRole("button", { name: /Fixture Labs/ }).click();
+  await page.getByRole("button", { name: "Draft with ChatGPT Plus" }).click();
+  await page.getByRole("button", { name: "Preview excerpts" }).click();
+  await page.getByText(requirement, { exact: true }).waitFor();
+  await page.getByText(evidence, { exact: true }).waitFor();
+  assert.equal(generations, 0);
+  await page.getByRole("button", { name: "Cancel preview" }).click();
+  assert.equal(generations, 0);
+  await page.getByRole("button", { name: "Preview excerpts" }).click();
+  await page.getByRole("button", { name: "Generate with my ChatGPT plan" }).click();
+  await page.getByRole("heading", { name: "Suggested cover letter" }).waitFor();
+  const editor = page.getByLabel("Cover letter", { exact: true });
+  assert.equal(await editor.inputValue(), "Original letter");
+  await page.getByRole("button", { name: "Use in cover letter" }).click();
+  assert.equal(await editor.inputValue(), letter);
+  assert.equal(saves, 0);
+  assert.equal(await page.getByRole("button", { name: "Approve and queue" }).isDisabled(), true);
+  await page.getByRole("button", { name: "Save draft revision" }).click();
+  await page.getByText("Draft revision 2").waitFor();
+  assert.equal(generations, 1);
+  assert.equal(saves, 1);
+  assert.equal(approvals, 0);
+});

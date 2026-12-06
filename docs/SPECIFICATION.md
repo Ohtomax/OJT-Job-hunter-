@@ -119,6 +119,20 @@ Draft edits require at least one editable field. Limit subject to 200 single-lin
 
 Export reads one consistent view as of the start of the request. Check its filtered row count before returning headers. Include application ID, company, role, platforms, method, winning rule ID, score, workflow, outcome, date found, date applied, follow-up due, due indicator and source URL. Preserve the requested order, output headers even for zero rows, use UTF-8 and RFC 4180 quoting for CSV, and actual text/date/number cell types in XLSX. Escape spreadsheet formula triggers in text cells, including leading whitespace/control characters before `=`, `+`, `-` or `@`; never emit formulas from user or provider input. Drawers, messages, CVs and tokens are excluded from tracker exports.
 
+### Local ChatGPT Plus drafting
+
+All routes below are under `/api/v1` and require candidate authentication. Errors use the shared envelope. Generation is available for a selected posting in Approval and uses the application's pinned structured CV. The preview contains the exact excerpts sent as input to OpenAI, including role and company. The app excludes the CV file, the candidate profile name field, recruiter address fields, mailbox data and credentials from that input. The user may cancel before sending. The resulting match list quotes only previewed inputs. The suggested letter uses selected CV statements and is editable through the existing revision form. Saving and Gmail approval are separate commands. Existing automatic matching and dispatch settings apply independently.
+
+| Method and path | Request | Success | Feature errors |
+| --- | --- | --- | --- |
+| `GET /chatgpt/connection` | None | `200 { enabled, connected, connecting }`, all booleans | Shared authentication and rate limit errors |
+| `POST /chatgpt/connect` | None | `200 { authorization_url }` for a browser sign-in | `404` disabled, `409` sign-in already pending, `503` listener unavailable |
+| `DELETE /chatgpt/connection` | None | `204` clears the connection and pending sign-in from the local process | `404` disabled |
+| `POST /applications/:id/chatgpt-preview` | `{ expected_version, selected_source_id }` | `200 { confirmation, input }` with role, company, `requirements` and `cv_evidence` excerpt arrays of `{ id, text }` | `404` disabled or missing application, `409` stale or ineligible application, `422` missing eligible excerpts/source |
+| `POST /applications/:id/chatgpt-draft` | `{ expected_version, selected_source_id, confirmation }` | `200 { cover_letter, matches, unmatched_requirements, inline }`. `cover_letter` is nullable. `inline` indicates the source requires the letter in the email body. Each match has the exact `requirement` and `cv_evidence` text | Preview errors plus `409` expired or changed preview, disconnected, or generation already in progress, `429` plan usage limit, `502` unusable provider result, `503` provider unavailable |
+
+The preview expires after five minutes. A current application version and matching excerpts are required before inference begins. The UI retries generation only after a new explicit click. If generation fails or no grounded match is returned, the candidate can continue editing the existing draft.
+
 ### Example application review
 
 A reviewer opens `GET /api/v1/applications/238868ba-cdd8-41ee-b74b-0cfbde75a330`. The returned `application.version` is 8, `application.workflow_state` is `needs_review`, and `draft.id` identifies the exact letter, recipient and attachments shown. To approve, the client posts `{ "expected_version": 8, "draft_id": "f711631e-891f-46b5-8e64-03abd3a5e82a" }` to `/api/v1/applications/238868ba-cdd8-41ee-b74b-0cfbde75a330/approve` using that displayed draft ID. A `202` returns the updated `Row` with version 9, workflow `queued`, effective status `prospect` and null `applied_at`. A successful send later changes those last three fields to `sent`, `applied` and the accepted instant. Approving again with version 8 returns `409 version_conflict`.

@@ -13,6 +13,7 @@ import { createConsentService } from "../modules/gmail/consent-service.js";
 import { createTokenEncryption } from "../modules/gmail/token-envelope.js";
 import { createCandidateStorage } from "../integrations/candidate-storage.js";
 import { createApp } from "./app.js";
+import { createChatgptPlan } from "../integrations/chatgpt-plan.js";
 
 const config = z.object({
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
@@ -24,6 +25,7 @@ const config = z.object({
   WEB_ORIGIN: z.url({ protocol: /^https?$/ }).refine(value => new URL(value).origin === value),
   REDIS_URL: z.url({ protocol: /^rediss?$/ }),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]),
+  CHATGPT_PLUS_LOCAL: z.enum(["0", "1"]).default("0"),
   STORAGE_IDENTITY_SECRET_REF: z.string().trim().optional(),
   AWS_REGION: z.string().trim().optional(),
   TRUST_PROXY_CIDRS: z.string().optional().transform(input => input?.trim() ? input.split(",").map(part => part.trim()) : [])
@@ -38,6 +40,9 @@ const config = z.object({
   return value.INTEGRATION_MODE !== "production" || (redisUrl.protocol === "rediss:" && redisUrl.password.length > 0);
 }, {
   path: ["REDIS_URL"],
+}).refine(value => value.CHATGPT_PLUS_LOCAL === "0" || (value.INTEGRATION_MODE !== "production"
+  && ["localhost", "127.0.0.1"].includes(new URL(value.WEB_ORIGIN).hostname) && !value.TRUST_PROXY_CIDRS.length), {
+  path: ["CHATGPT_PLUS_LOCAL"],
 }).safeParse(process.env);
 
 if (!config.success) {
@@ -91,13 +96,16 @@ try {
       clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET, redirectUri: google.GOOGLE_REDIRECT_URI,
     }), encryption),
   };
-  const listener = createApp({
+  const chatgptPlan = data.CHATGPT_PLUS_LOCAL === "1" ? createChatgptPlan() : undefined;
+  const app = createApp({
     pool, authenticate, rateStore: createRedisRateStore(redis),
     webOrigin: data.WEB_ORIGIN, trustedProxies: data.TRUST_PROXY_CIDRS,
     googleConsent,
     gmailRevocation: encryption && { encryption, revoke: revokeGoogleGrant },
     cvStorage: storage,
-  }).listen(data.PORT);
+    chatgptPlan,
+  });
+  const listener = chatgptPlan ? app.listen(data.PORT, "127.0.0.1") : app.listen(data.PORT);
   function disconnectRedis() {
     if (redis.isOpen) redis.destroy();
   }

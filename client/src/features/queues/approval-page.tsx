@@ -5,6 +5,7 @@ import { ApiError } from "../../api/candidate.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { ApplicationFiles } from "../../components/ui/application-files.tsx";
 import { Feedback, FieldError, Panel } from "../../components/ui/feedback.tsx";
+import { ChatgptDraft } from "./chatgpt-draft.tsx";
 import { QueueList } from "./queue-list.tsx";
 import { useApplicationQueue } from "./use-application-queue.ts";
 
@@ -127,6 +128,11 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
         <div><label htmlFor="review-email-body">Email body</label><textarea id="review-email-body" rows={6} maxLength={20_000}
           value={body} onChange={event => setBody(event.target.value)} /><FieldError error={error} field="body" /></div>
       </>}
+      <ChatgptDraft key={sourceId} applicationId={application.id} sourceId={sourceId} version={application.version}
+        disabled={pending || stale} onUse={(suggestedLetter, inline) => {
+          setLetter(suggestedLetter);
+          if (inline) setBody(suggestedLetter);
+        }} />
       <div><label htmlFor="review-cover-letter">Cover letter</label><textarea id="review-cover-letter" rows={7} maxLength={20_000}
         value={letter} onChange={event => setLetter(event.target.value)} /><FieldError error={error} field="cover_letter" /></div>
       <button type="submit" disabled={!source || !dirty || stale || pending}>Save draft revision</button>
