@@ -62,6 +62,14 @@ dd { margin: 0 0 0.5rem; }
 .resource-list p { margin: 0; }
 .resource-list li > div { min-width: 0; overflow-wrap: anywhere; }
 .resource-list strong, .summary-list dd { overflow-wrap: anywhere; }
+.documents-layout { align-items: start; grid-template-columns: minmax(15rem, 1fr) minmax(0, 1.55fr); }
+.review-documents, .document-upload-review { padding: 0.8rem; border: 1px solid #ccd8d0; border-radius: 0.375rem; }
+.review-documents > :not(summary), .document-upload-review > :not(summary) { margin-top: 0.65rem; }
+.review-documents summary, .document-upload-review summary { cursor: pointer; font-weight: 650; }
+.review-documents blockquote { margin: 0; padding-left: 0.65rem; border-left: 3px solid #b0c9b7; overflow-wrap: anywhere; }
+.document-picker { display: flex; align-items: end; gap: 0.5rem; flex-wrap: wrap; }
+.document-picker > label { min-width: 0; flex: 1 1 11rem; }
+@media (max-width: 44rem) { .documents-layout { grid-template-columns: minmax(0, 1fr); } }
 .summary-list { display: flex; flex-wrap: wrap; gap: 0.6rem 2rem; }
 .summary-list dt, small { color: #466054; }
 .summary-list dd { font-weight: 650; }

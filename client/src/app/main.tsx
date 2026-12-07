@@ -5,6 +5,7 @@ import { createClient, type Session } from "@supabase/supabase-js";
 import { createCandidateSession, type CandidateSession } from "../features/auth/session.ts";
 import { ConnectionsPage } from "../features/connections/connections-page.tsx";
 import { ProfilePage } from "../features/profile/profile-page.tsx";
+import { DocumentsPage } from "../features/documents/documents-page.tsx";
 import { ApprovalPage } from "../features/queues/approval-page.tsx";
 import { PortalPage } from "../features/queues/portal-page.tsx";
 import { RulesPage } from "../features/rules/rules-page.tsx";
@@ -140,6 +141,7 @@ function SessionRoutes({ auth, base }: { auth: CandidateSession; base: string })
       ? auth.recoveryInProgress() ? <Navigate to="/reset-password" replace /> : <Workspace key={session.user.id} owner={session.user.id} auth={auth} base={base} />
       : <Navigate to="/sign-in" replace />}>
       <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/documents" element={<DocumentsPage />} />
       <Route path="/settings/connections" element={<ConnectionsPage />} />
       <Route path="/rules" element={<RulesPage />} />
       <Route path="/approval" element={<ApprovalPage />} />

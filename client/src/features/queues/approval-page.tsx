@@ -2,10 +2,13 @@ import { useState, type FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { applicationDetailQuery, applicationListKey, httpsLink, type Application, type ApplicationDetail, type ApplicationDraft } from "../../api/applications.ts";
 import { ApiError } from "../../api/candidate.ts";
+import type { DocumentSelection } from "../../api/documents.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { ApplicationFiles } from "../../components/ui/application-files.tsx";
 import { Feedback, FieldError, Panel } from "../../components/ui/feedback.tsx";
+import { DocumentUploadForm } from "../documents/document-upload-form.tsx";
 import { ChatgptDraft } from "./chatgpt-draft.tsx";
+import { ReviewDocuments } from "./review-documents.tsx";
 import { QueueList } from "./queue-list.tsx";
 import { useApplicationQueue } from "./use-application-queue.ts";
 
@@ -20,6 +23,7 @@ const reviewExplanations: Record<string, string> = {
   letter_pdf_unavailable: "The required cover letter PDF is unavailable. Save and verify the attachment.",
   sealed_payload_changed: "An earlier attempt was rejected. Review a documented portal option or close the application.",
   rule_changed: "The matching rule changed. This draft needs review before it can be used.",
+  required_documents_missing: "Choose a ready file for every required OJT document.",
 };
 
 function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (result: Application) => void }) {
@@ -31,6 +35,9 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
   const [subject, setSubject] = useState(draft?.subject ?? "");
   const [body, setBody] = useState(draft?.body ?? "");
   const [letter, setLetter] = useState(draft?.cover_letter ?? "");
+  const savedDocuments = draft?.document_selections ?? [];
+  const originalSelections = savedDocuments.map(({ document_id, requirement_id }) => ({ document_id, requirement_id }));
+  const [selections, setSelections] = useState<DocumentSelection[]>(originalSelections);
   const [confirmDistinct, setConfirmDistinct] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
   const [pending, setPending] = useState(false);
@@ -43,7 +50,11 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
   const sameSource = sourceId === draft?.selected_source_id;
   const fixedSubject = !!source?.subject_instruction;
   const sourceChanged = !!source && (!sameSource || sourceConflict);
-  const dirty = sourceChanged || subject !== (draft?.subject ?? "") || body !== (draft?.body ?? "") || letter !== (draft?.cover_letter ?? "");
+  const requirements = draft?.document_requirements ?? [];
+  const changedDocuments = direct && !sourceChanged && JSON.stringify(selections) !== JSON.stringify(originalSelections);
+  const missingDocuments = direct && requirements.some(requirement => !selections.some(file => file.requirement_id === requirement.id));
+  const dirty = sourceChanged || changedDocuments || subject !== (draft?.subject ?? "")
+    || body !== (draft?.body ?? "") || letter !== (draft?.cover_letter ?? "");
   const requiresDistinct = application.review_flags.includes("distinct_vacancy_review") || detail.prior_applications.length > 0;
   const stale = error instanceof ApiError && error.status === 409;
   const blocked = application.review_flags.filter(flag => flag !== "candidate_authored" && flag !== "distinct_vacancy_review");
@@ -63,6 +74,7 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
           ...(direct && !fixedSubject && subject !== (draft?.subject ?? "") ? { subject } : {}),
           ...(direct && body !== (draft?.body ?? "") ? { body } : {}),
           ...(letter !== (draft?.cover_letter ?? "") ? { cover_letter: letter || null } : {}),
+          ...(changedDocuments ? { documents: selections } : {}),
         },
       });
       cache.setQueryData<ApplicationDetail>(query.queryKey, { ...detail, ...updated });
@@ -74,7 +86,7 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
   }
 
   async function submit(command: "approve" | "close") {
-    if (stale || (command === "approve" && (!draft || dirty || (requiresDistinct && !confirmDistinct)))) return;
+    if (stale || (command === "approve" && (!draft || dirty || missingDocuments || (requiresDistinct && !confirmDistinct)))) return;
     setPending(true);
     setError(undefined);
     setNotice("");
@@ -135,8 +147,15 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
         }} />
       <div><label htmlFor="review-cover-letter">Cover letter</label><textarea id="review-cover-letter" rows={7} maxLength={20_000}
         value={letter} onChange={event => setLetter(event.target.value)} /><FieldError error={error} field="cover_letter" /></div>
+      {direct && !sourceChanged && <ReviewDocuments applicationId={application.id} requirements={requirements} selections={selections}
+        saved={savedDocuments} files={draft?.files ?? []} disabled={pending || stale} onChange={setSelections} />}
+      {direct && sourceChanged && <small>Save the selected posting before choosing its OJT attachments.</small>}
       <button type="submit" disabled={!source || !dirty || stale || pending}>Save draft revision</button>
     </form>
+    {direct && !sourceChanged && <details className="document-upload-review review-note">
+      <summary>Upload a document for this application</summary>
+      <DocumentUploadForm applicationId={application.id} />
+    </details>}
     {draft?.evidence.length ? <details><summary>CV evidence</summary><ul>{draft.evidence.map((item, index) => <li key={index}>
       <strong>{item.claim}</strong> · {item.cv_reference}<blockquote>{item.posting_excerpt}</blockquote>
     </li>)}</ul></details> : null}
@@ -151,7 +170,8 @@ function ReviewDraft({ detail, action }: { detail: ApplicationDetail; action: (r
         onChange={event => setConfirmDistinct(event.target.checked)} />I confirm this draft is for a different vacancy</label>}
       <FieldError error={error} field="confirm_distinct_vacancy" />
       <div className="actions">
-        <button type="button" className="primary" disabled={!draft || !draft.recipient || !direct || !!blocked.length || dirty || stale || pending || (requiresDistinct && !confirmDistinct)}
+        <button type="button" className="primary" disabled={!draft || !draft.recipient || !direct || !!blocked.length || missingDocuments
+          || dirty || stale || pending || (requiresDistinct && !confirmDistinct)}
           onClick={() => void submit("approve")}>Approve and queue</button>
         {confirmClose ? <>
           <button type="button" disabled={stale || pending} onClick={() => void submit("close")}>Confirm close</button>

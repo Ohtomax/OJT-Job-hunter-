@@ -1,4 +1,5 @@
 import type { CandidateApi } from "./candidate.ts";
+import type { DocumentRequirement, ReviewedDocument } from "./documents.ts";
 
 export type Workflow = "draft_pending" | "needs_review" | "queued" | "sending" | "delivery_unknown" | "sent" | "portal_ready" | "portal_submitted" | "closed";
 export type Outcome = "prospect" | "applied" | "replied" | "interview_invite" | "assessment" | "rejected" | "withdrawn";
@@ -17,12 +18,13 @@ export type ApplicationSource = {
   subject_instruction: string | null; letter_required: boolean | null; observed_at: string;
 };
 export type ApplicationFile = {
-  file_id: string; kind: "cv" | "cover_letter"; filename: string; media_type: string; size_bytes: number; sha256: string;
+  file_id: string; kind: "cv" | "cover_letter" | "ojt_document"; filename: string; media_type: string; size_bytes: number; sha256: string;
 };
 export type ApplicationDraft = {
   id: string; revision: number; selected_source_id: string; cv_version_id: string; recipient: string | null;
   subject: string | null; body: string | null; cover_letter: string | null; answers: { question: string; answer: string | null }[];
   evidence: { claim: string; cv_reference: string; posting_excerpt: string }[]; files: ApplicationFile[]; created_at: string;
+  document_requirements?: DocumentRequirement[]; document_review_required?: boolean; document_selections?: ReviewedDocument[];
 };
 export type SentApplication = {
   to: string; from: string; subject: string; body: string; cover_letter: string | null; files: ApplicationFile[];

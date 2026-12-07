@@ -32,6 +32,7 @@ export function Workspace({ auth, base, owner }: { auth: CandidateSession; base:
       <NavLink to="/profile" className="workspace-brand">OJT Job Hunter</NavLink>
       <nav aria-label="Workspace">
         <NavLink to="/profile">Profile &amp; CV</NavLink>
+        <NavLink to="/documents">OJT Documents</NavLink>
         <NavLink to="/settings/connections">Gmail</NavLink>
         <NavLink to="/rules">Rules</NavLink>
         <NavLink to="/approval">Approval</NavLink>
