@@ -4,7 +4,7 @@ OJT Job Hunter helps a candidate apply to jobs and internships and keep track of
 
 Each company and role gets one application record per candidate, even when several boards list it. From that row, the candidate can inspect the original listing, the exact material sent, the Gmail conversation, and outstanding documents. A portal-only listing gets a copy-ready application packet for the candidate to submit. The tracker can export its filtered rows to CSV or XLSX.
 
-**Project status — Phase 0 migrations and local workspace.** The Phase 1 API and candidate session work follows this database foundation.
+**OJT Documents is in the implementation roadmap.** The approved feature adds private storage for ten OJT form categories and lets candidates review and replace AI suggested attachments before approving the exact application packet. [OJT document contract](docs/OJT_DOCUMENTS_PROPOSAL.md)
 
 ## Specification index
 
@@ -24,7 +24,7 @@ Changes to an endpoint, data invariant or workflow must update its owning specif
 | --- | --- |
 | Candidate interface | React, Vite, TypeScript, React Router, TanStack Query. The grid queries the server for sorting, filtering and pagination. |
 | HTTP API and workers | Node.js, Express, TypeScript and Zod. PostgreSQL stores background work and dispatch decisions. Redis-compatible storage shares HTTP rate limits across API replicas. |
-| Identity, records and files | Supabase Auth, PostgreSQL with RLS, private Supabase Storage for CVs and generated cover letters |
+| Identity, records and files | Supabase Auth, PostgreSQL with RLS, private Supabase Storage for CVs, generated cover letters and OJT documents |
 | External integrations | Authorized listing feeds, a private model inference endpoint for tailoring and reply extraction, and the Gmail API using the candidate’s separate Google consent |
 | Hosting and operations | AWS S3 and CloudFront for the web app, ALB and ECS Fargate for API and workers, KMS, Secrets Manager, CloudWatch and ElastiCache |
 

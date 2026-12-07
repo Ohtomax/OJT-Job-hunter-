@@ -85,7 +85,8 @@ flowchart TD
     tailor --> verify{"Validate claims, recipient and posting instructions"}
     verify -->|Portal| portal["Prepare copyable answers and cover letter"]
     verify -->|Direct email with unresolved issues| review["Hold for review"]
-    verify -->|Valid direct email| mode{"Rule mode"}
+    verify -->|OJT requirement or attachment| review
+    verify -->|Other valid direct email| mode{"Rule mode"}
     mode -->|Approval Queue| review
     mode -->|Auto-Send| queue["Queue validated draft"]
 ```
@@ -129,6 +130,10 @@ stateDiagram-v2
 | Confirm manual submission | Owner confirms actual submission while `portal_ready` | Set `portal_submitted`, `applied`, and the applied timestamp once. |
 
 Workflow tracks submission mechanics. The tracker status starts at `prospect`, and delivery acceptance or candidate-confirmed portal submission sets `applied`. Subsequent statuses are `replied`, `interview_invite`, `assessment`, `rejected`, and `withdrawn`. Editing an outcome cannot trigger a send, manufacture a Gmail receipt, or turn an uncertain handoff into a confirmed application.
+
+### OJT attachment review
+
+Store and inspect uploads privately, then suggest eligible submission documents for the pinned posting. Saving a candidate's replacement creates a new revision. Approval queues the exact version, and dispatch rechecks the approved identities and bytes before sealing. See the [OJT upload, review, and dispatch flow](OJT_DOCUMENTS_PROPOSAL.md#flow-and-transaction-boundaries).
 
 ### Local ChatGPT Plus suggestion from Approval
 

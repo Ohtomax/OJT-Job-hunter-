@@ -1,6 +1,6 @@
 # OJT document storage and reviewed attachments
 
-**Status: proposed; awaiting project-owner approval before implementation.** Task DOC-01 records this design only. This document does not change the approved implementation contracts until approved and reconciled into them.
+**Status: approved by the project owner on December 7, 2026.** This is the detailed contract for the OJT document extension. The [implementation roadmap](TASKS.md#ojt-document-storage-and-reviewed-attachments) tracks delivery.
 
 ## Confirmed requirement
 
@@ -52,11 +52,11 @@ Accept PDF and DOCX with the existing 10 MiB per-file limit, filename rules, mul
 
 Reuse the private `candidate-files` bucket with server-generated immutable keys under `{user_id}/documents/{document_id}/`. Issue operation-specific, expiring `storage_grants` for the exact object, using the existing API and worker identities. Extend only the bounded grant routines and workload capabilities needed for documents. Browsers obtain owner-checked API responses and short-lived download links.
 
-Proposed application limits are ten supplementary OJT attachments and 15 MiB of total decoded attachment bytes, including the existing pinned CV and any required cover-letter PDF. Check both limits during draft save, approval, and dispatch before consuming a quota slot or calling Gmail. Also cap the complete MIME message at 22 MiB and its serialized Gmail API request body at 30 MiB. These are application limits; share their definitions across validation and transport. Oversize packets return a field error so the candidate can replace or remove eligible files.
+Application limits are ten supplementary OJT attachments and 15 MiB of total decoded attachment bytes, including the existing pinned CV and any required cover-letter PDF. Check both limits during draft save, approval, and dispatch before consuming a quota slot or calling Gmail. Also cap the complete MIME message at 22 MiB and its serialized Gmail API request body at 30 MiB. These are application limits; share their definitions across validation and transport. Oversize packets return a field error so the candidate can replace or remove eligible files.
 
 A failed upload or scan leaves existing library files and the active CV usable. Persist upload reservations and safety-check jobs durably. Reuse orphan recovery with document reference checks, outstanding-write checks, and a grace period. Referenced originals remain available for historical downloads. Candidate erasure must cover document rows, jobs, and objects under the existing verified erasure procedure.
 
-## Proposed persistence additions
+## Persistence additions
 
 Use the ownership, RLS, transaction-local identity, timestamp, and composite-FK conventions in [DATA_SCHEMA.md](DATA_SCHEMA.md). These are design additions, not executed migrations.
 
@@ -95,7 +95,7 @@ Create a new attachment set together with every new draft revision. Validate req
 
 Extend the existing `FileRef`/dispatch attachment-manifest kind with `ojt_document`; its file ID is the document ID. Preserve the immutable object key, filename, MIME type, byte length, and digest in the sealed manifest. Update manifest validation, MIME assembly, reconciliation digest checks, drawer projections, file membership checks, and orphan recovery to handle this kind. Keep the existing CV and cover-letter identities and requirements.
 
-## Proposed HTTP contracts
+## HTTP contracts
 
 All routes are relative to `/api/v1`, require a confirmed candidate, use existing request admission and error envelopes, and return 404 for foreign references. Apply the existing upload-creation rolling limit across CV and document uploads together.
 
@@ -158,20 +158,3 @@ Dispatch reads the approved revision, verifies its ordered file manifest, and re
 | Regression | Existing CV-only/cover-letter applications, portal copy/manual submission, immutable sent history, caps/stagger, and no-resend behavior continue to pass. |
 
 Use synthetic files, mocked providers, isolated fixture databases, and existing browser fixtures for automated evidence. Live mailbox and hosted Storage checks require a separately designated test setup. Actual secrets, cloud configuration, deployment, and production database changes remain manual under the project rules.
-
-## Sequential implementation tasks after approval
-
-Each task follows review, implementation, relevant validation, diff review, mandatory verification, one commit, and one push before the next task. Do not mark feature tasks complete from this proposal.
-
-| ID | Task | Definition of done |
-| --- | --- | --- |
-| DOC-01 | Specify OJT storage and reviewed attachments | Reviewable proposal contains requirements, contracts, schema, flow, acceptance cases, and the approval boundary; documentation checks pass and its single commit is pushed. |
-| DOC-02 | Reconcile approved contracts | After owner approval, update the relevant sections of the six existing project documents consistently, record these tasks in TASKS.md, and preserve all unrelated approved behavior. |
-| DOC-03 | Add document persistence and isolation | Author additive reviewed migrations for documents, draft requirements/selections, role grants, exact Storage grants, and bounded routines. Isolated migration tests prove ownership, references, retry, lease, and revision invariants. Migration execution in production remains manual. |
-| DOC-04 | Implement library upload and safety checks | Ship upload/list/detail/download APIs and lease-bound scan/recovery support with existing admission, file validation, storage identities, and orphan guarantees. Synthetic safety, replay, and recovery cases pass. |
-| DOC-05 | Suggest and revise application attachments | Ground requirements and suggestions in pinned posting evidence and eligible library metadata; extend draft edits, read models, manifest validation, and mandatory-review routing. Test missing/ambiguous requirements, manual replacement, and stale revisions. |
-| DOC-06 | Enforce exact approved delivery | Extend approval checks, dispatch admission, MIME assembly, audit file access, and reconciliation to OJT manifests. Prove byte pinning, packet limits, no Auto-Send bypass, and unchanged uncertain-send handling. |
-| DOC-07 | Integrate the document library and review UI | Build OJT Documents and attachment selection/replacement in Approval using the completed APIs. Accessible browser fixtures verify upload/check feedback, downloads, missing-document guidance, replacement, conflicts, and approval. |
-| DOC-08 | Complete feature acceptance | Run the relevant isolated database, API, worker, client, and regression checks; record evidence and any manual integration checks still outstanding. Request explicit approval before starting another phase. |
-
-Implementation starts only after the project owner approves this proposed extension. Approval of this design authorizes the sequential feature tasks, subject to the existing manual secrets/deployment restrictions and each task's verification gate.

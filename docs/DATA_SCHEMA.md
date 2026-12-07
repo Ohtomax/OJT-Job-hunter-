@@ -8,6 +8,7 @@ PostgreSQL on Supabase stores candidate-owned records and work state. Supabase A
 erDiagram
     AUTH_USERS ||--o| PROFILES : owns
     PROFILES ||--o{ CV_VERSIONS : uploads
+    PROFILES ||--o{ DOCUMENTS : uploads
     PROFILES ||--o{ RULES : defines
     PROFILES ||--o{ OPPORTUNITIES : discovers
     OPPORTUNITIES ||--|{ LISTING_SOURCES : contains
@@ -15,6 +16,8 @@ erDiagram
     RULES ||--o{ APPLICATIONS : qualifies
     CV_VERSIONS ||--o{ APPLICATIONS : grounds
     APPLICATIONS ||--o{ DRAFTS : revises
+    DRAFTS ||--o{ DRAFT_DOCUMENTS : pins
+    DOCUMENTS ||--o{ DRAFT_DOCUMENTS : references
     APPLICATIONS ||--o| DISPATCHES : sends
     DRAFTS ||--o| DISPATCHES : seals
     PROFILES ||--o{ GMAIL_CONNECTIONS : connects
@@ -64,6 +67,10 @@ Keep public preference edits versioned. Internal quota updates must preserve opt
 | `failure_code` | text?, safe machine-readable reason for a failed parse |
 
 Index `(user_id, created_at, id)`. Validate content, signature, archive expansion and scan before releasing artifacts for use. File bytes and successful extracted evidence are immutable for this version. A replacement upload receives a distinct ID.
+
+### OJT documents and draft selections
+
+`documents` stores candidate-owned immutable file identities and scan state. `draft_documents` binds an ordered selection to an immutable draft revision with same-owner references. The [persistence contract](OJT_DOCUMENTS_PROPOSAL.md#persistence-additions) defines schema constraints, worker capability, RLS, and dispatch manifest additions. Use private keys under `{user_id}/documents/{document_id}/` and apply the exact-object operations in the Storage section below.
 
 ### `rules` — owned row, mutable
 

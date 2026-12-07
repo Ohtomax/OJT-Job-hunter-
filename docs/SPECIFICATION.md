@@ -16,6 +16,7 @@ This document defines the observable behavior of the Automated Job & Internship 
 | FR-08 | Gmail monitoring | Store Gmail's message and thread IDs on confirmed submission. Poll tracked threads and deduplicate by mailbox and Gmail message ID. Render all available messages with their sender, date, subject and body. A message on a thread shared by multiple applications needs positive correlation to the application before its contents can appear. Classify human replies, list each requested document or next step with its source message, and preserve completed items on replay. Disconnection pauses sends and polling. |
 | FR-09 | Spreadsheet tracker | Provide server-side search, filtering, sorting, pagination, inline outcome editing, match score, platform(s), date applied, next deadline and a due indicator. Exports include the full filtered result up to the documented maximum. A row opens the draft or sent snapshot, attachments, sources, thread and action checklist. Review, unresolved deliveries and portal queues are filtered views of the same applications. |
 | FR-10 | Manual portal | Where only a portal is viable, show its verified listing URL, one-click copy for the letter and each answer, and an explicit “Mark submitted” action. Only a candidate's confirmation records the manual submission time. No Gmail IDs or fictitious sent email are created. |
+| FR-11 | OJT documents | Provide a private library of PDF and DOCX forms. Suggest eligible submission files from posting evidence. Show missing and ambiguous matches in review, let the candidate replace files, and require approval of the exact revision before Gmail sends. [OJT document contract](OJT_DOCUMENTS_PROPOSAL.md) |
 
 ### Matching, instructions and deduplication
 
@@ -70,6 +71,10 @@ Supabase owns signup/confirmation, password sign-in, session refresh, recovery, 
 | `POST /cvs/:id/activate` | `{expected_version}` of **profile** | `Profile` | `200`; `409` stale or CV not ready; `404` |
 
 Profile defaults are a cap of 10 and `Asia/Manila`. Full name after setup is 1–120 characters. Rule/profile caps are whole numbers from 0 through 100. CV byte inspection must agree with the permitted MIME type and extension; give safe asynchronous failure codes such as `encrypted_file`, `unsafe_document` or `no_extractable_text`. Parsing cannot run macros or fetch linked resources. A failed parse never displaces the active CV.
+
+### OJT documents
+
+The [OJT document HTTP contracts](OJT_DOCUMENTS_PROPOSAL.md#http-contracts) define `/documents`, draft attachment edits, and owner and revision checks for approval and downloads. The OJT review requirement takes precedence over a rule's Auto-Send mode. Each required form must be resolved before approval, and a later library upload leaves previously pinned revisions unchanged.
 
 ### Rules and Gmail connection
 

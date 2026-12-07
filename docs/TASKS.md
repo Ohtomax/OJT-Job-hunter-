@@ -56,6 +56,19 @@ Routes below are relative to `/api/v1`, apart from the two absolute health probe
 - [x] **3.7 Connect spreadsheet downloads.** Integrate `GET /exports/applications`. **DoD** A filtered export includes rows beyond the visible page, opens correctly in a spreadsheet reader, and presents a narrow-filters prompt on overflow. A broken stream cannot appear as a successful download.
 - [x] **3.8 Draft with ChatGPT Plus locally.** Integrate `/chatgpt/connection`, `POST /chatgpt/connect`, and `POST /applications/:id/chatgpt-preview` and `/chatgpt-draft`. **DoD** After explicit confirmation, use the connected ChatGPT plan to match approved posting excerpts to the pinned CV. Show a grounded letter suggestion and keep revision saving and Gmail approval as separate actions. Verify disabled mode, stale previews, denied sign-in and provider failure with synthetic fixtures.
 
+## OJT document storage and reviewed attachments
+
+The owner approved the [OJT document contract](OJT_DOCUMENTS_PROPOSAL.md) on December 7, 2026. Apply the [acceptance cases](OJT_DOCUMENTS_PROPOSAL.md#mandatory-acceptance-cases) in task order.
+
+- [x] **DOC-01 Specify OJT storage and reviewed attachments.** Define requirements, data and API contracts, review flow, and acceptance cases. **Evidence** Commit `a43991e`.
+- [x] **DOC-02 Reconcile approved contracts.** Link the extension across the existing specifications and record the approved tasks. **DoD** The documentation agrees on ownership, approval, dispatch, and verification.
+- [ ] **DOC-03 Add document persistence and isolation.** Add migrations for documents, draft selections, role grants, and exact Storage grants. **DoD** Isolated database checks verify ownership, references, retry, lease, and revision invariants.
+- [ ] **DOC-04 Implement library upload and safety checks.** Add upload, list, detail, download, inspection, and recovery. **DoD** Synthetic upload, safety, replay, and recovery checks pass.
+- [ ] **DOC-05 Suggest and revise application attachments.** Ground suggestions in posting evidence and eligible documents, save immutable revisions, and require review. **DoD** Missing and ambiguous requirements, manual replacements, and stale revisions behave as specified.
+- [ ] **DOC-06 Enforce exact approved delivery.** Bind approval, dispatch, MIME, reconciliation, and audit to the selected files. **DoD** Verify byte pinning, packet limits, mandatory review, and existing uncertain delivery handling.
+- [ ] **DOC-07 Integrate the document library and review UI.** Add OJT Documents and review attachment controls. **DoD** Browser fixtures cover upload progress, downloads, guidance, replacement, conflicts, and approval.
+- [ ] **DOC-08 Complete feature acceptance.** Run isolated database, API, worker, browser, and regression checks. **DoD** Record results and any operator checks, then request approval before another phase.
+
 ## Phase 4 — AWS deployment and QA
 
 - [ ] **4.1 Deploy the public web path.** Route the SPA through CloudFront/private S3 and `GET /health/ready` through the ALB to ECS. **DoD** Deep links load, the S3 origin is private, TLS is enforced and an authenticated `GET /profile` response never appears in a shared cache.
