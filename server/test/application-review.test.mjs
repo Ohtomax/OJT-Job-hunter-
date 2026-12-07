@@ -42,7 +42,8 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
   await admin.query("insert into app.rules(user_id,id,name,target_titles,request_digest) values($1,$2,'Interns',array['Intern'],$3)",
     [owner, rule, digest(cvBytes)]);
 
-  async function addSource(role, title, { platform = "linkedin", destination = email, pdf = false } = {}) {
+  async function addSource(role, title, { platform = "linkedin", destination = email, pdf = false,
+    description = "Required skills: TypeScript" } = {}) {
     const sourceHash = digest(`${role}:${platform}:${destination}`);
     const instructions = destination ? {
       recipient_excerpt: `Email your CV to ${destination}.`, subject_excerpt: `Use subject ${requiredSubject}.`,
@@ -51,17 +52,17 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
     const [source] = (await admin.query(`insert into app.listing_sources (user_id,opportunity_id,platform,adapter_id,external_key,
       company,title,description,application_method,recruiter_email,portal_url,subject_template,cover_letter_required,instructions,
       content_sha256,first_seen_at,last_seen_at,availability) values($1,$2,$3,$3,$2::uuid::text,'Fixture Labs',$4,
-      'Required skills: TypeScript',$5,$6,$7,$8,$9,$10,$11,now(),now(),'open') returning id`, [owner, role, platform, title,
+      $12,$5,$6,$7,$8,$9,$10,$11,now(),now(),'open') returning id`, [owner, role, platform, title,
       destination ? "direct_email" : "external_portal", destination, destination ? null : "https://jobs.example.test/apply",
-      destination ? requiredSubject : null, pdf, instructions, sourceHash])).rows;
+      destination ? requiredSubject : null, pdf, instructions, sourceHash, description])).rows;
     return { ...source, hash: sourceHash, instructions };
   }
 
-  async function makeApplication(title, { distinct = false, pdf = false } = {}) {
+  async function makeApplication(title, { distinct = false, pdf = false, description, requirements = [] } = {}) {
     const [role] = (await admin.query(`insert into app.opportunities (user_id,company_normalized,role_normalized,company,title,
       first_seen_at,last_seen_at,requires_distinct_vacancy_review) values ($1,'fixture labs',lower($2),'Fixture Labs',$2,now(),now(),$3)
       returning id`, [owner, title, distinct])).rows;
-    const source = await addSource(role.id, title, { pdf });
+    const source = await addSource(role.id, title, { pdf, description });
     const snapshot = { id: source.id, title, company: "Fixture Labs", content_hash: source.hash.toString("hex") };
     const [app] = (await admin.query(`insert into app.applications(user_id,opportunity_id,company_normalized,role_normalized,
       rule_id,rule_version,cv_version_id,selected_source_id,rule_snapshot,source_snapshot,match_evidence,score_version,match_score,
@@ -73,10 +74,11 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
     if (path) fileMap.set(path, bytes);
     await admin.query(`insert into app.drafts(user_id,id,application_id,revision,cv_version_id,source_id,source_snapshot,
       template_version,recipient,subject,body_text,cover_letter_text,portal_answers,claim_citations,review_flags,
-      letter_object_key,letter_filename,letter_sha256,letter_size,created_by)
-      values($1,$2,$3,1,$4,$5,$6,'fixture',$7,$8,'Thank you for your consideration.',$9,'[]','[]',$10,$11,$12,$13,$14,'worker')`,
+      letter_object_key,letter_filename,letter_sha256,letter_size,created_by,document_requirements,document_review_required)
+      values($1,$2,$3,1,$4,$5,$6,'fixture',$7,$8,'Thank you for your consideration.',$9,'[]','[]',$10,$11,$12,$13,$14,'worker',$15,$16)`,
     [owner, draft, app.id, cv, source.id, snapshot, email, subject, pdf ? letter : null, distinct ? ["distinct_vacancy_review"] : [],
-      path, pdf ? "cover-letter.pdf" : null, bytes ? digest(bytes) : null, bytes?.length ?? null]);
+      path, pdf ? "cover-letter.pdf" : null, bytes ? digest(bytes) : null, bytes?.length ?? null,
+      JSON.stringify(requirements), requirements.length > 0]);
     await admin.query("update app.applications set current_draft_id=$2 where id=$1", [app.id, draft]);
     return { id: app.id, role: role.id, source: source.id, draft, title, version: 2 };
   }
@@ -179,6 +181,30 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
   corrupt.delete(documentPath);
   const documentApproval = await send(documentReview, "approve", selectedDocumentCommand);
   assert.equal(documentApproval.status, 202, JSON.stringify(documentApproval.data));
+
+  const postingInstructions = "Please attach an endorsement letter and a placement confirmation letter.";
+  const knownRequirement = { id: "endorsement_letter", category: "endorsement_letter", label: "Endorsement Letter",
+    source_quote: postingInstructions };
+  const legacyDraft = await makeApplication("Previous Attachment Intern", {
+    description: postingInstructions, requirements: [knownRequirement],
+  });
+  await admin.query(`insert into app.draft_documents(user_id,application_id,draft_id,document_id,position,requirement_id,selected_by,selection_reason)
+    values($1,$2,$3,$4,0,$5,'ai','Matched the posting requirement')`,
+  [owner, legacyDraft.id, legacyDraft.draft, documentIds[0], knownRequirement.id]);
+  const incomplete = await send(legacyDraft, "draft", { expected_version: legacyDraft.version, body: "Thank you for your time." });
+  assert.equal(incomplete.status, 200, JSON.stringify(incomplete.data));
+  const addedRequirement = incomplete.data.draft.document_requirements.find(item => item.category === null);
+  assert.ok(addedRequirement, "Saving an older draft should add the newly detected requirement");
+  assert.equal(incomplete.data.draft.document_selections[0].document_id, documentIds[0]);
+  const approval = { expected_version: incomplete.data.application.version, draft_id: incomplete.data.draft.id };
+  assert.equal((await send(legacyDraft, "approve", approval)).data.error.code, "required_documents_missing");
+  const mapped = await send(legacyDraft, "draft", { expected_version: approval.expected_version, documents: [
+    { document_id: documentIds[0], requirement_id: knownRequirement.id },
+    { document_id: documentIds[1], requirement_id: addedRequirement.id },
+  ] });
+  assert.equal(mapped.status, 200, JSON.stringify(mapped.data));
+  assert.equal((await send(legacyDraft, "approve", { expected_version: mapped.data.application.version,
+    draft_id: mapped.data.draft.id })).status, 202);
 
   const race = await makeApplication("Backend Intern");
   const raceVersion = { expected_version: race.version };

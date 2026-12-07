@@ -30,19 +30,21 @@ const forms: [DocumentCategory, string, RegExp][] = [
 ];
 
 const attachmentAction = /\b(?:attach|include|submit|provide|upload|send|e-?mail|required|mandatory)\b/i;
-const attachmentNoun = /\b(?:forms?|documents?|attachments?|letters?|waivers?|agreements?)\b/i;
+const attachmentNoun = /\b(?:forms?|documents?|attachments?|letters?|waivers?|agreements?|proof\s+of)\b/i;
 const documentHeading = /^(?:required (?:application )?(?:documents?|forms?|attachments?)|documents? to submit|attachments? required)\s*:/i;
 const negated = /\b(?:do not|don't|never|need not|not required|optional|after (?:acceptance|hiring))\b/i;
 const excluded = /\b(?:transcripts?|recommendation letters?|passports?|identity cards?|certificates?|passwords?|sign.in codes?|otp|private keys?|bank account details)\b/i;
 const standard = /\b(?:cover letter|cover letters|curriculum vitae|cv|résumé|resume)\b/gi;
 
-export function extractDocumentRequirements(description: string): DocumentRequirement[] {
-  const requirements: DocumentRequirement[] = [];
-  const seen = new Set<DocumentCategory | string>();
+export function extractDocumentRequirements(description: string, recorded: readonly DocumentRequirement[] = []): DocumentRequirement[] {
+  const requirements = [...recorded];
+  const ids = new Set(recorded.map(item => item.id));
+  const seen = new Set(recorded.map(item => item.category ?? item.source_quote));
+  let unclassified = 0;
   let underHeading = false;
   for (const rawLine of description.split(/\r?\n/)) {
     const line = rawLine.trim();
-    if (!line) { underHeading = false; continue; }
+    if (!line) continue;
     const bullet = /^(?:[-•*]|\d+[.)])\s/u.test(line);
     const heading = documentHeading.test(line);
     const listed: boolean = underHeading && (bullet || attachmentNoun.test(line) || forms.some(([, , pattern]) => pattern.test(line)));
@@ -59,13 +61,16 @@ export function extractDocumentRequirements(description: string): DocumentRequir
         seen.add(category);
         requirements.push({ id: category, category, label, source_quote: quote });
       }
-      const withoutStandard = quote.replace(standard, "");
-      if (!matches.length && attachmentNoun.test(withoutStandard)
-        && (heading || listed || /\b(?:attach|submit|upload|send|include|provide)\b/i.test(withoutStandard))
-        && !seen.has(quote)) {
-        seen.add(quote);
-        requirements.push({ id: `unclassified-${requirements.length}`, category: null,
-          label: "Review document requirement", source_quote: quote });
+      const items = matches.length ? quote.split(/\s*(?:,|\b(?:and|as well as|plus)\b)\s*/i) : [quote];
+      for (const item of items) {
+        if (requirements.length >= 30) return requirements;
+        if (!attachmentNoun.test(item.replace(standard, "")) || seen.has(item)
+          || forms.some(([, , pattern]) => pattern.test(item))) continue;
+        while (ids.has(`unclassified-${unclassified}`)) unclassified += 1;
+        const id = `unclassified-${unclassified++}`;
+        ids.add(id);
+        seen.add(item);
+        requirements.push({ id, category: null, label: "Review document requirement", source_quote: item });
       }
     }
   }

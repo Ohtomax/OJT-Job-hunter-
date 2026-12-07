@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import {
-  extractDocumentRequirements, hasResolvedLetterInstructions, hasUnsupportedAttachment, postedRecipient, postedSubject,
+  documentCategories, extractDocumentRequirements, hasResolvedLetterInstructions, hasUnsupportedAttachment, postedRecipient, postedSubject,
 } from "@ojt-job-hunter/domain";
 import type { CandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
 import type { Pool } from "pg";
@@ -20,7 +20,8 @@ const contextSchema = z.object({
     cover_letter_required: z.boolean().nullish(), instructions: z.object({ recipient_excerpt: optionalText, subject_excerpt: optionalText,
       letter_excerpt: optionalText, reference_number: optionalText, letter_format: z.enum(["inline", "pdf"]).nullish() }) }),
   artifacts: z.array(artifactSchema).min(1).max(maxApplicationFiles),
-  document_requirements: z.array(z.object({ id: z.string() })).max(30).default([]),
+  document_requirements: z.array(z.object({ id: z.string(), category: z.enum(documentCategories).nullable(),
+    label: z.string(), source_quote: z.string() })).max(30).default([]),
   document_review_required: z.boolean().default(false),
 });
 const leasePayload = z.object({ application_id: z.uuid(), application_version: z.int().positive(), draft_id: z.uuid() });
@@ -77,8 +78,7 @@ export function createDispatchWorker(pool: Pick<Pool, "connect" | "query">, opti
       const { posting, recipient, subject, body, artifacts, document_requirements: recordedRequirements } = context;
       if (!recipient || !subject || !body || !validContent(context)) { await defer("review_unresolved"); return true; }
       if (!options.allows(recipient)) { await defer("sandbox_recipient_blocked"); return true; }
-      const requirements = extractDocumentRequirements(posting.description);
-      if (requirements.some(requirement => !recordedRequirements.some(item => item.id === requirement.id))
+      if (extractDocumentRequirements(posting.description, recordedRequirements).length > recordedRequirements.length
         || (artifacts.some(file => file.kind === "ojt_document") && !context.document_review_required)) {
         await defer("review_unresolved"); return true;
       }

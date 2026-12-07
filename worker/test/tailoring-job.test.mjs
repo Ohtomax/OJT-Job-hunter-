@@ -3,6 +3,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
 import pg from "pg";
+import { extractDocumentRequirements } from "@ojt-job-hunter/domain";
 import { createCvOrphanSweep } from "@ojt-job-hunter/server/cv-orphan-sweep";
 import { createPrivateTailoring } from "../dist/adapters/private-inference.js";
 import { buildPacket, fixtureTailoring, prepareTailoring } from "../dist/handlers/application-packet.js";
@@ -94,6 +95,21 @@ test("document suggestions require a unique eligible catalog entry and exact pos
   ] }).documents, []);
   const ambiguous = prepareTailoring({ ...base, documents: [document, { ...document, id: randomUUID() }] });
   assert.deepEqual(buildPacket(base, ambiguous, output).documents, []);
+});
+
+test("required unclassified documents remain visible alongside known forms", () => {
+  for (const [posting, categories] of [
+    ["Please submit proof of enrollment with your CV.", [null]],
+    ["Please attach an endorsement letter and a placement confirmation letter.", ["endorsement_letter", null]],
+    ["Required documents:\n\n- Proof of enrolment\n- Endorsement letter", [null, "endorsement_letter"]],
+    ["Please attach your CV and a cover letter PDF.", []],
+    ["Do not send proof of enrollment. A placement confirmation letter is optional.", []],
+  ]) {
+    const requirements = extractDocumentRequirements(posting);
+    assert.deepEqual(requirements.map(item => item.category), categories, posting);
+    assert.ok(requirements.every(item => posting.includes(item.source_quote)));
+    assert.equal(new Set(requirements.map(item => item.id)).size, requirements.length);
+  }
 });
 
 test("the private inference contract signs a bounded request and rejects a malformed response", async context => {
@@ -237,6 +253,17 @@ test("the leased worker persists the exact PDF manifest, retries corrupt bytes, 
   const missing = await application("Evaluation Form Intern", false, { description: `${excerpt}\nSubmit the evaluation form.` });
   await generate();
   assert.ok((await saved(missing.app)).review_flags.includes("required_documents_missing"));
+
+  const unclassified = await application("Enrollment Proof Intern", false, {
+    description: `${excerpt}\nPlease submit proof of enrollment with your CV.`,
+  });
+  await generate();
+  const unclassifiedDraft = await saved(unclassified.app);
+  assert.equal(unclassifiedDraft.workflow, "needs_review");
+  assert.equal(unclassifiedDraft.document_review_required, true);
+  assert.deepEqual(unclassifiedDraft.document_requirements.map(item => item.category), [null]);
+  assert.ok(unclassifiedDraft.review_flags.includes("required_documents_missing"));
+  assert.equal((await admin.query("select document_id from app.draft_documents where draft_id = $1", [unclassifiedDraft.id])).rowCount, 0);
   const { rows: dispatches } = await admin.query("select payload from app.jobs where user_id=$1 and kind='dispatch'", [user]);
   assert.deepEqual(dispatches.map(({ payload }) => payload.application_id), [first.app]);
 });

@@ -97,8 +97,8 @@ export function prepareReviewEdit(context: ReviewContext, change: DraftPatch) {
 
   const citations = (draft?.claim_citations ?? []).filter(item => !changedSource
     && [body, letter].some(text => text?.includes(item.claim)));
-  const requirements = direct ? (!changedSource && draft?.document_requirements?.length
-    ? draft.document_requirements : extractDocumentRequirements(source.description)) : [];
+  const requirements = direct ? extractDocumentRequirements(source.description,
+    changedSource ? [] : draft?.document_requirements) : [];
   if (!direct && change.documents?.length) {
     throw new HttpError(422, "invalid_document_selection", "Email attachments require a direct email application.");
   }
@@ -113,7 +113,7 @@ export function verifyApprovalContent(context: ReviewContext): void {
   validateSource(context);
   const { source, draft } = context;
   const recorded = draft?.document_requirements ?? [];
-  if (extractDocumentRequirements(source.description).some(requirement => !recorded.some(item => item.id === requirement.id))
+  if (extractDocumentRequirements(source.description, recorded).length > recorded.length
     || draft?.review_flags.includes("required_documents_missing")) {
     throw new HttpError(422, "required_documents_missing", "Select a ready file for each required OJT document and save the draft.");
   }

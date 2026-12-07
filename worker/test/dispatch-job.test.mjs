@@ -114,7 +114,7 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
   }, "fixture-key");
   const objects = new Map();
 
-  async function queued(title, approved, withDocument = false) {
+  async function queued(title, approved, withDocument = false, postingDescription) {
     const user = randomUUID(), mailbox = randomUUID(), rule = randomUUID(), cv = randomUUID();
     const envelope = await encryption.seal(Buffer.from("synthetic-refresh-token"), { purpose: "gmail_refresh", userId: user, recordId: mailbox });
     await admin.query("insert into auth.users(id) values($1)", [user]);
@@ -136,7 +136,7 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
     const instructions = { recipient_excerpt: `Send your CV to ${to}.`, subject_excerpt: "Use subject INTERN – [Full Name].",
       letter_excerpt: "Attach a cover letter PDF.", letter_format: "pdf" };
     const ojtQuote = "Attach your endorsement letter.";
-    const description = `Required skills: TypeScript${withDocument ? `\n${ojtQuote}` : ""}`;
+    const description = postingDescription ?? `Required skills: TypeScript${withDocument ? `\n${ojtQuote}` : ""}`;
     const [source] = (await admin.query(`insert into app.listing_sources(user_id,opportunity_id,platform,adapter_id,external_key,company,title,description,
       application_method,recruiter_email,subject_template,cover_letter_required,instructions,content_sha256,first_seen_at,last_seen_at,availability)
       values($1,$2,'linkedin','fixture',$2::uuid::text,'Fixture Labs',$3,$7,'direct_email',$4,'INTERN – [Full Name]',
@@ -253,6 +253,10 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
   }
   assert.equal(fetchSend, 2);
 
+  active = await queued("Previously Queued OJT Application", false, false, "Please submit proof of enrollment with your CV.");
+  await send();
+  assert.equal((await state(active)).workflow, "needs_review");
+  assert.equal(fetchSend, 2);
   active = await queued("OJT Documents Without Approval", false, true);
   await send();
   assert.equal((await state(active)).workflow, "needs_review");
