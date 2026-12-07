@@ -145,6 +145,30 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
   assert.equal((await send(ungrounded, "approve", { expected_version: ungroundedEdit.data.application.version,
     draft_id: ungroundedEdit.data.draft.id })).data.error.code, "review_unresolved");
 
+  const documentReview = await makeApplication("OJT Document Intern");
+  const documentIds = [randomUUID(), randomUUID(), randomUUID()];
+  for (const [index, document] of documentIds.entries()) {
+    const user = index < 2 ? owner : foreign;
+    await admin.query(`insert into app.documents(user_id,id,category,purpose,original_filename,media_type,byte_size,
+      object_key,sha256,request_digest,status,check_started_at,check_finished_at)
+      values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',1,$3,$4,$4,'ready',now(),now())`,
+    [user, document, `${user}/documents/${document}/${randomUUID()}/original.pdf`, digest(document)]);
+  }
+  const selectDoc = (version, document) => send(documentReview, "draft", { expected_version: version,
+    documents: [{ document_id: document, requirement_id: null }] });
+  assert.equal((await selectDoc(documentReview.version, documentIds[2])).data.error.code, "invalid_document_selection");
+  const initialDocument = await selectDoc(documentReview.version, documentIds[0]);
+  assert.equal(initialDocument.status, 200, JSON.stringify(initialDocument.data));
+  assert.equal(initialDocument.data.draft.document_review_required, true);
+  assert.equal(initialDocument.data.draft.files.at(-1).file_id, documentIds[0]);
+  const replacement = await selectDoc(initialDocument.data.application.version, documentIds[1]);
+  assert.equal(replacement.status, 200, JSON.stringify(replacement.data));
+  assert.equal(replacement.data.draft.files.at(-1).file_id, documentIds[1]);
+  assert.equal(replacement.data.draft.revision, initialDocument.data.draft.revision + 1);
+  assert.equal((await selectDoc(initialDocument.data.application.version, documentIds[0])).status, 409);
+  assert.equal((await send(documentReview, "approve", { expected_version: initialDocument.data.application.version,
+    draft_id: initialDocument.data.draft.id })).status, 409);
+
   const race = await makeApplication("Backend Intern");
   const raceVersion = { expected_version: race.version };
   const contenders = await Promise.all([send(race, "approve", { ...raceVersion, draft_id: race.draft }), send(race, "close", raceVersion)]);

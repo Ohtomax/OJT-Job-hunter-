@@ -1,5 +1,5 @@
 import {
-  hasResolvedLetterInstructions, hasUnsupportedAttachment, invalidHeader, postedRecipient, postedSubject,
+  extractDocumentRequirements, hasResolvedLetterInstructions, hasUnsupportedAttachment, invalidHeader, postedRecipient, postedSubject,
   singleLine, unsafeInstruction,
 } from "@ojt-job-hunter/domain";
 import { z } from "zod";
@@ -97,9 +97,15 @@ export function prepareReviewEdit(context: ReviewContext, change: DraftPatch) {
 
   const citations = (draft?.claim_citations ?? []).filter(item => !changedSource
     && [body, letter].some(text => text?.includes(item.claim)));
+  const requirements = direct ? (!changedSource && draft?.document_requirements?.length
+    ? draft.document_requirements : extractDocumentRequirements(source.description)) : [];
+  if (!direct && change.documents?.length) {
+    throw new HttpError(422, "invalid_document_selection", "Email attachments require a direct email application.");
+  }
   return {
     recipient: direct ? postedRecipient(source) : null, subject, body_text: body, cover_letter_text: letter,
     portal_answers: portalAnswers, claim_citations: citations, review_flags: flags, conflicts, candidate_selected_source: selected,
+    document_requirements: requirements, documents: change.documents ?? (changedSource ? [] : null),
   };
 }
 

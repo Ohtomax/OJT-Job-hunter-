@@ -80,6 +80,22 @@ test("portal copies an evidenced answer and leaves an unsupported availability q
   assert.deepEqual(packet.review_flags, ["unknown_portal_answers"]);
 });
 
+test("document suggestions require a unique eligible catalog entry and exact posting evidence", async () => {
+  const document = { id: randomUUID(), category: "endorsement_letter", filename: "endorsement.pdf" };
+  const base = { ...input, documents: [document], source: { ...input.source,
+    description: `${excerpt}\nAttach your endorsement letter.\nSubmit the evaluation form.` } };
+  const prompt = prepareTailoring(base);
+  const output = await fixtureTailoring(prompt);
+  const packet = buildPacket(base, prompt, output);
+  assert.deepEqual(packet.documents, [{ document_id: document.id, requirement_id: "endorsement_letter" }]);
+  assert.deepEqual(packet.document_requirements.map(item => item.category), ["endorsement_letter", "evaluation_form"]);
+  assert.deepEqual(buildPacket(base, prompt, { ...output, documents: [
+    { ...output.documents[0], document_id: randomUUID() }, { ...output.documents[0], source_quote: "Invented instruction" },
+  ] }).documents, []);
+  const ambiguous = prepareTailoring({ ...base, documents: [document, { ...document, id: randomUUID() }] });
+  assert.deepEqual(buildPacket(base, ambiguous, output).documents, []);
+});
+
 test("the private inference contract signs a bounded request and rejects a malformed response", async context => {
   const endpoint = "https://model.example.test/stage/tailor";
   const fakeCreds = async () => ({ accessKeyId: "fixture-client", secretAccessKey: "fixture-signing-value" });
@@ -203,6 +219,24 @@ test("the leased worker persists the exact PDF manifest, retries corrupt bytes, 
   const held = await saved(unresolved.app);
   assert.equal(held.workflow, "needs_review");
   assert.ok(held.review_flags.includes("subject_instruction_unresolved"));
+
+  const document = randomUUID();
+  await admin.query(`insert into app.documents(user_id,id,category,purpose,original_filename,media_type,byte_size,
+    object_key,sha256,request_digest,status,check_started_at,check_finished_at)
+    values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',1,$3,$4,$4,'ready',now(),now())`,
+  [user, document, `${user}/documents/${document}/${randomUUID()}/original.pdf`, hash]);
+  const needsDocument = await application("Document Review Intern", false, {
+    description: `${excerpt}\nAttach your endorsement letter.`,
+  });
+  await generate();
+  const documentDraft = await saved(needsDocument.app);
+  assert.equal(documentDraft.workflow, "needs_review");
+  assert.equal(documentDraft.document_review_required, true);
+  assert.equal((await admin.query("select document_id from app.draft_documents where draft_id = $1", [documentDraft.id])).rows[0].document_id, document);
+
+  const missing = await application("Evaluation Form Intern", false, { description: `${excerpt}\nSubmit the evaluation form.` });
+  await generate();
+  assert.ok((await saved(missing.app)).review_flags.includes("required_documents_missing"));
   const { rows: dispatches } = await admin.query("select payload from app.jobs where user_id=$1 and kind='dispatch'", [user]);
   assert.deepEqual(dispatches.map(({ payload }) => payload.application_id), [first.app]);
 });

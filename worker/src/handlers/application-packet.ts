@@ -1,6 +1,7 @@
 import {
-  hasResolvedLetterInstructions, hasUnsupportedAttachment, invalidHeader, mentionsSkill, negatedInstruction,
+  documentCategories, extractDocumentRequirements, hasResolvedLetterInstructions, hasUnsupportedAttachment, invalidHeader, mentionsSkill, negatedInstruction,
   postedRecipient, postedSubject, singleLine as oneLine, unsafeInstruction,
+  type DocumentRequirement,
 } from "@ojt-job-hunter/domain";
 import { z } from "zod";
 
@@ -20,10 +21,12 @@ const cv = z.object({
   skills: z.array(z.object({ name: z.string(), reference: z.string() })).default([]),
   projects: z.array(cvEntry).default([]), experience: z.array(cvEntry).default([]),
 });
+const documentMetadata = z.object({ id: z.uuid(), category: z.enum(documentCategories), filename: z.string().max(180) });
 export const packetInput = z.object({
   full_name: z.string().nullable(), source,
   cv, requires_pdf: z.boolean(),
   match: z.object({ distinct_requirements: z.array(z.object({ name: z.string(), excerpt: z.string() })) }),
+  documents: z.array(documentMetadata).max(20).default([]),
 });
 
 type PacketInput = z.infer<typeof packetInput>;
@@ -36,12 +39,16 @@ export interface TailoringPrompt {
   requirements: Requirement[];
   cv_evidence: Evidence[];
   portal_questions: { id: string; question: string }[];
+  document_requirements?: DocumentRequirement[];
+  documents?: z.infer<typeof documentMetadata>[];
 }
 
 const selection = z.strictObject({
   model_version: z.string().regex(/^[a-zA-Z0-9._:/-]{1,120}$/),
   mappings: z.array(z.strictObject({ requirement_id: z.string(), evidence_id: z.string() })).max(3),
   answers: z.array(z.strictObject({ question_id: z.string(), evidence_id: z.string(), quote: z.string().max(4_000) })).max(50),
+  documents: z.array(z.strictObject({ requirement_id: z.string().max(100), document_id: z.uuid(),
+    category: z.enum(documentCategories), source_quote: z.string().max(1_000) })).max(10).default([]),
 });
 
 
@@ -76,12 +83,15 @@ export function prepareTailoring(input: PacketInput): TailoringPrompt {
     }
   }
   const portalQuestions = posting.application_method === "external_portal" ? posting.instructions.questions : [];
+  const documentRequirements = posting.application_method === "direct_email" ? extractDocumentRequirements(posting.description) : [];
   return {
     role: oneLine(posting.title), company: oneLine(posting.company), requirements,
     cv_evidence: evidence.filter(item => requirements.some(requirement => supports(item, requirement))
       || (portalQuestions.some(({ question }) => /\bportfolio\b/i.test(question)) && /\bportfolio\s*:/i.test(item.text)))
       .slice(0, 60),
     portal_questions: portalQuestions.map(({ question }, index) => ({ id: `question-${index}`, question })),
+    ...(documentRequirements.length ? { document_requirements: documentRequirements,
+      documents: input.documents.filter(document => documentRequirements.some(requirement => requirement.category === document.category)) } : {}),
   };
 }
 
@@ -90,7 +100,12 @@ export function fixtureTailoring(prompt: TailoringPrompt): Promise<unknown> {
     const candidate = prompt.cv_evidence.find(item => supports(item, requirement));
     return candidate ? [{ requirement_id: requirement.id, evidence_id: candidate.id }] : [];
   }).slice(0, 3);
-  return Promise.resolve({ model_version: "fixture-v1", mappings, answers: [] });
+  const documents = (prompt.document_requirements ?? []).flatMap(requirement => {
+    const matching = prompt.documents?.filter(document => document.category === requirement.category) ?? [];
+    return matching.length === 1 ? [{ requirement_id: requirement.id, document_id: matching[0].id,
+      category: matching[0].category, source_quote: requirement.source_quote }] : [];
+  });
+  return Promise.resolve({ model_version: "fixture-v1", mappings, answers: [], documents });
 }
 
 function portalAnswer(question: string, text: string, quote: string): string | null {
@@ -157,8 +172,18 @@ export function buildPacket(input: PacketInput, prompt: TailoringPrompt, output:
   const bodyParagraphs = input.source.instructions.letter_format === "inline" ? paragraphs : paragraphs.slice(0, 1);
   const body = direct ? ["Dear hiring team,", introduction, ...bodyParagraphs,
     "My CV is attached for your consideration.", closing].join("\n\n") : null;
+  const documentRequirements = prompt.document_requirements ?? [];
+  const documents = documentRequirements.flatMap(requirement => {
+    const matching = prompt.documents?.filter(document => document.category === requirement.category) ?? [];
+    if (matching.length !== 1) return [];
+    const valid = inferred.success && inferred.data.documents.some(selection => selection.requirement_id === requirement.id
+      && selection.category === requirement.category && selection.source_quote === requirement.source_quote
+      && selection.document_id === matching[0].id);
+    return valid ? [{ document_id: matching[0].id, requirement_id: requirement.id }] : [];
+  });
   return {
     recipient, subject, body_text: body, cover_letter_text: letter, portal_answers: answers, claim_citations: citations,
     review_flags: [...flags], model_version: inferred.success ? inferred.data.model_version : null,
+    document_requirements: documentRequirements, documents,
   };
 }

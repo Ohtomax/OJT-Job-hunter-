@@ -1,3 +1,5 @@
+import { extractDocumentRequirements } from "./documents.js";
+
 export interface PostingInstructions {
   title: string;
   description: string;
@@ -17,7 +19,8 @@ export const singleLine = (value: string) => value.replace(/[\p{Cc}\p{Cf}\p{Zl}\
 export const invalidHeader = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u;
 export const unsafeInstruction = /\b(?:send|include|provide|enter|upload)\b[^.\n]{0,80}\b(?:passwords?|sign.in codes?|otp|private keys?|bank account details)\b/i;
 export const negatedInstruction = /\b(?:never|do not|don't)\s+(?:send|e-?mail|apply|submit|use|attach|provide)\b/i;
-const unrelatedAttachment = /\b(?:attach|include|send|submit|upload)\b[^.\n]{0,100}\b(?:transcripts?|endorsement letters?|recommendation letters?|passports?|identity cards?|certificates?)\b/i;
+const unrelatedAttachment = /\b(?:attach|include|send|submit|upload)\b[^.\n]{0,100}\b(?:transcripts?|recommendation letters?|passports?|identity cards?|certificates?)\b/i;
+const endorsementInstruction = /\b(?:attach|include|send|submit|upload)\b[^.\n]{0,100}\bendorsement letters?\b/i;
 
 export function postedSubject(posting: PostingInstructions, name: string | null): string | null {
   const template = posting.subject_template;
@@ -55,9 +58,10 @@ export function postedRecipient(posting: PostingInstructions): string | null {
     && !negatedInstruction.test(excerpt) && !unsafeInstruction.test(excerpt) ? email : null;
 }
 
-export function hasUnsupportedAttachment({ instructions }: PostingInstructions): boolean {
+export function hasUnsupportedAttachment({ instructions, description }: PostingInstructions): boolean {
+  const groundedEndorsement = extractDocumentRequirements(description).some(requirement => requirement.category === "endorsement_letter");
   return [instructions.recipient_excerpt, instructions.subject_excerpt, instructions.letter_excerpt]
-    .some(excerpt => !!excerpt && unrelatedAttachment.test(excerpt));
+    .some(excerpt => !!excerpt && (unrelatedAttachment.test(excerpt) || (!groundedEndorsement && endorsementInstruction.test(excerpt))));
 }
 
 export function hasResolvedLetterInstructions(posting: PostingInstructions): boolean {

@@ -26,7 +26,8 @@ export function createTailoringWorker(
       }
       const input = packetInput.parse(opened);
       const prompt = prepareTailoring(input);
-      const output = prompt.cv_evidence.length ? await infer(prompt) : { model_version: "no-evidence", mappings: [], answers: [] };
+      const output = prompt.cv_evidence.length || prompt.document_requirements?.length
+        ? await infer(prompt) : { model_version: "no-evidence", mappings: [], answers: [] };
       const packet = buildPacket(input, prompt, output);
       const draftId = randomUUID();
       let digest: Buffer | null = null;

@@ -11,6 +11,7 @@ const patch = z.strictObject({
   body: content(20_000).optional(),
   cover_letter: content(20_000).nullable().optional(),
   answers: z.array(z.strictObject({ question: z.string().min(1).max(1_000), answer: content(4_000).nullable() })).max(50).optional(),
+  documents: z.array(z.strictObject({ document_id: z.uuid(), requirement_id: z.string().min(1).max(100).nullable() })).max(10).optional(),
 }).refine(input => Object.keys(input).length > 1, { message: "Specify at least one editable field." });
 const approval = z.strictObject({ expected_version: version, draft_id: z.uuid(), confirm_distinct_vacancy: z.boolean().optional() });
 const versionCommand = z.strictObject({ expected_version: version });
