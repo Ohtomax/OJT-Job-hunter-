@@ -14,6 +14,7 @@ import type { CandidateStorage } from "../integrations/candidate-storage.js";
 import { mountCvUpload } from "../modules/cv/cv-upload-router.js";
 import { createCvUploadService } from "../modules/cv/cv-upload-service.js";
 import { mountCvVersions } from "../modules/cv/cv-versions-router.js";
+import { mountDocuments } from "../modules/documents/document-router.js";
 import { mountRules } from "../modules/rules/rule-router.js";
 import { mountApplicationReview } from "../modules/applications/review-router.js";
 import { mountApplicationDrawer } from "../modules/applications/drawer-router.js";
@@ -50,8 +51,8 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   candidate.use(requireCandidate(authenticate), limits.candidate);
   candidate.use((request, _response, next) => {
     const hasBody = Boolean(request.get("Transfer-Encoding")) || Number(request.get("Content-Length")) > 0;
-    const cvUpload = request.method === "POST" && request.path.replace(/\/$/, "") === "/cvs";
-    if (hasBody && !cvUpload && !request.is("application/json")) {
+    const privateUpload = request.method === "POST" && ["/cvs", "/documents"].includes(request.path.replace(/\/$/, ""));
+    if (hasBody && !privateUpload && !request.is("application/json")) {
       throw new HttpError(415, "unsupported_media_type", "Send the request body as application/json.");
     }
     next();
@@ -61,6 +62,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountGmailConnection(candidate, createConnectionService(pool, gmailRevocation));
   mountCvUpload(candidate, cvStorage && createCvUploadService(pool, cvStorage));
   mountCvVersions(candidate, pool);
+  mountDocuments(candidate, pool, cvStorage);
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
   mountChatgptDraft(candidate, pool, chatgptPlan);

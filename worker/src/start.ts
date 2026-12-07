@@ -12,6 +12,7 @@ import { createClient } from "redis";
 import { z } from "zod";
 import { createClamScanner } from "./handlers/cv-document.js";
 import { createCvParseJob } from "./handlers/cv-parse-job.js";
+import { createDocumentCheckJob } from "./handlers/document-check-job.js";
 import { createFixtureFeeds } from "./adapters/fixture-feeds.js";
 import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
@@ -32,7 +33,7 @@ import { fixtureReply } from "./handlers/reply-evidence.js";
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().min(1),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "check_document", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -159,9 +160,20 @@ try {
             access: { encryption: createTokenEncryption(createKmsDataKeys(kms), google.OAUTH_KMS_KEY_ARN), exchange: gmail.access },
           });
         }
+      } else if (maintenance) {
+        const sweepCvs = createCvOrphanSweep(pool, storage);
+        const sweepDocuments = createCvOrphanSweep(pool, storage, "document");
+        perform = async () => {
+          const results = await Promise.allSettled([sweepCvs(), sweepDocuments()]);
+          if (results.some(result => result.status === "rejected")) {
+            console.error("A private upload recovery operation could not finish.");
+          }
+          return results.some(result => result.status === "fulfilled" && result.value);
+        };
       } else {
-        perform = maintenance ? createCvOrphanSweep(pool, storage)
-          : createCvParseJob(pool, storage, createClamScanner(settings.CLAMSCAN_PATH || "clamscan"));
+        const scanner = createClamScanner(settings.CLAMSCAN_PATH || "clamscan");
+        perform = data.WORKER_CAPABILITY === "check_document"
+          ? createDocumentCheckJob(pool, storage, scanner) : createCvParseJob(pool, storage, scanner);
       }
     }
 

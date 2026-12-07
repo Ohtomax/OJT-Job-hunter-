@@ -39,7 +39,7 @@ export function allowBrowserOrigin(webOrigin: string): RequestHandler {
 }
 
 function readSpecialLimit(method: string, path: string) {
-  if (method === "POST" && path === "/cvs") return ["upload", 10, 60 * minute] as const;
+  if (method === "POST" && (path === "/cvs" || path === "/documents")) return ["upload", 10, 60 * minute] as const;
   if (method === "GET" && path === "/exports/applications") return ["export", 10, 15 * minute] as const;
   if (method === "POST" && path === "/gmail/connect") return ["gmail_connect", 10, 15 * minute] as const;
 }
