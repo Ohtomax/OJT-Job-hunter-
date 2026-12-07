@@ -1,38 +1,37 @@
 # System flows
 
-This specification follows one candidate from sign-in through discovery, application, and reply. The [API specification](SPECIFICATION.md) defines request and response contracts. The [data schema](DATA_SCHEMA.md) defines the keys and constraints that make these flows safe under retries.
+This specification follows one candidate from local startup through discovery, application, and reply. The [API specification](SPECIFICATION.md) defines request and response contracts. The [data schema](DATA_SCHEMA.md) defines the keys and constraints that make these flows safe under retries.
 
-## 1. Establish candidate identity and connect Gmail
+## 1. Open the local workspace and optionally connect Gmail
 
 ```mermaid
 sequenceDiagram
     actor C as Candidate
-    participant R as React
-    participant A as Supabase Auth
-    participant E as Express
-    participant D as PostgreSQL
+    participant R as Local React app
+    participant E as Loopback Express
+    participant D as Local PostgreSQL
     participant G as Google
-    C->>R: Sign in
-    R->>A: Authenticate or refresh tab-scoped session
-    A-->>R: Supabase session
-    R->>E: Profile request with access token
-    E->>E: Verify signature, issuer, audience and expiry
-    E->>D: Read profile with transaction-local candidate identity
-    D-->>E: Owner-scoped profile
-    E-->>R: Candidate profile
-    C->>R: Connect Gmail
-    R->>E: Begin consent with candidate access token
-    E->>D: Bind expiring single-use consent attempt to candidate
-    E-->>R: Google authorization URL
-    R->>G: Open consent screen
-    G->>E: Return code and state to registered callback
-    E->>D: Validate and consume bound state
-    E->>G: Exchange code and verify scopes, ID token and Gmail profile
-    E->>D: Protect refresh token with KMS and save mailbox binding
-    E-->>R: Redirect to connection status
+    E->>D: Bootstrap or reuse the workspace and profile
+    C->>R: Open http://127.0.0.1:3000
+    R->>E: Request profile from the same origin
+    E->>E: Check local request boundary
+    E->>D: Read profile with transaction-local workspace UUID
+    D-->>E: Workspace profile
+    E-->>R: Open workspace
+    opt Candidate chooses Connect Gmail
+        R->>E: Begin Google consent
+        E->>D: Bind expiring single-use attempt to workspace and browser
+        E-->>R: Google authorization URL
+        R->>G: Open consent screen
+        G->>E: Return code and state to the loopback callback
+        E->>D: Validate and consume bound state
+        E->>G: Exchange code and verify scopes, ID token and Gmail profile
+        E->>D: Save mailbox binding and locally encrypted refresh token
+        E-->>R: Redirect to connection status
+    end
 ```
 
-The Supabase access token identifies the tenant on each Express request. A browser-provided owner ID cannot change that identity. Invalid credentials stop the request before any candidate data is read. Google consent separately authorizes the mail worker. A denied consent or callback replay cannot activate a connection. The server binds the connection to the verified Google `sub` from `openid` and uses the Gmail profile address for display and sending. The browser receives connection status and the linked address. [Supabase JWT verification](https://supabase.com/docs/guides/auth/jwts)
+A fresh browser opens the workspace without a sign-in screen. Express resolves the same installation UUID on each admitted request, including after a restart. Request data cannot change the workspace. Google consent authorizes the mail worker only. A denied consent or callback replay cannot activate a connection. The API binds the connection to the verified Google `sub` and displays the Gmail profile address. The candidate can continue reviewing drafts, organizing documents and using the tracker while disconnected.
 
 Revoking the connection prevents new dispatches and polling. An in-flight Gmail request might already have crossed the network boundary. Preserve its evidence and resolve it against the original mailbox when authorized. A reconnect with the same verified Google subject can resume its own threads after an address change. A different subject cannot take over an old thread.
 
@@ -46,7 +45,7 @@ sequenceDiagram
     participant D as PostgreSQL
     participant W as Parsing worker
     C->>E: Upload PDF or DOCX
-    E->>E: Authenticate, validate size and verify file format
+    E->>E: Check local admission, validate size and verify file format
     E->>D: Authorize immutable candidate path for this upload
     E->>S: Store original under the scoped Storage grant
     E->>D: Commit CV version and unique parse job
@@ -78,7 +77,7 @@ flowchart TD
     upsert --> checkpoint["Commit cursor after page and evaluation work are durable"]
     checkpoint --> filters{"Any enabled rule passes hard filters and threshold?"}
     filters -->|No| skip["Retain provenance and skip application creation"]
-    filters -->|Yes| claim["Claim one application for tenant, company and role"]
+    filters -->|Yes| claim["Claim one application for workspace, company and role"]
     claim -->|Existing row| existing["Retain row and its delivery history"]
     claim -->|New row| evidence["Pin winning rule, source and ready CV"]
     evidence --> tailor["Generate draft and cited CV evidence"]
@@ -145,7 +144,7 @@ sequenceDiagram
     participant PG as PostgreSQL
     participant AI as OpenAI
     Candidate->>UI: Connect ChatGPT
-    UI->>API: Start local sign-in
+    UI->>API: Start optional ChatGPT connection
     Candidate->>AI: Choose account and approve plan use
     AI-->>API: Loopback callback with authorization code
     API->>AI: Exchange code and verify identity
@@ -252,7 +251,7 @@ sequenceDiagram
     participant D as PostgreSQL
     C->>R: Search, filter or sort application rows
     R->>E: Request application page using filters and stable ordering
-    E->>D: Run tenant-scoped query
+    E->>D: Run workspace-scoped query
     D-->>E: Page of rows and continuation
     E-->>R: Paginated tracker rows
     C->>R: Open a company row
@@ -275,6 +274,8 @@ sequenceDiagram
 The grid uses the same filter, sort, and due-date semantics as exports. The follow-up due indicator uses the earliest deadline among open checklist items. Completing an item exposes the next open deadline, or clears the indicator if none remain. Export includes the full filtered result up to 10,000 rows. Above that limit, reject before sending any bytes and ask the candidate to narrow the filters. Encode imported and candidate-written text as literal spreadsheet cells to prevent formula evaluation. The drawer uses the immutable send evidence for a sent application even if the candidate has since replaced the active CV. When Gmail is delayed, the last synchronized conversation remains readable with its freshness information.
 
 ## 8. Background work and recovery
+
+The worker runs while the local services are up. On startup it resumes durable pending work and reconciles uncertain handoffs before any eligible retry. In the default synthetic mode these actions use local fixtures. A live mailbox without current consent blocks real dispatch and polling. An isolated restore starts with outbound transport disabled and follows the [recovery checks](ARCHITECTURE.md#local-operations-and-recovery).
 
 | Work item | Durable boundary | Recovery |
 | --- | --- | --- |

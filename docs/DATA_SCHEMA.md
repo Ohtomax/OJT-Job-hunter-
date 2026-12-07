@@ -1,12 +1,13 @@
 # Data schema
 
-PostgreSQL on Supabase stores candidate-owned records and work state. Supabase Auth owns identities. Supabase Storage holds immutable CVs and generated letter PDFs in the private `candidate-files` bucket. This is a design contract for migrations after approval. The [API specification](SPECIFICATION.md) defines client field validation and the [system flows](SYSTEM_FLOW.md) define lifecycle transitions.
+Local PostgreSQL stores workspace-owned records and work state. The workspace UUID comes from a private singleton database row. Local Supabase Storage holds immutable CVs, generated letter PDFs and OJT documents in the private `candidate-files` bucket. This is a design contract for migrations after approval. The [API specification](SPECIFICATION.md) defines client field validation and the [system flows](SYSTEM_FLOW.md) define lifecycle transitions.
 
 ## Relationship and identity
 
 ```mermaid
 erDiagram
-    AUTH_USERS ||--o| PROFILES : owns
+    LOCAL_WORKSPACE ||--|| PROFILES : owns
+    STORAGE_AUTH_USERS ||--o{ STORAGE_GRANTS : serves
     PROFILES ||--o{ CV_VERSIONS : uploads
     PROFILES ||--o{ DOCUMENTS : uploads
     PROFILES ||--o{ RULES : defines
@@ -33,13 +34,22 @@ erDiagram
 
 ### Column conventions
 
-- All application relations below reside in private schemas outside the Supabase Data API allowlist. Supabase manages the separate `auth.users` and `storage.objects` schemas. `profiles.user_id` is the UUID primary key and foreign key to `auth.users.id`. Provision the profile idempotently on first authenticated access.
-- **Owned row** in a table header adds `id uuid` PK, `user_id uuid` FK to `profiles.user_id`, and `created_at timestamptz` default database time. It also adds unique `(user_id, id)`, the target of every tenant-scoped FK. Generate UUIDs server-side except for client retry IDs on CV and rule creation. For those two tables the PK is the pair `(user_id, id)` so two candidates can independently choose the same retry ID. **Mutable** adds `version bigint` default 1, positive, incremented per committed change, and `updated_at timestamptz` default database time, maintained on writes. These are actual columns.
+- All application relations below reside in private schemas outside the Supabase Data API allowlist. Local Supabase manages the separate `auth.users` and `storage.objects` schemas. Storage workload identities live in `auth.users`. `profiles.user_id` is the UUID primary key and references the private local workspace.
+- **Owned row** in a table header adds `id uuid` PK, `user_id uuid` FK to `profiles.user_id`, and `created_at timestamptz` default database time. It also adds unique `(user_id, id)`, the target of every workspace-scoped FK. Generate UUIDs server-side except for client retry IDs on CV and rule creation. For those two tables the PK is the pair `(user_id, id)` to keep retry identity tied to its owning workspace. **Mutable** adds `version bigint` default 1, positive, incremented per committed change, and `updated_at timestamptz` default database time, maintained on writes. These are actual columns.
 - All listed columns are required unless marked `?` (nullable). All instants use `timestamptz`. Date-only source text stays separate from resolved instants. Enumerated text columns use database checks. Arrays are one-dimensional, have no null members, and default to empty unless specified. Object specifications for `jsonb` are closed, versioned by their producer and validated on write. Empty objects/arrays represent known empty collections. A null value represents missing or pending information.
-- Unless a stronger key is specified, a reference to an owned row uses `(user_id, referenced_id)` against `(user_id, id)`, with both columns included in the FK. Scope deeper relationships to their parent using the additional composite keys below. An authenticated subject, tenant path prefix and database ownership must agree before reading or writing a file.
-- Indexes below supplement PK/unique indexes. Index referencing FK columns beginning with `user_id` when the listed indexes do not already cover the same prefix. Physical index names are left to migrations. Referenced application evidence uses restrictive deletes. For approved erasure, clear nullable selection pointers and stop work before deleting descendants and Storage objects, then remove the identity. Retain a retryable restricted erasure manifest until all services confirm completion.
+- Unless a stronger key is specified, a reference to an owned row uses `(user_id, referenced_id)` against `(user_id, id)`, with both columns included in the FK. Scope deeper relationships to their parent using the additional composite keys below. The transaction's workspace UUID, object prefix and database ownership must agree before reading or writing a file.
+- Indexes below supplement PK/unique indexes. Index referencing FK columns beginning with `user_id` when the listed indexes do not already cover the same prefix. Physical index names are left to migrations. Referenced application evidence uses restrictive deletes. For approved erasure, clear nullable selection pointers and stop work before deleting descendants and Storage objects, then erase or reset the local workspace under the confirmed maintenance procedure. Retain a retryable restricted erasure manifest until all services confirm completion.
 
 ## Candidate and rules
+
+### `app.local_workspace` — singleton, server only
+
+| Columns | Type and meaning |
+| --- | --- |
+| `singleton` | boolean PK, default `true` with a check requiring `true`. Allows one row per installation database. |
+| `id` | uuid unique, default `gen_random_uuid()`. Stable across restarts and used as `profiles.user_id`. |
+
+Bootstrap creates the singleton and its profile in one transaction. Repeat startup reuses both rows and never resets preferences. Runtime code can resolve the UUID through a bounded read. Maintenance alone provisions or replaces it. For an explicit import, seed the row with the selected profile UUID and preserve its references and file paths. Remove the candidate profile's `auth.users` FK in the local conversion while retaining the separate Auth FK for Storage workload grants.
 
 ### `profiles` — mutable
 
@@ -152,7 +162,7 @@ Unique `(user_id, application_id, revision)`, unique `(user_id, application_id, 
 | `state_digest`, `verifier_ciphertext` | bytea unique (32-byte digest of a cryptographically random OAuth state), bytea? (authenticated encrypted PKCE verifier, erased on consumption) |
 | `browser_binding_digest`, `oidc_nonce_digest`, `expires_at`, `consumed_at` | bytea (32-byte digest of a server-issued browser binding), bytea (32-byte digest of the one-time OpenID Connect nonce), timestamptz, timestamptz?. Expiry follows creation. |
 
-Index `(expires_at)` for cleanup. The callback locates one unexpired digest, verifies its originating browser binding and consumes the attempt exactly once under lock. The transaction returns its bound user and verifier only to the callback service. The return destination is fixed by deployment. Never retain an authorization code. A failed exchange requires a new attempt.
+Index `(expires_at)` for cleanup. The callback locates one unexpired digest, verifies its originating browser binding and consumes the attempt exactly once under lock. The transaction returns its bound user and verifier only to the callback service. The return destination is the fixed local settings page. Never retain an authorization code. A failed exchange requires a new attempt.
 
 ### `gmail_connections` — owned row, mutable
 
@@ -160,7 +170,7 @@ Index `(expires_at)` for cleanup. The callback locates one unexpired digest, ver
 | --- | --- |
 | `google_subject`, `mailbox_email`, `scopes` | text (private, immutable Google OpenID Connect `sub`, 1–255 characters), text (current Gmail profile address, canonicalized), text[]. Preserve actual granted scope names. |
 | `state`, `connected_at`, `disconnected_at`, `last_sync_at` | text (`connected`, `reauth_required`, `disconnected`), timestamptz, timestamptz?, timestamptz?. Last sync identifies the last successful tracked-mail synchronization for that connection. |
-| `token_ciphertext`, `wrapped_key`, `kms_key_ref`, `nonce`, `auth_tag`, `crypto_version` | bytea?, bytea?, text?, bytea?, bytea?, smallint?. Complete envelope while connected. AES-256-GCM authenticates ciphertext against connection and owner IDs with a fresh nonce per encryption. KMS wraps the data key with matching context. Rotate atomically. |
+| `token_ciphertext`, `wrapped_key`, `wrapping_key_ref`, `nonce`, `auth_tag`, `crypto_version` | bytea?, bytea?, text?, bytea?, bytea?, smallint?. Complete envelope while connected. AES-256-GCM authenticates ciphertext against connection and owner IDs with a fresh nonce per encryption. A wrapping key in the OS-protected local credential store protects the data key with matching context. Rotate atomically. A legacy envelope requires a fresh mailbox consent during local import. |
 
 Unique `(user_id, google_subject)` and unique active connection per user. Enforce global uniqueness of the active Google subject and active canonical mailbox address, including during reauthorization. An active binding owned by another candidate fails opaquely. Only the same owner and verified subject can revive a historical binding. A returning subject can update the display address without reassigning thread identities. Atomically deactivate the prior binding when changing accounts. Disconnect locks the connection and erases its entire envelope in the transaction that disables local access. The revocation handler may retain one transient copy for an immediate upstream revocation attempt after commit. A crash or provider outage leaves the local disconnect effective. Historical receipts retain their mailbox binding. Limit status projection to mailbox, connection state, timestamps and granted capabilities. Access tokens remain transient. Gmail API IDs are opaque text scoped to their mailbox. [Gmail thread resource](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads)
 
@@ -228,22 +238,23 @@ Unique `(user_id, rule_id, rule_version, adapter_id, query_digest)`. Checkpoint 
 
 | Columns | Type and meaning |
 | --- | --- |
-| `service_auth_uid` | uuid FK to `auth.users.id`. Must identify the deployment's dedicated allowlisted Storage workload identity for this capability. The candidate owner's UUID is carried separately in `user_id`. |
+| `service_auth_uid` | uuid FK to `auth.users.id`. Must identify the local installation's dedicated allowlisted Storage workload identity for this capability. The candidate owner's UUID is carried separately in `user_id`. |
 | `bucket_id`, `object_key`, `operation` | text each. Bucket is `candidate-files`, object key must start with the exact owner UUID as its first path segment. Operation is `read`, `create` or `delete`. No wildcard or prefix grant. |
 | `job_id`, `lease_token` | uuid? each, required together for job-originated operations. Same-owner FK to `jobs`. Capture the issuing lease token and recheck it for current validity. |
 | `expires_at` | timestamptz, strictly after database issuance time, limited to the operation's short configured maximum and any worker lease expiry. |
 
-Index `(service_auth_uid, bucket_id, object_key, operation, expires_at)` and `(expires_at)` for cleanup. Issue a grant only after validating the candidate's requested reference or the current worker's job, asset and lease. A Storage RLS helper with fixed search path and limited privileges returns only a boolean for the current service Auth identity, bucket, exact object, operation, owner prefix, unexpired grant, and still-current lease when applicable. Candidate accounts cannot provision a workload identity or call the issuing routine. A service may remove its completed grant early. Periodically purge expired grants.
+Index `(service_auth_uid, bucket_id, object_key, operation, expires_at)` and `(expires_at)` for cleanup. Issue a grant only after validating the candidate's requested reference or the current worker's job, asset and lease. A Storage RLS helper with fixed search path and limited privileges returns only a boolean for the current service Auth identity, bucket, exact object, operation, owner prefix, unexpired grant, and still-current lease when applicable. Browser requests cannot provision a workload identity or directly call the issuing routine. A service may remove its completed grant early. Periodically purge expired grants.
 
 ## Row-level security and privileges
 
-Enable and force RLS on every application table named above. Schema owner/migrator is offline for normal operations. Runtime logins have no ownership, superuser or `BYPASSRLS` rights. Candidate browsers, Supabase `anon` and Supabase `authenticated` roles have no direct application-schema or mutation grants. Express verifies a Supabase JWT and sets its subject transaction-locally inside a pooled database transaction. An unset subject denies access. Never accept the subject as a request field. Use read-only safe column projections and bounded mutation routines. Routine ownership and search paths must preserve RLS, with execute revoked from public. A worker obtains a job-specific, transaction-local subject via a scoped claim. Separate capabilities guard scanning, mail secrets, writing drafts, reconciling mail, and checklist extraction. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security)
+Enable and force RLS on every application table named above. Schema owner/migrator is offline for normal operations. Runtime logins have no ownership, superuser or `BYPASSRLS` rights. Browsers and the Supabase `anon` and `authenticated` roles have no direct application-schema or mutation grants. Express resolves the singleton workspace UUID after local request admission and sets it transaction-locally inside a pooled database transaction. An unset or mismatched subject denies access. Never accept the subject as a request field. Provisioning alone inserts the singleton, and normal runtimes resolve it through a restricted read. Use read-only safe column projections and bounded mutation routines. Routine ownership and search paths must preserve RLS, with execute revoked from public. A worker obtains a job-specific, transaction-local subject via a scoped claim. Separate capabilities guard scanning, mail secrets, writing drafts, reconciling mail, and checklist extraction. [Supabase RLS guidance](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
-The table lists allowed operations. Every candidate read, insert, update or removal enforces same-owner checks on existing and new rows. Internal writers enforce the same tenant boundary plus the indicated state/lease checks. All unlisted operations are denied. Cross-tenant scheduler access is limited to purpose-bound routines for selecting due work, recording leases and scheduling the next unit. Scheduler results contain only the job authority and identifiers required for that task.
+The table lists allowed operations. Every candidate read, insert, update or removal enforces same-owner checks on existing and new rows. Internal writers enforce the same workspace boundary plus the indicated state and lease checks. All unlisted operations are denied. Scheduler access is limited to purpose-bound routines for selecting due work, recording leases and scheduling the next unit. Scheduler results contain only the job authority and identifiers required for that task.
 
 | Table | Express acting for verified candidate | Scoped internal capability |
 | --- | --- | --- |
-| `profiles` | Read safe personal fields, provision own profile, update allowed preferences and activate ready owned CV | Read qualification settings. Lock/update quota and stagger only in dispatch. |
+| `app.local_workspace` | Resolve current UUID through the restricted read. No browser route exposes the singleton row. | Resolve current UUID through the restricted read. Provisioning is a maintenance operation. |
+| `profiles` | Read safe personal fields, update allowed preferences and activate ready owned CV | Read qualification settings. Lock/update quota and stagger only in dispatch. |
 | `cv_versions` | Create owned version through upload, read its safe parse/file metadata and extracted preview | Parse worker reads original, writes extraction once and updates parse state. |
 | `rules` | Create, read and edit own rule through validation | Read eligible rules, compare versions on qualify/send. |
 | `opportunities` | Read own summary via tracker | Discovery inserts/merges normalized opportunity. |
@@ -259,7 +270,7 @@ The table lists allowed operations. Every candidate read, insert, update or remo
 | `discovery_cursors` | No access | Claimed discovery adapter reads/updates only its bound owner, rule, revision and adapter. |
 | `storage_grants` | No table reads or direct writes. An authorized file routine may issue one grant for one owned object and operation. | A job-bound routine issues scoped grants. A restricted helper checks an exact grant on behalf of Storage. A maintenance routine expires grants. |
 
-**Storage.** Keep `candidate-files` private. Originals use a server-generated immutable path beneath `{user_id}/cv/{cv_version_id}/`. Letters use `{user_id}/letters/{application_id}/{draft_id}/`. Use fixed safe basenames, MIME validation and no-overwrite creation. Each workload uses its own ordinary Supabase Auth identity. Storage RLS maps object SELECT to a read grant, INSERT to a create grant and DELETE to a delete grant, and denies UPDATE. If an operation also requires SELECT, authorize that exact read separately. Express checks the application's ownership and its CV/draft reference, then uses a read grant to sign only that object for at most five minutes. A signed link already issued remains usable until expiry. Keep unrestricted service credentials outside request/worker runtimes. A staged but unreferenced object can be deleted only after checking outstanding writes, a grace period and reference absence. Preserve a still-referenced CV or PDF during replacement/disconnect. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
+**Storage.** Keep `candidate-files` private. Originals use a server-generated immutable path beneath `{user_id}/cv/{cv_version_id}/`. Letters use `{user_id}/letters/{application_id}/{draft_id}/`. Use fixed safe basenames, MIME validation and no-overwrite creation. Each Storage workload uses its own ordinary service identity from local Supabase Auth. Storage RLS maps object SELECT to a read grant, INSERT to a create grant and DELETE to a delete grant, and denies UPDATE. If an operation also requires SELECT, authorize that exact read separately. Express checks the application's ownership and its CV/draft reference, then uses a read grant to sign only that object for at most five minutes. A signed link already issued remains usable until expiry. Keep unrestricted service credentials outside request/worker runtimes. A staged but unreferenced object can be deleted only after checking outstanding writes, a grace period and reference absence. Preserve a still-referenced CV or PDF during replacement/disconnect. [Supabase Storage access control](https://supabase.com/docs/guides/storage/security/access-control)
 
 ## Transaction and recovery contracts
 

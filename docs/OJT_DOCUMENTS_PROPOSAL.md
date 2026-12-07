@@ -6,7 +6,7 @@
 
 The candidate uploads OJT documents into private storage. The AI identifies documents needed for an application and proposes suitable uploaded files as attachments. The candidate reviews the proposed files, replaces unsuitable ones, and approves the final application. Sending uses exactly the approved document versions.
 
-This extends the existing [architecture](ARCHITECTURE.md), [API specification](SPECIFICATION.md), [data schema](DATA_SCHEMA.md), [system flow](SYSTEM_FLOW.md), [task plan](TASKS.md), and [workspace guide](../README.md). Keep React, Express, PostgreSQL, Supabase Auth, private Supabase Storage, and the existing Gmail dispatch mechanism.
+This extends the existing [architecture](ARCHITECTURE.md), [API specification](SPECIFICATION.md), [data schema](DATA_SCHEMA.md), [system flow](SYSTEM_FLOW.md), [task plan](TASKS.md), and [workspace guide](../README.md). Keep React, Express, local PostgreSQL, local private Supabase Storage and the existing Gmail dispatch mechanism.
 
 ## Candidate workflow
 
@@ -54,7 +54,7 @@ Reuse the private `candidate-files` bucket with server-generated immutable keys 
 
 Application limits are ten supplementary OJT attachments and 15 MiB of total decoded attachment bytes, including the existing pinned CV and any required cover-letter PDF. Check both limits during draft save, approval, and dispatch before consuming a quota slot or calling Gmail. Also cap the complete MIME message at 22 MiB and its serialized Gmail API request body at 30 MiB. These are application limits; share their definitions across validation and transport. Oversize packets return a field error so the candidate can replace or remove eligible files.
 
-A failed upload or scan leaves existing library files and the active CV usable. Persist upload reservations and safety-check jobs durably. Reuse orphan recovery with document reference checks, outstanding-write checks, and a grace period. Referenced originals remain available for historical downloads. Candidate erasure must cover document rows, jobs, and objects under the existing verified erasure procedure.
+A failed upload or scan leaves existing library files and the active CV usable. Persist upload reservations and safety-check jobs durably. Reuse orphan recovery with document reference checks, outstanding-write checks, and a grace period. Referenced originals remain available for historical downloads. Candidate erasure must cover document rows, jobs, and objects under the local erase procedure.
 
 ## Persistence additions
 
@@ -97,7 +97,7 @@ Extend the existing `FileRef`/dispatch attachment-manifest kind with `ojt_docume
 
 ## HTTP contracts
 
-All routes are relative to `/api/v1`, require a confirmed candidate, use existing request admission and error envelopes, and return 404 for foreign references. Apply the existing upload-creation rolling limit across CV and document uploads together.
+All routes are relative to `/api/v1`, use local workspace admission and the shared error envelope, and return 404 for out-of-scope references. Apply the existing upload-creation rolling limit across CV and document uploads together.
 
 `Document` exposes `id`, `category`, `purpose`, nullable `application_id`, `filename`, `media_type`, `size_bytes`, `sha256`, `status`, nullable `failure_code`, and `created_at`. Storage keys, grants, and worker authority remain internal. `DocumentRequirement` exposes `id`, nullable `category`, `label`, and `source_quote`.
 
@@ -157,4 +157,4 @@ Dispatch reads the approved revision, verifies its ordered file manifest, and re
 | Race and recovery | Concurrent replacement/approval has one version winner; stale scan/dispatch leases cannot commit; interrupted upload cleanup preserves referenced files; unknown Gmail outcomes retain the sealed packet. |
 | Regression | Existing CV-only/cover-letter applications, portal copy/manual submission, immutable sent history, caps/stagger, and no-resend behavior continue to pass. |
 
-Use synthetic files, mocked providers, isolated fixture databases, and existing browser fixtures for automated evidence. Live mailbox and hosted Storage checks require a separately designated test setup. Actual secrets, cloud configuration, deployment, and production database changes remain manual under the project rules.
+Use synthetic files, mocked providers, isolated fixture databases, and existing browser fixtures for automated evidence. Verify Storage and the scanner against local test services. Optional live Gmail verification uses a designated test mailbox with allowlisted recipients. The operator configures any real provider credentials manually.
