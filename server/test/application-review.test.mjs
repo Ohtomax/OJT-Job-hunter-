@@ -146,20 +146,21 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
     draft_id: ungroundedEdit.data.draft.id })).data.error.code, "review_unresolved");
 
   const documentReview = await makeApplication("OJT Document Intern");
-  const documentIds = [randomUUID(), randomUUID(), randomUUID()];
+  const documentIds = [randomUUID(), randomUUID(), randomUUID(), randomUUID()];
   for (const [index, document] of documentIds.entries()) {
-    const user = index < 2 ? owner : foreign;
+    const user = index === 2 ? foreign : owner;
     const path = `${user}/documents/${document}/${randomUUID()}/original.pdf`;
     const bytes = Buffer.from(document);
     fileMap.set(path, bytes);
-    await admin.query(`insert into app.documents(user_id,id,category,purpose,original_filename,media_type,byte_size,
+    await admin.query(`insert into app.documents(user_id,id,category,purpose,original_filename,media_type,byte_size,application_id,
       object_key,sha256,request_digest,status,check_started_at,check_finished_at)
-      values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',$3,$4,$5,$5,'ready',now(),now())`,
-    [user, document, bytes.length, path, digest(bytes)]);
+      values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',$3,$4,$5,$6,$6,'ready',now(),now())`,
+    [user, document, bytes.length, index === 3 ? original.id : null, path, digest(bytes)]);
   }
   const selectDoc = (version, document) => send(documentReview, "draft", { expected_version: version,
     documents: [{ document_id: document, requirement_id: null }] });
   assert.equal((await selectDoc(documentReview.version, documentIds[2])).data.error.code, "invalid_document_selection");
+  assert.equal((await selectDoc(documentReview.version, documentIds[3])).data.error.code, "invalid_document_selection");
   const initialDocument = await selectDoc(documentReview.version, documentIds[0]);
   assert.equal(initialDocument.status, 200, JSON.stringify(initialDocument.data));
   assert.equal(initialDocument.data.draft.document_review_required, true);

@@ -4,7 +4,7 @@ OJT Job Hunter helps a candidate apply to jobs and internships and keep track of
 
 Each company and role gets one application record per candidate, even when several boards list it. From that row, the candidate can inspect the original listing, the exact material sent, the Gmail conversation, and outstanding documents. A portal-only listing gets a copy-ready application packet for the candidate to submit. The tracker can export its filtered rows to CSV or XLSX.
 
-**OJT Documents is in the implementation roadmap.** The approved feature adds private storage for ten OJT form categories and lets candidates review and replace AI suggested attachments before approving the exact application packet. [OJT document contract](docs/OJT_DOCUMENTS_PROPOSAL.md)
+OJT Documents stores ten categories of internship forms privately. Choose **Template** for a blank copy or **Submission document** for a file ready to attach. In **Approval**, check the posting requirement and suggested file, choose a replacement when needed, save the draft, then select **Approve and queue**. Gmail uses the exact files in the approved revision. [OJT document contract](docs/OJT_DOCUMENTS_PROPOSAL.md)
 
 ## Specification index
 
@@ -56,7 +56,7 @@ Start the Phase 1 profile API with `npm run dev:api` after applying the migratio
 
 For CV processing, run `npm run dev:worker` with `WORKER_CAPABILITY=parse_cv`, an `ojt_cv` database login, the worker Storage identity, and ClamAV with a current signature database. Set `CLAMSCAN_PATH` if `clamscan` is outside PATH. Run a separate worker with `WORKER_CAPABILITY=storage_maintenance` and the `ojt_storage_maintenance` database capability to recover expired upload reservations.
 
-For OJT document checks, run `npm run dev:worker` with `WORKER_CAPABILITY=check_document`, an `ojt_document_check` database login, the worker Storage identity, and ClamAV. The Storage maintenance worker recovers expired reservations for both CVs and OJT documents.
+For OJT document checks, manually apply the checked-in OJT document migrations in order to the intended Supabase database. Run `npm run dev:worker` with `WORKER_CAPABILITY=check_document`, an `ojt_document_check` database login, the worker Storage identity, and ClamAV. The Storage maintenance worker recovers expired reservations for both CVs and OJT documents.
 
 Discovery uses `WORKER_CAPABILITY=discovery` and the `ojt_discovery` database capability. With `INTEGRATION_MODE=fixture`, it reads synthetic LinkedIn and JobStreet pages. For an authorized JSON feed, configure `DISCOVERY_PROVIDER_SECRET_REF`, `AWS_REGION`, and the shared `REDIS_URL` manually. The secret's `adapters` entries specify `id`, `platform`, `endpoint`, `allowed_origin`, `authorization_record`, `rate_key`, `requests_per_minute`, and optional `authorization_until` and `bearer_token`. Each feed returns `listings` and a nullable `next_cursor`.
 

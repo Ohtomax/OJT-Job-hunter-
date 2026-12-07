@@ -3,10 +3,17 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
+import { documentCategories } from "@ojt-job-hunter/domain";
 import pg from "pg";
 import { createApp } from "../../server/dist/http/app.js";
 import { createCvOrphanSweep } from "@ojt-job-hunter/server/cv-orphan-sweep";
 import { createDocumentCheckJob } from "../dist/handlers/document-check-job.js";
+
+const docxType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+const docx = Buffer.from(
+  "UEsDBBQAAAAIAGEAhV2Gg1+ArQAAAC4BAAARAAAAd29yZC9kb2N1bWVudC54bWyEkMEOgjAQRH+FcDaUePDQIB9gPGDwB0pZAWm7zXZN4e9NSYweTLi82cPMJDtVlD3qlwXH2WKNCzKe85HZSyGCHsGqUKAHt1jzQLKKQ4E0iIjUe0INIUxusEYcy/IkrJpcXldRdtivSX0CJXDdzpMxoRLpTqSNm+PXdl89tJomz4eswcADQXu77sYawido3u+/YJcxKT0DZZ6QkVcPf1Li84X4LlS/AQAA//8DAFBLAwQUAAAACABhAIVdxxwXPBAAAAAIAAAAEwAAAFtDb250ZW50X1R5cGVzXS54bWyyCaksSC3WtwMAAAD//wMAUEsBAhQAFAAAAAgAYQCFXYaDX4CtAAAALgEAABEAAAAAAAAAAAAAAAAAAAAAAHdvcmQvZG9jdW1lbnQueG1sUEsBAhQAFAAAAAgAYQCFXcccFzwQAAAACAAAABMAAAAAAAAAAAAAAAAA3AAAAFtDb250ZW50X1R5cGVzXS54bWxQSwUGAAAAAAIAAgCAAAAAHQEAAAAA",
+  "base64",
+);
 
 test("private document routes, inspection, retry and exact download work with isolated storage and worker roles", {
   skip: !process.env.OJT_FIXTURE_PG_PORT,
@@ -62,13 +69,14 @@ test("private document routes, inspection, retry and exact download work with is
   const pdf = await PDFDocument.create();
   pdf.addPage();
   const bytes = Buffer.from(await pdf.save());
-  const upload = (id, { contents = bytes, category = "endorsement_letter", purpose = "submission", name = "form.pdf" } = {}) => {
+  const upload = (id, { contents = bytes, category = "endorsement_letter", purpose = "submission",
+    name = "form.pdf", type = "application/pdf", isOther = false } = {}) => {
     const body = new FormData();
     body.set("document_id", id);
     body.set("category", category);
     body.set("purpose", purpose);
-    body.set("file", new Blob([contents], { type: "application/pdf" }), name);
-    return request("/documents", { method: "POST", body });
+    body.set("file", new Blob([contents], { type }), name);
+    return request("/documents", { method: "POST", body }, isOther);
   };
 
   const submission = randomUUID();
@@ -133,4 +141,20 @@ test("private document routes, inspection, retry and exact download work with is
 
   assert.equal((await request("/cvs", { method: "POST" })).status, 415);
   assert.equal((await upload(randomUUID())).status, 429, "CV and document uploads must share an admission limit");
+
+  // Advance the synthetic admission window before exercising all approved form categories.
+  rateCounters.clear();
+  simulateInterruptedUpload = false;
+  for (const category of documentCategories) {
+    for (const format of [{}, { name: "form.docx", type: docxType, contents: docx, isOther: true }]) {
+      const id = randomUUID();
+      assert.equal((await upload(id, { category, ...format })).status, 202);
+      assert.equal(await inspectOne(), true);
+      const metadata = await request(`/documents/${id}`, {}, format.isOther);
+      const ready = await metadata.json();
+      assert.equal(ready.category, category);
+      assert.equal(ready.status, "ready", `Safety check failed for ${category} ${format.name ?? "form.pdf"}`);
+      assert.equal(ready.media_type, format.type ?? "application/pdf");
+    }
+  }
 });
