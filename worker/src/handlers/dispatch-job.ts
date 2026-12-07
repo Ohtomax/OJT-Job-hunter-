@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import {
-  hasResolvedLetterInstructions, hasUnsupportedAttachment, postedRecipient, postedSubject,
+  extractDocumentRequirements, hasResolvedLetterInstructions, hasUnsupportedAttachment, postedRecipient, postedSubject,
 } from "@ojt-job-hunter/domain";
 import type { CandidateStorage } from "@ojt-job-hunter/server/candidate-storage";
 import type { Pool } from "pg";
 import { z } from "zod";
-import { artifactSchema, buildApplicationMessage } from "../adapters/application-message.js";
+import { artifactSchema, buildApplicationMessage, maxApplicationFiles, validArtifactOrder } from "../adapters/application-message.js";
 import { GmailReauthorization } from "../adapters/gmail-mailbox.js";
 import type { SendOutcome } from "../adapters/gmail-send.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
@@ -19,7 +19,9 @@ const contextSchema = z.object({
   posting: z.object({ title: z.string(), description: z.string(), subject_template: optionalText, recruiter_email: optionalText,
     cover_letter_required: z.boolean().nullish(), instructions: z.object({ recipient_excerpt: optionalText, subject_excerpt: optionalText,
       letter_excerpt: optionalText, reference_number: optionalText, letter_format: z.enum(["inline", "pdf"]).nullish() }) }),
-  artifacts: z.array(artifactSchema).min(1).max(2),
+  artifacts: z.array(artifactSchema).min(1).max(maxApplicationFiles),
+  document_requirements: z.array(z.object({ id: z.string() })).max(30).default([]),
+  document_review_required: z.boolean().default(false),
 });
 const leasePayload = z.object({ application_id: z.uuid(), application_version: z.int().positive(), draft_id: z.uuid() });
 type DispatchContext = z.infer<typeof contextSchema>;
@@ -72,11 +74,17 @@ export function createDispatchWorker(pool: Pick<Pool, "connect" | "query">, opti
       const parsed = contextSchema.safeParse(opened);
       if (!parsed.success) { await defer("review_unresolved"); return true; }
       context = parsed.data;
-      const { posting, recipient, subject, body, artifacts } = context;
+      const { posting, recipient, subject, body, artifacts, document_requirements: recordedRequirements } = context;
       if (!recipient || !subject || !body || !validContent(context)) { await defer("review_unresolved"); return true; }
       if (!options.allows(recipient)) { await defer("sandbox_recipient_blocked"); return true; }
-      if (artifacts[0].kind !== "cv" || (artifacts[1] && artifacts[1].kind !== "cover_letter")
-        || (posting.cover_letter_required && (!context.letter || (posting.instructions.letter_format !== "inline" && !artifacts[1])))) {
+      const requirements = extractDocumentRequirements(posting.description);
+      if (requirements.some(requirement => !recordedRequirements.some(item => item.id === requirement.id))
+        || (artifacts.some(file => file.kind === "ojt_document") && !context.document_review_required)) {
+        await defer("review_unresolved"); return true;
+      }
+      const hasLetterPdf = artifacts[1]?.kind === "cover_letter";
+      if (!validArtifactOrder(artifacts)
+        || (posting.cover_letter_required && (!context.letter || (posting.instructions.letter_format !== "inline" && !hasLetterPdf)))) {
         await defer("artifact_unavailable"); return true;
       }
 

@@ -1,13 +1,22 @@
 import { z } from "zod";
-import { invalidHeader } from "@ojt-job-hunter/domain";
+import { applicationFileLimits, invalidHeader } from "@ojt-job-hunter/domain";
 
 export const artifactSchema = z.object({
-  kind: z.enum(["cv", "cover_letter"]), file_id: z.uuid(), object_key: z.string().min(1),
+  kind: z.enum(["cv", "cover_letter", "ojt_document"]), file_id: z.uuid(), object_key: z.string().min(1),
   filename: z.string().min(1).max(255), size_bytes: z.int().positive().max(10 * 1024 * 1024),
   sha256: z.string().regex(/^[a-f0-9]{64}$/),
   media_type: z.enum(["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]),
 });
 export type Artifact = z.infer<typeof artifactSchema>;
+export const maxApplicationFiles = 2 + applicationFileLimits.supplementaryCount;
+
+export function validArtifactOrder(artifacts: readonly Artifact[]): boolean {
+  const supplementary = artifacts.slice(artifacts[1]?.kind === "cover_letter" ? 2 : 1);
+  return artifacts[0]?.kind === "cv" && supplementary.length <= applicationFileLimits.supplementaryCount
+    && supplementary.every(artifact => artifact.kind === "ojt_document")
+    && new Set(artifacts.map(artifact => artifact.file_id)).size === artifacts.length
+    && artifacts.reduce((sum, artifact) => sum + artifact.size_bytes, 0) <= applicationFileLimits.decodedBytes;
+}
 
 function encodeBody(bytes: Buffer): string {
   return bytes.toString("base64").match(/.{1,76}/g)?.join("\r\n") ?? "";
@@ -64,6 +73,7 @@ export function buildApplicationMessage(input: {
   const date = new Date(input.draftCreatedAt);
   if (!Number.isFinite(date.getTime())) throw new Error("Invalid draft creation time.");
   if (!input.text.trim() || input.text.length > 20_000) throw new Error("Invalid application body.");
+  if (!validArtifactOrder(input.attachments.map(({ artifact }) => artifact))) throw new Error("Invalid application attachments.");
   const boundary = `ojt-${input.messageId.slice(5, 41)}`;
   const lines = [
     `From: ${address(input.from)}`, `To: ${address(input.to)}`, `Subject: ${encodeSubject(input.subject)}`,
@@ -76,5 +86,7 @@ export function buildApplicationMessage(input: {
       "Content-Transfer-Encoding: base64", "", encodeBody(contents));
   }
   lines.push(`--${boundary}--`, "");
-  return Buffer.from(lines.join("\r\n"));
+  const raw = Buffer.from(lines.join("\r\n"));
+  if (raw.length > applicationFileLimits.mimeBytes) throw new Error("Application MIME limit exceeded.");
+  return raw;
 }

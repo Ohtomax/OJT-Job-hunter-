@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { applicationFileLimits } from "@ojt-job-hunter/domain";
 import { z } from "zod";
 import { boundedJson, createMailboxAccess } from "./gmail-mailbox.js";
 
@@ -19,18 +20,22 @@ export function createGmailTransport(credentials: { clientId: string; clientSecr
     access: createMailboxAccess(credentials, "https://www.googleapis.com/auth/gmail.send"),
 
     async send(access: string, message: Buffer): Promise<SendOutcome> {
+      const body = JSON.stringify({ raw: message.toString("base64url") });
+      if (message.length > applicationFileLimits.mimeBytes || Buffer.byteLength(body) > applicationFileLimits.gmailRequestBytes) {
+        return { kind: "nonaccepted", reason: "gmail_bad_request", retrySeconds: null };
+      }
       try {
         const response = await fetch("https://gmail.googleapis.com/gmail/v1/users/me/messages/send", {
           method: "POST", redirect: "error", signal: AbortSignal.timeout(20_000),
           headers: { Authorization: `Bearer ${access}`, "Content-Type": "application/json" },
-          body: JSON.stringify({ raw: message.toString("base64url") }),
+          body,
         });
-        const body = await boundedJson(response);
+        const responseBody = await boundedJson(response);
         if (response.ok) {
-          const result = receipt.safeParse(body);
+          const result = receipt.safeParse(responseBody);
           return result.success ? { kind: "accepted", messageId: result.data.id, threadId: result.data.threadId } : { kind: "unknown" };
         }
-        const error = upstreamError.safeParse(body);
+        const error = upstreamError.safeParse(responseBody);
         if (!error.success || response.status !== error.data.error.code || !error.data.error.errors.length) return { kind: "unknown" };
         const reasons = error.data.error.errors.map(item => item.reason);
         if (response.status === 400 && reasons.every(reason => reason === "badRequest")) {

@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 import type { Pool } from "pg";
+import { applicationFileLimits } from "@ojt-job-hunter/domain";
 import { HttpError } from "../../http/errors.js";
 import type { CandidateStorage, CandidateStorageActor } from "../../integrations/candidate-storage.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
@@ -81,7 +82,11 @@ export function createApplicationReview(pool: Pick<Pool, "connect">, storage?: C
         await run(candidate, db => readReviewContext(db, id, version, "approve", { draft }));
         assertReviewResult("files");
       }
-      if (assets.length !== (context.draft?.letter_size ? 2 : 1)) assertReviewResult("files");
+      const expectedFiles = (context.draft?.letter_size ? 2 : 1) + (context.draft?.document_count ?? 0);
+      if (assets.length !== expectedFiles) assertReviewResult("files");
+      if (assets.reduce((total, asset) => total + Number(asset.byte_size), 0) > applicationFileLimits.decodedBytes) {
+        assertReviewResult("invalid_documents");
+      }
       for (const asset of assets) {
         const size = Number(asset.byte_size);
         let bytes: Buffer;

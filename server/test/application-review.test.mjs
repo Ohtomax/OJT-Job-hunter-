@@ -149,10 +149,13 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
   const documentIds = [randomUUID(), randomUUID(), randomUUID()];
   for (const [index, document] of documentIds.entries()) {
     const user = index < 2 ? owner : foreign;
+    const path = `${user}/documents/${document}/${randomUUID()}/original.pdf`;
+    const bytes = Buffer.from(document);
+    fileMap.set(path, bytes);
     await admin.query(`insert into app.documents(user_id,id,category,purpose,original_filename,media_type,byte_size,
       object_key,sha256,request_digest,status,check_started_at,check_finished_at)
-      values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',1,$3,$4,$4,'ready',now(),now())`,
-    [user, document, `${user}/documents/${document}/${randomUUID()}/original.pdf`, digest(document)]);
+      values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',$3,$4,$5,$5,'ready',now(),now())`,
+    [user, document, bytes.length, path, digest(bytes)]);
   }
   const selectDoc = (version, document) => send(documentReview, "draft", { expected_version: version,
     documents: [{ document_id: document, requirement_id: null }] });
@@ -168,6 +171,13 @@ test("HTTP review revisions, verified files, distinct-vacancy approval, and clos
   assert.equal((await selectDoc(initialDocument.data.application.version, documentIds[0])).status, 409);
   assert.equal((await send(documentReview, "approve", { expected_version: initialDocument.data.application.version,
     draft_id: initialDocument.data.draft.id })).status, 409);
+  const selectedDocumentCommand = { expected_version: replacement.data.application.version, draft_id: replacement.data.draft.id };
+  const documentPath = [...fileMap.keys()].find(path => path.includes(documentIds[1]));
+  corrupt.add(documentPath);
+  assert.equal((await send(documentReview, "approve", selectedDocumentCommand)).data.error.code, "invalid_application_files");
+  corrupt.delete(documentPath);
+  const documentApproval = await send(documentReview, "approve", selectedDocumentCommand);
+  assert.equal(documentApproval.status, 202, JSON.stringify(documentApproval.data));
 
   const race = await makeApplication("Backend Intern");
   const raceVersion = { expected_version: race.version };

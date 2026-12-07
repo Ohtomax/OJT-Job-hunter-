@@ -4,7 +4,7 @@ import { test } from "node:test";
 import pg from "pg";
 import { renderLetterPdf } from "@ojt-job-hunter/server/letter-pdf";
 import { createTokenEncryption } from "@ojt-job-hunter/server/token-envelope";
-import { buildApplicationMessage } from "../dist/adapters/application-message.js";
+import { buildApplicationMessage, validArtifactOrder } from "../dist/adapters/application-message.js";
 import { createGmailTransport } from "../dist/adapters/gmail-send.js";
 import { createDispatchWorker } from "../dist/handlers/dispatch-job.js";
 
@@ -33,7 +33,8 @@ function readMime(bytes) {
 test("MIME preserves subject spacing, Unicode, and attachment bytes across deterministic rebuilds", () => {
   const attachment = Buffer.from("fixture bytes");
   const input = { from, to, subject: `  ${subject} ${"仕事 ".repeat(20)}  `, text: body, messageId: composeId(randomUUID()),
-    draftCreatedAt: "2026-12-05T03:00:00Z", attachments: [{ artifact: { filename: "Résumé.pdf", media_type: "application/pdf" }, contents: attachment }] };
+    draftCreatedAt: "2026-12-05T03:00:00Z", attachments: [{ artifact: { kind: "cv", file_id: randomUUID(),
+      filename: "Résumé.pdf", media_type: "application/pdf", size_bytes: attachment.length }, contents: attachment }] };
   const bytes = buildApplicationMessage(input);
   assert.deepEqual(buildApplicationMessage(input), bytes);
   const decoded = readMime(bytes);
@@ -42,6 +43,15 @@ test("MIME preserves subject spacing, Unicode, and attachment bytes across deter
   assert.deepEqual(decoded.parts[1].bytes, attachment);
   assert.match(decoded.parts[1].metadata, /filename\*=UTF-8''R%C3%A9sum%C3%A9.pdf/);
   assert.throws(() => buildApplicationMessage({ ...input, subject: "Subject\r\nBcc: injected@example.test" }));
+});
+
+test("a manifest supports ten supplementary files and bounds decoded bytes before MIME assembly", () => {
+  const cv = { kind: "cv", file_id: randomUUID(), size_bytes: 5 * 1024 * 1024 };
+  const documents = Array.from({ length: 10 }, () => ({ kind: "ojt_document", file_id: randomUUID(), size_bytes: 1024 * 1024 }));
+  assert.ok(validArtifactOrder([cv, ...documents]));
+  assert.ok(!validArtifactOrder([{ ...cv, size_bytes: cv.size_bytes + 1 }, ...documents]));
+  assert.ok(!validArtifactOrder([cv, ...documents, { ...documents[0], file_id: randomUUID(), size_bytes: 1 }]));
+  assert.ok(!validArtifactOrder([cv, ...documents, { ...cv, kind: "cover_letter" }]));
 });
 
 test("the Gmail client verifies mailbox ownership and treats an ambiguous response as a single uncertain call", async context => {
@@ -104,7 +114,7 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
   }, "fixture-key");
   const objects = new Map();
 
-  async function queued(title, approved) {
+  async function queued(title, approved, withDocument = false) {
     const user = randomUUID(), mailbox = randomUUID(), rule = randomUUID(), cv = randomUUID();
     const envelope = await encryption.seal(Buffer.from("synthetic-refresh-token"), { purpose: "gmail_refresh", userId: user, recordId: mailbox });
     await admin.query("insert into auth.users(id) values($1)", [user]);
@@ -125,10 +135,12 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
       values($1,'fixture labs',lower($2),'Fixture Labs',$2,now(),now()) returning id`, [user, title])).rows;
     const instructions = { recipient_excerpt: `Send your CV to ${to}.`, subject_excerpt: "Use subject INTERN – [Full Name].",
       letter_excerpt: "Attach a cover letter PDF.", letter_format: "pdf" };
+    const ojtQuote = "Attach your endorsement letter.";
+    const description = `Required skills: TypeScript${withDocument ? `\n${ojtQuote}` : ""}`;
     const [source] = (await admin.query(`insert into app.listing_sources(user_id,opportunity_id,platform,adapter_id,external_key,company,title,description,
       application_method,recruiter_email,subject_template,cover_letter_required,instructions,content_sha256,first_seen_at,last_seen_at,availability)
-      values($1,$2,'linkedin','fixture',$2::uuid::text,'Fixture Labs',$3,'Required skills: TypeScript','direct_email',$4,'INTERN – [Full Name]',
-        true,$5,$6,now(),now(),'open') returning id`, [user, role.id, title, to, instructions, cvHash])).rows;
+      values($1,$2,'linkedin','fixture',$2::uuid::text,'Fixture Labs',$3,$7,'direct_email',$4,'INTERN – [Full Name]',
+        true,$5,$6,now(),now(),'open') returning id`, [user, role.id, title, to, instructions, cvHash, description])).rows;
     const pinned = { content_hash: cvHash.toString("hex") };
     const [application] = (await admin.query(`insert into app.applications(user_id,opportunity_id,company_normalized,role_normalized,
       rule_id,rule_version,cv_version_id,selected_source_id,rule_snapshot,source_snapshot,match_evidence,score_version,match_score,workflow)
@@ -136,9 +148,26 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
     const draft = randomUUID();
     const path = `${user}/letters/${application.id}/${draft}/cover-letter.pdf`;
     await admin.query(`insert into app.drafts(id,user_id,application_id,revision,cv_version_id,source_id,source_snapshot,template_version,
-      recipient,subject,body_text,cover_letter_text,portal_answers,claim_citations,letter_object_key,letter_filename,letter_sha256,letter_size,created_by)
-      values($1,$2,$3,1,$4,$5,$6,'fixture',$7,$8,$9,$10,'[]','[]',$11,'cover-letter.pdf',$12,$13,'worker')`,
-    [draft, user, application.id, cv, source.id, pinned, to, subject, body, letterText, path, hash(pdf), pdf.length]);
+      recipient,subject,body_text,cover_letter_text,portal_answers,claim_citations,letter_object_key,letter_filename,letter_sha256,letter_size,
+      created_by,document_review_required,document_requirements)
+      values($1,$2,$3,1,$4,$5,$6,'fixture',$7,$8,$9,$10,'[]','[]',$11,'cover-letter.pdf',$12,$13,'worker',$14,$15)`,
+    [draft, user, application.id, cv, source.id, pinned, to, subject, body, letterText, path, hash(pdf), pdf.length, withDocument,
+      JSON.stringify(withDocument ? [{ id: "endorsement_letter", category: "endorsement_letter", label: "Endorsement Letter", source_quote: ojtQuote }] : [])]);
+    let attachment;
+    if (withDocument) {
+      attachment = Buffer.from("Pinned synthetic endorsement");
+      for (const [index, contents] of [attachment, Buffer.from("Newer library version")].entries()) {
+        const id = randomUUID();
+        const key = `${user}/documents/${id}/${randomUUID()}/original.pdf`;
+        await admin.query(`insert into app.documents(user_id,id,category,purpose,original_filename,media_type,byte_size,
+          object_key,sha256,request_digest,status,check_started_at,check_finished_at)
+          values($1,$2,'endorsement_letter','submission','endorsement.pdf','application/pdf',$3,$4,$5,$5,'ready',now(),now())`,
+        [user, id, contents.length, key, hash(contents)]);
+        if (index === 0) await admin.query(`insert into app.draft_documents values($1,$2,$3,$4,0,'endorsement_letter','candidate','Approved file')`,
+          [user, application.id, draft, id]);
+        objects.set(key, contents);
+      }
+    }
     const [row] = (await admin.query("update app.applications set current_draft_id=$2,approved_draft_id=$3 where id=$1 returning version",
       [application.id, draft, approved ? draft : null])).rows;
     const [job] = (await admin.query(`insert into app.jobs(user_id,kind,dedupe_key,payload,available_at,max_attempts)
@@ -146,7 +175,7 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
     [user, application.id, { application_id: application.id, application_version: Number(row.version), draft_id: draft }])).rows;
     objects.set(cvKey, cvBytes);
     objects.set(path, pdf);
-    return { user, application: application.id, mailbox, job: job.id, draft, sender, cvKey, path };
+    return { user, application: application.id, mailbox, job: job.id, draft, sender, cvKey, path, attachment };
   }
 
   const storage = async () => ({ id: actor, async download(key) {
@@ -181,6 +210,7 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
     assert.equal(parsed.parts[0].bytes.toString().replace(/\r\n/g, "\n"), body);
     assert.deepEqual(parsed.parts[1].bytes, cvBytes);
     assert.deepEqual(parsed.parts[2].bytes, pdf);
+    if (active.attachment) assert.deepEqual(parsed.parts[3].bytes, active.attachment);
     if (replyKind === "unknown") return Response.json({ error: { code: 502, errors: [{ reason: "backendError" }] } }, { status: 502 });
     if (replyKind === "rejected") return Response.json({ error: { code: 400, errors: [{ reason: "badRequest" }] } }, { status: 400 });
     if (replyKind === "reauthentication") return Response.json({ error: { code: 401, errors: [{ reason: "authError" }] } }, { status: 401 });
@@ -223,6 +253,32 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
   }
   assert.equal(fetchSend, 2);
 
+  active = await queued("OJT Documents Without Approval", false, true);
+  await send();
+  assert.equal((await state(active)).workflow, "needs_review");
+  assert.equal(fetchSend, 2);
+  active = await queued("Approved OJT Documents", true, true);
+  await send();
+  const documentDelivery = await state(active);
+  assert.equal(documentDelivery.workflow, "sent");
+  assert.deepEqual(documentDelivery.attachment_manifest.map(item => item.kind), ["cv", "cover_letter", "ojt_document"]);
+  assert.equal(documentDelivery.attachment_manifest[2].sha256, hash(active.attachment).toString("hex"));
+  const audit = await admin.connect();
+  try {
+    await audit.query("begin");
+    await audit.query("set local role ojt_api");
+    await audit.query("select set_config('app.user_id',$1,true)", [active.user]);
+    const { rows: [{ refs }] } = await audit.query("select app.sent_file_refs($1) as refs", [active.application]);
+    assert.equal(refs.at(-1).sha256, documentDelivery.attachment_manifest[2].sha256);
+    const { rows: [file] } = await audit.query("select * from app.authorize_drawer_file($1,$2,$3)",
+      [active.application, refs.at(-1).file_id, actor]);
+    assert.deepEqual(objects.get(file.object_key), active.attachment);
+    assert.deepEqual(file.sha256, hash(active.attachment));
+  } finally {
+    await audit.query("rollback");
+    audit.release();
+  }
+
   replyKind = "unknown";
   active = await queued("Uncertain Intern", false);
   await send();
@@ -245,6 +301,6 @@ test("a synthetic mailbox receives the verified CV and letter and receipts, unce
   await send();
   assert.deepEqual([(await state(active)).workflow, (await state(active)).state], ["queued", "nonaccepted"]);
   assert.equal((await admin.query("select state from app.gmail_connections where id=$1", [active.mailbox])).rows[0].state, "reauth_required");
-  assert.equal(fetchSend, 5);
-  assert.equal(mailboxInbox.length, 2);
+  assert.equal(fetchSend, 6);
+  assert.equal(mailboxInbox.length, 3);
 });

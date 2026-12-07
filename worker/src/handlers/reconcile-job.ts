@@ -1,6 +1,6 @@
 import type { Pool } from "pg";
 import { z } from "zod";
-import { artifactSchema } from "../adapters/application-message.js";
+import { artifactSchema, maxApplicationFiles, validArtifactOrder } from "../adapters/application-message.js";
 import type { ReconciliationResult, SentEvidence } from "../adapters/gmail-reconciliation.js";
 import { exchangeLeasedMailbox, type MailboxAccess } from "../queue/leased-mailbox.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
@@ -8,7 +8,7 @@ import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 const contextSchema = z.object({
   user_id: z.uuid(), mailbox_id: z.uuid(), mailbox_version: z.string().nullable(), mailbox_address: z.email().nullable(),
   message_id: z.string(), sender: z.email(), recipient: z.email(), subject: z.string().max(200), body: z.string().max(20_000),
-  handoff_at: z.string(), artifacts: z.array(artifactSchema).min(1).max(2),
+  handoff_at: z.string(), artifacts: z.array(artifactSchema).min(1).max(maxApplicationFiles).refine(validArtifactOrder),
 });
 
 export function createReconciliationWorker(pool: Pick<Pool, "connect" | "query">, options: {

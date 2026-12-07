@@ -12,19 +12,22 @@ const recipient = "careers@example.test";
 const subject = "INTERN – Alex Cruz";
 const body = "Thank you for reviewing my application.\n\nAlex Cruz";
 const cv = Buffer.from("%PDF-1.7\nsynthetic CV\n%%EOF");
+const ojtDocument = Buffer.from("%PDF-1.7\nsynthetic OJT document\n%%EOF");
 const mid = app => `<ojt-${app}@applications.ojt-job-hunter.invalid>`;
 
 function rawFixture(expected) {
   const mime = buildApplicationMessage({ from: expected.sender, to: expected.recipient, subject: expected.subject,
     text: expected.body, messageId: expected.message_id, draftCreatedAt: expected.handoff_at,
-    attachments: [{ artifact: expected.artifacts[0], contents: cv }] });
+    attachments: expected.artifacts.map((artifact, index) => ({ artifact, contents: index === 0 ? cv : ojtDocument })) });
   return Buffer.concat([Buffer.from("X-Received: fixture mailbox\r\n"), mime]).toString("base64url");
 }
 
 test("Sent search requires an exhaustive unique result and authenticates message headers, body and attachment digests", async context => {
   const stamp = new Date();
   const expected = { message_id: mid(randomUUID()), sender, recipient, subject, body, handoff_at: stamp.toISOString(), artifacts: [
-    { filename: "Résumé.pdf", sha256: hash(cv).toString("hex"), size_bytes: cv.length, media_type: "application/pdf" },
+    { kind: "cv", file_id: randomUUID(), filename: "Résumé.pdf", sha256: hash(cv).toString("hex"), size_bytes: cv.length, media_type: "application/pdf" },
+    { kind: "ojt_document", file_id: randomUUID(), filename: "Endorsement.pdf", sha256: hash(ojtDocument).toString("hex"),
+      size_bytes: ojtDocument.length, media_type: "application/pdf" },
   ] };
   let outcome = "duplicate";
   let gets = 0;
@@ -56,7 +59,7 @@ test("Sent search requires an exhaustive unique result and authenticates message
   const confirmed = await searchSentApplication("synthetic-token", expected);
   assert.deepEqual(confirmed, { result: "verified", messageId: "fixture-id", threadId: "fixture-thread", acceptedAt: stamp });
   assert.equal((await searchSentApplication("synthetic-token", { ...expected,
-    artifacts: [{ ...expected.artifacts[0], sha256: "0".repeat(64) }],
+    artifacts: [expected.artifacts[0], { ...expected.artifacts[1], sha256: "0".repeat(64) }],
   })).result, "sent_conflict");
 });
 

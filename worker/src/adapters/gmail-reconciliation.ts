@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
+import { applicationFileLimits } from "@ojt-job-hunter/domain";
 import PostalMime from "postal-mime";
 import { z } from "zod";
-import { attachmentAsciiName, type Artifact } from "./application-message.js";
+import { attachmentAsciiName, maxApplicationFiles, type Artifact } from "./application-message.js";
 import { boundedJson } from "./gmail-mailbox.js";
 
 const endpoint = "https://gmail.googleapis.com/gmail/v1/users/me/messages";
@@ -9,7 +10,7 @@ const opaqueId = z.string().regex(/^[\x21-\x7e]{1,255}$/);
 const candidate = z.object({ id: opaqueId, threadId: opaqueId });
 const searchResult = z.object({ messages: z.array(candidate).max(2).default([]), nextPageToken: z.string().optional() });
 const rawMessage = candidate.extend({ internalDate: z.string().regex(/^\d{13}$/), labelIds: z.array(z.string()).max(100),
-  raw: z.string().min(1).max(22 * 1024 * 1024).regex(/^[A-Za-z0-9_-]+={0,2}$/) });
+  raw: z.string().min(1).max(applicationFileLimits.gmailRequestBytes).regex(/^[A-Za-z0-9_-]+={0,2}$/) });
 
 export type SentEvidence = {
   message_id: string; sender: string; recipient: string; subject: string; body: string;
@@ -24,7 +25,7 @@ const comparableText = (text: string) => text.replace(/\r\n/g, "\n").replace(/\n
 async function matchesEvidence(raw: string, expected: SentEvidence): Promise<boolean> {
   try {
     const parsed = await PostalMime.parse(Buffer.from(raw, "base64url"), {
-      maxHeadersSize: 64 * 1024, maxNestingDepth: 8, maxPartCount: 12, maxRfc822NestingDepth: 0,
+      maxHeadersSize: 64 * 1024, maxNestingDepth: 8, maxPartCount: maxApplicationFiles + 2, maxRfc822NestingDepth: 0,
     });
     const recipients = parsed.to ?? [];
     if (parsed.messageId !== expected.message_id || parsed.from?.address?.toLowerCase() !== expected.sender.toLowerCase()
@@ -56,7 +57,7 @@ export async function searchSentApplication(access: string, expected: SentEviden
   const hit = found.data.messages[0];
   if (!hit) return { result: "sent_not_found" };
   const detail = await fetch(`${endpoint}/${encodeURIComponent(hit.id)}?format=raw`, { ...config, signal: AbortSignal.timeout(20_000) });
-  const message = rawMessage.safeParse(await boundedJson(detail, 23 * 1024 * 1024));
+  const message = rawMessage.safeParse(await boundedJson(detail, applicationFileLimits.gmailRequestBytes + 1024 * 1024));
   if (!detail.ok || !message.success) return { result: "sent_search_unavailable" };
   const gmail = message.data;
   const acceptedAt = new Date(Number(gmail.internalDate));

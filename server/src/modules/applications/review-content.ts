@@ -112,6 +112,11 @@ export function prepareReviewEdit(context: ReviewContext, change: DraftPatch) {
 export function verifyApprovalContent(context: ReviewContext): void {
   validateSource(context);
   const { source, draft } = context;
+  const recorded = draft?.document_requirements ?? [];
+  if (extractDocumentRequirements(source.description).some(requirement => !recorded.some(item => item.id === requirement.id))
+    || draft?.review_flags.includes("required_documents_missing")) {
+    throw new HttpError(422, "required_documents_missing", "Select a ready file for each required OJT document and save the draft.");
+  }
   const subject = postedSubject(source, context.full_name);
   const fixed = source.subject_template != null || !!source.instructions.subject_excerpt;
   if (!draft || draft.source_snapshot.content_hash !== source.content_hash || !context.rule_current || !context.cv

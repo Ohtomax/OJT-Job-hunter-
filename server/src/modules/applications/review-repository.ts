@@ -16,6 +16,8 @@ type ReviewDraft = {
   body_text: string | null; cover_letter_text: string | null; letter_size: number | null;
   portal_answers: Answer[]; claim_citations: Citation[]; review_flags: string[];
   document_requirements?: DocumentRequirement[];
+  document_review_required?: boolean;
+  document_count?: number;
 };
 export type ReviewContext = {
   full_name: string | null; cv: unknown; source: ReviewSource; requires_distinct_vacancy: boolean;
@@ -35,7 +37,6 @@ export function assertReviewResult(result: string | undefined): void {
     case "files": throw new HttpError(422, "invalid_application_files", "One or more application files could not be verified.");
     case "invalid_documents": throw new HttpError(422, "invalid_document_selection", "Check the selected OJT documents and attachment limits.");
     case "required_documents_missing": throw new HttpError(422, "required_documents_missing", "Select a ready file for each required OJT document.");
-    case "document_delivery_unavailable": throw new HttpError(503, "document_delivery_unavailable", "OJT document delivery is temporarily unavailable.");
     case "distinct": throw new HttpError(422, "distinct_vacancy_required", "Confirm that this draft is for a different vacancy.", {
       confirm_distinct_vacancy: ["Confirm this is a different vacancy before approving the draft."],
     });
@@ -52,6 +53,12 @@ export async function readReviewContext(db: PoolClient, id: string, version: num
   );
   const context = rows[0].context;
   assertReviewResult(context.result);
+  if (action === "approve" && context.draft) {
+    const { rows: [row] } = await db.query<{ count: number }>(
+      "select count(*)::integer from app.draft_documents where application_id = $1 and draft_id = $2", [id, draft],
+    );
+    context.draft.document_count = row.count;
+  }
   return context;
 }
 

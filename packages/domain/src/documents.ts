@@ -6,6 +6,13 @@ export const documentCategories = [
 export const documentPurposes = ["template", "submission"] as const;
 export const documentStatuses = ["uploaded", "checking", "ready", "failed"] as const;
 
+export const applicationFileLimits = {
+  supplementaryCount: 10,
+  decodedBytes: 15 * 1024 * 1024,
+  mimeBytes: 22 * 1024 * 1024,
+  gmailRequestBytes: 30 * 1024 * 1024,
+} as const;
+
 export type DocumentCategory = typeof documentCategories[number];
 export type DocumentRequirement = { id: string; category: DocumentCategory | null; label: string; source_quote: string };
 
