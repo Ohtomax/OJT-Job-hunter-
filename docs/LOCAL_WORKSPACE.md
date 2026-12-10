@@ -69,4 +69,16 @@ OJT_LOCAL_TEST_ORIGIN=http://127.0.0.1:3000 OJT_LOCAL_TEST_DATABASE=1 \
   node --test --test-concurrency=1 scripts/local-acceptance.test.mjs
 ```
 
+### Reference run
+
+The reference PC was an Apple M5 with 16 GB RAM. Docker Desktop had 10 CPUs and approximately 8 GB RAM. The loopback HTTP test ran for 15 minutes after warm-up over 10,000 synthetic applications. Each burst ran 25 simultaneous tracker reads, 25 simultaneous drawer reads, and one status edit, with bursts 20 seconds apart.
+
+| Operation | Samples | Observed p95 | Release target |
+| --- | ---: | ---: | ---: |
+| Tracker page | 1,125 | 321 ms | 500 ms |
+| Drawer first page | 1,125 | 28 ms | 1,000 ms |
+| Status edit | 45 | 6 ms | 750 ms |
+
+Each of three 10,000-row CSV and XLSX exports completed within 368 ms on the local fixture. The integration tests verified rejection at 10,001 rows and that the client discards an incomplete transfer. This run used synthetic and mocked providers.
+
 An existing hosted database is never read by the launcher. Import requires selecting a single profile and preserving its UUID, private object paths and dispatch evidence. The launcher rejects an existing profile database without a selected singleton.
