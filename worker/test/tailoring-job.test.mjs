@@ -5,7 +5,7 @@ import { PDFDocument } from "pdf-lib";
 import pg from "pg";
 import { extractDocumentRequirements } from "@ojt-job-hunter/domain";
 import { createCvOrphanSweep } from "@ojt-job-hunter/server/cv-orphan-sweep";
-import { createPrivateTailoring } from "../dist/adapters/private-inference.js";
+import { createLocalReplyExtraction, createLocalTailoring, createPrivateTailoring } from "../dist/adapters/private-inference.js";
 import { buildPacket, fixtureTailoring, prepareTailoring } from "../dist/handlers/application-packet.js";
 import { createTailoringWorker } from "../dist/handlers/tailoring-job.js";
 
@@ -124,6 +124,25 @@ test("the private inference contract signs a bounded request and rejects a malfo
     return new Response("invalid JSON", { headers: { "content-type": "application/json" } });
   });
   assert.equal(await createPrivateTailoring(endpoint, "ap-southeast-1", fakeCreds)(prepareTailoring(input)), null);
+});
+
+test("the local inference contracts send only bounded evidence to a fixed loopback endpoint", async context => {
+  const endpoint = "http://127.0.0.1:8300/inference";
+  const operations = [];
+  context.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(url.href, endpoint);
+    assert.equal(options.redirect, "error");
+    assert.equal(options.headers.Authorization, undefined);
+    const request = JSON.parse(options.body);
+    operations.push(request.operation);
+    assert.ok(!options.body.includes(input.full_name));
+    return Response.json({ model_version: "local-test" });
+  });
+  assert.throws(() => createLocalTailoring("https://model.example.test/inference"), /loopback/);
+  assert.throws(() => createLocalReplyExtraction(endpoint + "?redirect=1"), /loopback/);
+  assert.deepEqual(await createLocalTailoring(endpoint)(prepareTailoring(input)), { model_version: "local-test" });
+  assert.deepEqual(await createLocalReplyExtraction(endpoint)({ current_reply: "Thank you for applying." }), { model_version: "local-test" });
+  assert.deepEqual(operations, ["tailor_application_v1", "extract_reply_v1"]);
 });
 
 test("the leased worker persists the exact PDF manifest, retries corrupt bytes, and queues only eligible drafts", {

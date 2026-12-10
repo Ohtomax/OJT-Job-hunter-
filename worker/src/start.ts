@@ -19,7 +19,7 @@ import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
 import { createQualificationWorker } from "./handlers/qualification-job.js";
 import { fixtureTailoring } from "./handlers/application-packet.js";
-import { createPrivateReplyExtraction, createPrivateTailoring } from "./adapters/private-inference.js";
+import { createLocalReplyExtraction, createLocalTailoring, createPrivateReplyExtraction, createPrivateTailoring } from "./adapters/private-inference.js";
 import { createTailoringWorker } from "./handlers/tailoring-job.js";
 import { createFixtureGmail, createGmailTransport } from "./adapters/gmail-send.js";
 import { createDispatchWorker } from "./handlers/dispatch-job.js";
@@ -44,8 +44,9 @@ if (!environment.success) {
 
 const data = environment.data;
 const local = process.env.OJT_LOCAL_WORKSPACE === "1";
-if ((!local && !data.DATABASE_CA_FILE) || (local && data.INTEGRATION_MODE === "production")) {
-  console.error("Invalid database certificate or local integration mode.");
+const localModel = local ? process.env.LOCAL_MODEL_ENDPOINT : undefined;
+if (!local && !data.DATABASE_CA_FILE) {
+  console.error("A database CA file is required.");
   process.exit(1);
 }
 const storageSettings = z.object({
@@ -151,7 +152,9 @@ try {
       }
     } else if (data.WORKER_CAPABILITY === "extract_reply") {
       const settings = local || data.INTEGRATION_MODE === "fixture" ? null : readSettings(modelSettings);
-      perform = createReplyWorker(pool, settings ? createPrivateReplyExtraction(settings.MODEL_ENDPOINT, settings.AWS_REGION) : fixtureReply);
+      const infer = localModel ? createLocalReplyExtraction(localModel)
+        : settings ? createPrivateReplyExtraction(settings.MODEL_ENDPOINT, settings.AWS_REGION) : fixtureReply;
+      perform = createReplyWorker(pool, infer);
     } else {
       let storage;
       if (local) {
@@ -165,15 +168,16 @@ try {
         });
       }
       if (data.WORKER_CAPABILITY === "tailoring") {
-        const infer = local || data.INTEGRATION_MODE === "fixture" ? fixtureTailoring : createPrivateTailoring(
-          readSettings(modelSettings).MODEL_ENDPOINT, readSettings(modelSettings).AWS_REGION,
-        );
+        const settings = local || data.INTEGRATION_MODE === "fixture" ? null : readSettings(modelSettings);
+        const infer = localModel ? createLocalTailoring(localModel)
+          : settings ? createPrivateTailoring(settings.MODEL_ENDPOINT, settings.AWS_REGION) : fixtureTailoring;
         perform = createTailoringWorker(pool, storage, infer);
       } else if (data.WORKER_CAPABILITY === "dispatch") {
         if (localMail) {
           const gmail = createGmailTransport(localMail);
           perform = createDispatchWorker(pool, {
-            storage, allows: recipient => localMail.allowlist.has(recipient.toLowerCase()), send: gmail.send,
+            storage, allows: localMail.allows,
+            send: gmail.send,
             access: { encryption: localMail.encryption, exchange: gmail.access },
           });
         } else if (data.INTEGRATION_MODE === "fixture") {

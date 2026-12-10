@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { localGmail } from "../dist/integrations/local-services.js";
 import { createLocalDataKeys } from "../dist/integrations/local-data-keys.js";
 import { createTokenEncryption } from "../dist/modules/gmail/token-envelope.js";
 
@@ -22,4 +23,35 @@ test("local Gmail keys bind an envelope, reject tampering and rotate without cha
   const onlyReplacement = createTokenEncryption(createLocalDataKeys(new Map([["v2", replacement]])), "v2");
   await assert.rejects(onlyReplacement.open(original, binding));
   assert.deepEqual(await onlyReplacement.open(rotated, binding), token);
+});
+
+test("local Gmail requires explicit mode and only the sandbox allowlist admits test sends", () => {
+  const settings = {
+    INTEGRATION_MODE: "fixture",
+    GOOGLE_CLIENT_ID: "synthetic-client-id",
+    GOOGLE_CLIENT_SECRET: "synthetic-client-secret",
+    LOCAL_MAIL_KEY_REF: "v1",
+    LOCAL_MAIL_KEYS: JSON.stringify({ v1: "ab".repeat(32) }),
+    TEST_RECIPIENT_ALLOWLIST: " Approved@Example.com ",
+  };
+  const old = Object.fromEntries(Object.keys(settings).map(key => [key, process.env[key]]));
+  try {
+    Object.assign(process.env, settings);
+    assert.equal(localGmail(), undefined);
+    process.env.INTEGRATION_MODE = "sandbox";
+    const sandbox = localGmail();
+    assert.equal(sandbox.mode, "sandbox");
+    assert.equal(sandbox.allows("approved@example.com"), true);
+    assert.equal(sandbox.allows("other@example.com"), false);
+    process.env.INTEGRATION_MODE = "production";
+    const live = localGmail();
+    assert.equal(live.mode, "live");
+    assert.equal(live.allows("other@example.com"), true);
+    assert.equal(live.allows("hiring@example.test"), false);
+  } finally {
+    for (const [key, value] of Object.entries(old)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  }
 });

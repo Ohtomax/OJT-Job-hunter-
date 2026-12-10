@@ -10,5 +10,3 @@ coverage/
 *.pem
 
 .local/
-supabase/.temp/
-supabase/.branches/

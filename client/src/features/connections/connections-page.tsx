@@ -5,7 +5,7 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 
 type Connection = { status: "disconnected" | "connected" | "reauth_required"; mailbox_email: string | null;
-  connected_at: string | null; last_sync_at: string | null; mode?: "fixture" | "sandbox" };
+  connected_at: string | null; last_sync_at: string | null; mode?: "fixture" | "sandbox" | "live" };
 
 const connectionStatus = { disconnected: "Disconnected", connected: "Connected", reauth_required: "Reconnect required" };
 
@@ -68,6 +68,8 @@ export function ConnectionsPage() {
       {connection.isPending && <p role="status">Checking Gmail connection…</p>}
       <Feedback error={connection.error} retry={() => void connection.refetch()} />
       {connection.error && connection.data && <p>Last loaded {new Date(connection.dataUpdatedAt).toLocaleString()}.</p>}
+      {connection.data?.mode === "sandbox" && <p role="status">Gmail sandbox mode sends only to designated test recipients.</p>}
+      {connection.data?.mode === "live" && <p role="status">Live Gmail mode sends eligible applications after you connect a mailbox.</p>}
       {connection.data?.mode === "fixture" && <p role="status">Simulation mode. No Gmail requests are made.</p>}
       {connection.data && connection.data.mode !== "fixture" && <dl className="summary-list">
         <div><dt>Status</dt><dd>{connectionStatus[connection.data.status]}</dd></div>
@@ -89,7 +91,7 @@ export function ConnectionsPage() {
           <button type="button" disabled={pending} onClick={() => void disconnect()}>Confirm disconnect</button>
           <button type="button" disabled={pending} onClick={() => setConfirming(false)}>Cancel</button>
         </>}
-        {connection.data?.mode !== "fixture" && <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Manage Google access</a>}
+        {connection.data && connection.data.mode !== "fixture" && <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Manage Google access</a>}
       </div>
     </Panel>
   </main>;

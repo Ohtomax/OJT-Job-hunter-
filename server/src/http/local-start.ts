@@ -26,19 +26,22 @@ async function start() {
   const pool = createDatabasePool(settings.DATABASE_URL, null);
   pool.on("error", () => console.error("The local database connection was lost."));
   const redis = createClient({
-    url: settings.REDIS_URL, disableOfflineQueue: true, socket: { connectTimeout: 2_000, reconnectStrategy: false },
+    url: settings.REDIS_URL, disableOfflineQueue: true, socket: { connectTimeout: 2_000 },
   });
   redis.on("error", () => {});
   try {
     const cvStorage = localStorage("api");
     const exec = promisify(execFile);
     async function ready() {
-      const storage = await fetch(new URL("/storage/v1/status", process.env.LOCAL_STORAGE_ORIGIN), {
-        signal: AbortSignal.timeout(1_000), redirect: "error",
-      });
-      await storage.body?.cancel();
-      if (!storage.ok) throw new Error("Private Storage is unavailable.");
+      const servicePaths = ["/auth/v1/health", "/storage/v1/status"];
       await Promise.all([
+        ...servicePaths.map(async path => {
+          const response = await fetch(new URL(path, process.env.LOCAL_STORAGE_ORIGIN), {
+            signal: AbortSignal.timeout(1_000), redirect: "error",
+          });
+          await response.body?.cancel();
+          if (!response.ok) throw new Error("A private Storage dependency is unavailable.");
+        }),
         redis.ping(),
         exec("docker", ["exec", "ojt-job-hunter-scanner", "clamdscan", "--ping", "1"], { timeout: 1_500 }),
       ]);
@@ -49,7 +52,7 @@ async function start() {
     const workspaceId = z.uuid().parse(rows[0]?.id);
     const gmail = localGmail();
     const app = createApp({
-      pool, webOrigin, cvStorage, rateStore: createRedisRateStore(redis), local: { workspaceId, frontend, ready },
+      pool, webOrigin, cvStorage, rateStore: createRedisRateStore(redis), local: { workspaceId, frontend, ready, gmailMode: gmail?.mode ?? "fixture" },
       googleConsent: gmail && {
         service: createConsentService(pool, createGoogleMailAuth({
           clientId: gmail.clientId, clientSecret: gmail.clientSecret,

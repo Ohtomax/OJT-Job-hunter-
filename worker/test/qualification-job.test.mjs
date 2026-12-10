@@ -74,7 +74,7 @@ test("duplicate board observations produce one frozen application and packet, wi
 }, async context => {
   const config = { host: "127.0.0.1", port: Number(process.env.OJT_FIXTURE_PG_PORT), database: "ojt_permissions_fixture" };
   const admin = new pg.Pool({ ...config, user: "ojt_fixture" });
-  const pool = new pg.Pool({ ...config, user: "ojt_discovery_worker_fixture" });
+  const pool = new pg.Pool({ ...config, user: "ojt_discovery_worker_fixture", max: 20 });
   context.after(() => Promise.all([admin.end(), pool.end()]));
   const owner = randomUUID();
   const cvId = randomUUID();
@@ -117,11 +117,19 @@ test("duplicate board observations produce one frozen application and packet, wi
   const role = await opportunity(posting.title);
   const first = await source(role, "jobstreet", posting.title, "external_portal");
   const direct = await source(role, "linkedin", posting.title, "direct_email");
-  await evaluate(role, first);
-  await evaluate(role, direct);
+  const contenders = await Promise.all(Array.from({ length: 20 }, (_, index) => evaluate(role, index % 2 ? direct : first)));
   assert.equal((await pool.query("select id from app.cv_versions")).rowCount, 0);
   const run = createQualificationWorker(pool);
-  await Promise.all([run(), run()]);
+  assert.ok((await Promise.all(contenders.map(() => run()))).every(Boolean));
+  const jobs = await admin.query("select state, last_error_code from app.jobs where id = any($1::uuid[])", [contenders]);
+  assert.ok(jobs.rows.some(job => job.state === "succeeded"));
+  assert.ok(jobs.rows.every(job => job.state === "succeeded"
+    || (job.state === "pending" && job.last_error_code === "qualification_retry")));
+  const retrying = await admin.query(`update app.jobs set available_at = now() - interval '3 days'
+    where id = any($1::uuid[]) and state = 'pending'`, [contenders]);
+  for (let retry = 0; retry < retrying.rowCount; retry++) assert.equal(await run(), true);
+  const finished = await admin.query("select count(*)::int as count from app.jobs where id = any($1::uuid[]) and state = 'succeeded'", [contenders]);
+  assert.equal(finished.rows[0].count, contenders.length);
 
   const rowsFor = roleId => admin.query(`select id,cv_version_id,rule_snapshot,source_snapshot,selected_source_id,
      match_evidence,match_score,workflow,hold_reason from app.applications where user_id=$1 and opportunity_id=$2`, [owner, roleId]);

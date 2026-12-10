@@ -1,6 +1,6 @@
 # Data schema
 
-Local PostgreSQL stores workspace-owned records and work state. The workspace UUID comes from a private singleton database row. Local Supabase Storage holds immutable CVs, generated letter PDFs and OJT documents in the private `candidate-files` bucket. This is a design contract for migrations after approval. The [API specification](SPECIFICATION.md) defines client field validation and the [system flows](SYSTEM_FLOW.md) define lifecycle transitions.
+Local PostgreSQL stores workspace-owned records and work state. The workspace UUID comes from a private singleton database row. Local Supabase Storage holds immutable CVs, generated letter PDFs and OJT documents in the private `candidate-files` bucket. The [local workspace migration](../supabase/migrations/20261210000100_local_workspace.sql) establishes the singleton and transaction scope. The [API specification](SPECIFICATION.md) defines client field validation and the [system flows](SYSTEM_FLOW.md) define lifecycle transitions.
 
 ## Relationship and identity
 
@@ -34,7 +34,7 @@ erDiagram
 
 ### Column conventions
 
-- All application relations below reside in private schemas outside the Supabase Data API allowlist. Local Supabase manages the separate `auth.users` and `storage.objects` schemas. Storage workload identities live in `auth.users`. `profiles.user_id` is the UUID primary key and references the private local workspace.
+- All application relations below reside in private schemas outside the Supabase Data API allowlist. Local Supabase manages the separate `auth.users` and `storage.objects` schemas. Storage workload identities live in `auth.users`. The private workspace row references the one local profile through `profiles.user_id`. The launcher checks that this is the only profile in a local installation.
 - **Owned row** in a table header adds `id uuid` PK, `user_id uuid` FK to `profiles.user_id`, and `created_at timestamptz` default database time. It also adds unique `(user_id, id)`, the target of every workspace-scoped FK. Generate UUIDs server-side except for client retry IDs on CV and rule creation. For those two tables the PK is the pair `(user_id, id)` to keep retry identity tied to its owning workspace. **Mutable** adds `version bigint` default 1, positive, incremented per committed change, and `updated_at timestamptz` default database time, maintained on writes. These are actual columns.
 - All listed columns are required unless marked `?` (nullable). All instants use `timestamptz`. Date-only source text stays separate from resolved instants. Enumerated text columns use database checks. Arrays are one-dimensional, have no null members, and default to empty unless specified. Object specifications for `jsonb` are closed, versioned by their producer and validated on write. Empty objects/arrays represent known empty collections. A null value represents missing or pending information.
 - Unless a stronger key is specified, a reference to an owned row uses `(user_id, referenced_id)` against `(user_id, id)`, with both columns included in the FK. Scope deeper relationships to their parent using the additional composite keys below. The transaction's workspace UUID, object prefix and database ownership must agree before reading or writing a file.

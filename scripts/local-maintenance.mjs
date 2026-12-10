@@ -12,6 +12,7 @@ const stateDir = fileURLToPath(new URL("../.local", import.meta.url));
 const credentialFile = join(stateDir, "credentials.json");
 const erasure = join(stateDir, "erase-pending");
 const restored = join(stateDir, "restore-fixture");
+const restorePending = join(stateDir, "restore-pending");
 const volumes = ["database", "files"];
 const archives = ["database.tar.gz", "files.tar.gz", "credentials.json"];
 
@@ -54,6 +55,7 @@ async function archive(volume, path, restore = false) {
 }
 
 async function backup(destination) {
+  if (await exists(erasure) || await exists(restorePending)) throw new Error("Finish the pending workspace maintenance before backup.");
   if (!volumes.every(volumePresent) || !await exists(credentialFile)) throw new Error("No initialized workspace was found.");
   await mkdir(destination, { mode: 0o700 });
   for (const volume of volumes) await archive(volume, join(destination, `${volume}.tar.gz`));
@@ -65,7 +67,7 @@ async function backup(destination) {
 }
 
 async function restore(source) {
-  if (volumes.some(volumePresent) || await exists(credentialFile)) {
+  if (volumes.some(volumePresent) || await exists(credentialFile) || await exists(erasure) || await exists(restorePending)) {
     throw new Error("Restore requires an empty installation. Existing workspace data is present.");
   }
   const manifest = JSON.parse(await readFile(join(source, "manifest.json"), "utf8"));
@@ -74,6 +76,7 @@ async function restore(source) {
     if (manifest.hashes?.[name] !== await digest(join(source, name))) throw new Error(`Backup checksum failed for ${name}.`);
   }
   const credentials = await readFile(join(source, "credentials.json"));
+  await writeFile(restorePending, "", { flag: "wx", mode: 0o600 });
   await writeFile(credentialFile, credentials, { flag: "wx", mode: 0o600 });
   await writeFile(restored, "", { mode: 0o600 });
   for (const volume of volumes) {
@@ -81,11 +84,14 @@ async function restore(source) {
       "--label", `com.docker.compose.volume=${volume}`, volumeName(volume)]);
     await archive(volume, join(source, `${volume}.tar.gz`), true);
   }
-  console.log("Restored local data. Outbound integrations are disabled for the next startup.");
+  await unlink(restorePending);
+  console.log("Restored local data. Outbound integrations remain disabled during recovery.");
 }
 
 async function erase() {
-  if (!await exists(credentialFile) && !await exists(erasure)) throw new Error("No initialized workspace was found.");
+  if (!await exists(credentialFile) && !await exists(erasure) && !await exists(restorePending)) {
+    throw new Error("No initialized workspace was found.");
+  }
   await writeFile(erasure, "Remove workspace containers, database and files volumes, then local credentials.\n", { mode: 0o600 });
   if (await exists(credentialFile)) {
     const credentials = JSON.parse(await readFile(credentialFile, "utf8"));
@@ -95,7 +101,7 @@ async function erase() {
     if (volumePresent(volume)) docker(["volume", "rm", volumeName(volume)]);
     if (volumePresent(volume)) throw new Error(`Could not confirm erasure of the ${volume} volume.`);
   }
-  for (const path of [credentialFile, restored, erasure]) if (await exists(path)) await unlink(path);
+  for (const path of [credentialFile, restored, restorePending, erasure]) if (await exists(path)) await unlink(path);
   console.log("Erased the local database, private Storage volume and generated service credentials.");
 }
 

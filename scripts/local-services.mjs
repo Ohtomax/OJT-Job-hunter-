@@ -11,13 +11,15 @@ export const redis = `${project}-redis`;
 const dbContainer = `${project}-db`;
 const composeFile = fileURLToPath(new URL("./local/compose.yaml", import.meta.url));
 export const storageOrigin = "http://127.0.0.1:54321";
-export function run(program, args, { input, env, quiet = false, optional = false } = {}) {
+
+export function run(program, args, { input, env, quiet = false, optional = false, reportOutputOnError = false } = {}) {
   const result = spawnSync(program, args, {
     encoding: "utf8", input, env, maxBuffer: 8 * 1024 * 1024,
     stdio: [input === undefined ? "ignore" : "pipe", "pipe", quiet ? "pipe" : "inherit"],
   });
   if (result.status === 0) return result.stdout.trim();
   if (optional) return null;
+  if (reportOutputOnError && result.stdout) process.stderr.write(result.stdout);
   throw new Error(`Could not complete ${program} ${args[0]}.`);
 }
 
@@ -50,9 +52,10 @@ export function serviceSettings(credentials) {
 }
 
 export function checkDocker() {
-  if (process.env.DOCKER_HOST || !/^(unix|npipe):/.test(docker([
+  const endpoint = process.env.DOCKER_HOST || docker([
     "context", "inspect", "--format", "{{.Endpoints.docker.Host}}",
-  ], { quiet: true }))) throw new Error("Select a local Docker context before starting the workspace.");
+  ], { quiet: true });
+  if (!/^(unix|npipe):/.test(endpoint)) throw new Error("Select a local Docker context before starting the workspace.");
   if (docker(["info", "--format", "{{.ServerVersion}}"], { quiet: true, optional: true }) === null) {
     throw new Error("Start Docker Desktop or the local Docker daemon before starting the workspace.");
   }
@@ -103,6 +106,7 @@ export async function startSupport(env, signal) {
     if (redisReady && scannerReady && services.every(Boolean)) return;
     await delay(2_000, undefined, { signal });
   }
+  signal.throwIfAborted();
   throw new Error("Local services did not become ready. Check Docker Compose logs for PostgreSQL, Storage, Redis and ClamAV.");
 }
 

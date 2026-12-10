@@ -17,21 +17,27 @@ export function localStorage(purpose: "api" | "worker") {
 }
 
 export function localGmail() {
-  if (process.env.INTEGRATION_MODE !== "sandbox") return undefined;
+  const mode = process.env.INTEGRATION_MODE;
+  if (mode !== "sandbox" && mode !== "production") return undefined;
   const settings = z.object({
     GOOGLE_CLIENT_ID: z.string().min(1),
     GOOGLE_CLIENT_SECRET: z.string().min(1),
     LOCAL_MAIL_KEYS: z.string().transform(value => JSON.parse(value) as unknown)
       .pipe(z.record(z.string(), z.string().regex(/^[a-f0-9]{64}$/))),
     LOCAL_MAIL_KEY_REF: z.string().min(1),
-    TEST_RECIPIENT_ALLOWLIST: z.string().transform(value => value.split(",").map(item => item.trim().toLowerCase()))
-      .pipe(z.array(z.email()).min(1).max(100)),
   }).parse(process.env);
   const keys = new Map(Object.entries(settings.LOCAL_MAIL_KEYS).map(([ref, key]) => [ref, Buffer.from(key, "hex")]));
   if (!keys.has(settings.LOCAL_MAIL_KEY_REF)) throw new Error("The active local credential key is unavailable.");
+  const allowlist = mode === "sandbox" ? new Set(z.string()
+    .transform(value => value.split(",").map(item => item.trim().toLowerCase()))
+    .pipe(z.array(z.email()).min(1).max(100)).parse(process.env.TEST_RECIPIENT_ALLOWLIST)) : null;
   return {
+    mode: mode === "sandbox" ? "sandbox" as const : "live" as const,
     clientId: settings.GOOGLE_CLIENT_ID, clientSecret: settings.GOOGLE_CLIENT_SECRET,
-    allowlist: new Set(settings.TEST_RECIPIENT_ALLOWLIST),
+    allows(recipient: string) {
+      const address = recipient.toLowerCase();
+      return allowlist?.has(address) ?? !address.endsWith(".test");
+    },
     encryption: createTokenEncryption(createLocalDataKeys(keys), settings.LOCAL_MAIL_KEY_REF),
   };
 }

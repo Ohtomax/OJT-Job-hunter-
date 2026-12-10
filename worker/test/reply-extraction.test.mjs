@@ -39,7 +39,7 @@ test("reply extraction preserves completion and overrides while advancing the un
 }, async context => {
   const config = { host: "127.0.0.1", port: Number(process.env.OJT_FIXTURE_PG_PORT), database: "ojt_permissions_fixture" };
   const admin = new pg.Pool({ ...config, user: "ojt_fixture" });
-  const pool = new pg.Pool({ ...config, user: "ojt_reply_fixture" });
+  const pool = new pg.Pool({ ...config, user: "ojt_reply_fixture", max: 20 });
   context.after(() => Promise.all([admin.end(), pool.end()]));
   const owner = randomUUID(), mailbox = randomUUID(), rule = randomUUID(), cv = randomUUID(), draft = randomUUID();
   const digest = createHash("sha256").update("synthetic reply fixture").digest();
@@ -93,8 +93,8 @@ test("reply extraction preserves completion and overrides while advancing the un
   const [tor] = (await admin.query("select * from app.action_items where thread_message_id=$1", [interview])).rows;
   assert.deepEqual([tor.label, tor.evidence_quote, tor.due_text, tor.due_at], ["TOR", "Please send your TOR by Friday.", "Friday", null]);
   await admin.query("update app.action_items set done=true,completed_at=now() where id=$1", [tor.id]);
-  await queue(interview);
-  await run();
+  await Promise.all(Array.from({ length: 20 }, () => queue(interview)));
+  assert.ok((await Promise.all(Array.from({ length: 20 }, () => run()))).every(Boolean));
   assert.deepEqual((await admin.query("select id,done from app.action_items where thread_message_id=$1", [interview])).rows, [{ id: tor.id, done: true }]);
 
   await fixtureMessage("acknowledgment", replies[3][0], -5);

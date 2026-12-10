@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
@@ -6,7 +9,14 @@ import { createServer } from "vite";
 export const browserOptions = { skip: !process.env.OJT_FIXTURE_BROWSER, timeout: 60_000 };
 
 export async function startBrowserFixture(test, api, middleware) {
-  const server = await createServer({
+  const cacheDir = await mkdtemp(join(tmpdir(), "ojt-vite-test-"));
+  let server;
+  test.after(async () => {
+    await server?.close();
+    await rm(cacheDir, { recursive: true, force: true });
+  });
+  server = await createServer({
+    cacheDir,
     root: fileURLToPath(new URL("../", import.meta.url)), configFile: false, envDir: false,
     server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
     plugins: middleware ? [{ name: "fixture-http", configureServer(vite) { vite.middlewares.use(middleware); } }] : [],
@@ -16,7 +26,6 @@ export async function startBrowserFixture(test, api, middleware) {
       "import.meta.env.VITE_API_BASE_URL": "window.location.origin + '/api/v1'",
     },
   });
-  test.after(() => server.close());
   await server.listen();
   const origin = `http://127.0.0.1:${server.httpServer.address().port}`;
   const browser = await chromium.launch({ executablePath: process.env.OJT_FIXTURE_BROWSER, headless: true });

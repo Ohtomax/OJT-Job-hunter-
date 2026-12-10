@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
@@ -13,6 +13,16 @@ const stateDir = join(root, ".local");
 const stopping = new AbortController();
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stopping.abort());
 
+async function hasMarker(name) {
+  try {
+    await access(join(stateDir, name));
+    return true;
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+    return false;
+  }
+}
+
 async function configuration() {
   let file = {};
   try {
@@ -22,23 +32,25 @@ async function configuration() {
   }
   const settings = { ...file, ...process.env };
   const port = Number(settings.OJT_PORT || "3000");
-  const restored = await readFile(join(stateDir, "restore-fixture")).then(() => true, error => {
-    if (error.code !== "ENOENT") throw error;
-    return false;
-  });
+  const restored = await hasMarker("restore-fixture");
   const mode = restored ? "fixture" : settings.OJT_GMAIL_MODE || "fixture";
-  if (!Number.isInteger(port) || port < 1 || port > 65535 || !["fixture", "sandbox"].includes(mode)) {
-    throw new Error("Set OJT_PORT to a valid port and OJT_GMAIL_MODE to fixture or sandbox.");
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !["fixture", "sandbox", "live"].includes(mode)) {
+    throw new Error("Set OJT_PORT to a valid port and OJT_GMAIL_MODE to fixture, sandbox or live.");
   }
-  const integration = { INTEGRATION_MODE: mode, CHATGPT_PLUS_LOCAL: restored ? "0" : settings.CHATGPT_PLUS_LOCAL || "0" };
-  if (mode === "sandbox") {
-    for (const key of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TEST_RECIPIENT_ALLOWLIST"]) {
-      if (!settings[key]?.trim()) throw new Error(`Set ${key} for Gmail sandbox mode.`);
+  const integration = {
+    INTEGRATION_MODE: mode === "live" ? "production" : mode,
+    CHATGPT_PLUS_LOCAL: restored ? "0" : settings.CHATGPT_PLUS_LOCAL || "0",
+  };
+  if (mode !== "fixture") {
+    const required = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+    if (mode === "sandbox") required.push("TEST_RECIPIENT_ALLOWLIST");
+    for (const key of required) {
+      if (!settings[key]?.trim()) throw new Error(`Set ${key} for Gmail ${mode} mode.`);
       integration[key] = settings[key].trim();
     }
     const active = settings.OJT_MAIL_KEY_REF || "v1";
     const refs = new Set([active, ...(settings.OJT_PREVIOUS_MAIL_KEY_REFS?.split(",").filter(Boolean) ?? [])]);
-    const keyring = {};
+    const keyring = Object.create(null);
     for (const reference of refs) {
       if (!/^[a-zA-Z0-9_-]{1,64}$/.test(reference)) throw new Error("Invalid local Gmail key reference.");
       keyring[reference] = storedKey(reference, reference === active);
@@ -48,7 +60,16 @@ async function configuration() {
   if (!restored && settings.LOCAL_LICENSED_FEEDS_PATH) {
     integration.LOCAL_LICENSED_FEEDS = await readFile(settings.LOCAL_LICENSED_FEEDS_PATH, "utf8");
   }
-  return { port, mode, integration };
+  let modelEndpoint;
+  if (!restored && settings.LOCAL_MODEL_ENDPOINT) {
+    const model = new URL(settings.LOCAL_MODEL_ENDPOINT);
+    if (!["http:", "https:"].includes(model.protocol) || model.hostname !== "127.0.0.1"
+      || model.username || model.password || model.search || model.hash) {
+      throw new Error("Set LOCAL_MODEL_ENDPOINT to a fixed IPv4 loopback URL.");
+    }
+    modelEndpoint = model.href;
+  }
+  return { port, mode, integration, modelEndpoint };
 }
 
 function storedKey(reference, create) {
@@ -81,7 +102,7 @@ async function monitor(origin, exits) {
           await response.body?.cancel();
           if (response.ok) return "ready";
         } catch { /* Wait for the server to listen. */ }
-        await delay(400, undefined, { signal: stopping.signal });
+        await delay(400);
         return "retry";
       })(),
     ]);
@@ -95,13 +116,18 @@ async function monitor(origin, exits) {
 }
 
 async function start() {
+  const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
+  if (nodeMajor !== 24 || nodeMinor < 12) throw new Error("Install Node.js 24.12 or later in the Node 24 series.");
+  const [npmMajor, npmMinor, npmPatch] = run("npm", ["--version"]).split(".").map(Number);
+  if (npmMajor !== 11 || npmMinor < 6 || (npmMinor === 6 && npmPatch < 2)) {
+    throw new Error("Install npm 11.6.2 or later in the npm 11 series.");
+  }
   checkDocker();
   await withWorkspaceLock(stateDir, async () => {
-    if (await readFile(join(stateDir, "erase-pending")).then(() => true, error => {
-      if (error.code !== "ENOENT") throw error;
-      return false;
-    })) throw new Error("Workspace erasure is incomplete. Rerun the confirmed erase command.");
-    const { port, mode, integration } = await configuration();
+    if (await hasMarker("erase-pending") || await hasMarker("restore-pending")) {
+      throw new Error("Workspace maintenance is incomplete. Finish the erasure procedure before retrying.");
+    }
+    const { port, mode, integration, modelEndpoint } = await configuration();
     const origin = `http://127.0.0.1:${port}`;
     const credentials = await privateState(stateDir);
     const services = serviceSettings(credentials);
@@ -112,7 +138,7 @@ async function start() {
       console.log("Building the browser, API and workers…");
       const env = { ...process.env, VITE_WORKSPACE_MODE: "local", VITE_LOCAL_STORAGE_ORIGIN: services.storageOrigin };
       for (const workspace of ["client", "server", "worker"]) {
-        run("npm", ["run", "build", "--workspace", workspace], { env });
+        run("npm", ["run", "build", "--workspace", workspace], { env, reportOutputOnError: true });
       }
       if (stopping.signal.aborted) return;
       console.log("Starting local PostgreSQL, private Storage, Redis and ClamAV…");
@@ -148,10 +174,13 @@ async function start() {
       });
       for (const capability of Object.keys(workers)) {
         const mail = ["dispatch", "poll_thread", "reconcile"].includes(capability);
-        const options = mail ? provider : { INTEGRATION_MODE: mode };
+        const options = mail ? provider : { INTEGRATION_MODE: provider.INTEGRATION_MODE };
         if (capability === "discovery" && LOCAL_LICENSED_FEEDS) options.LOCAL_LICENSED_FEEDS = LOCAL_LICENSED_FEEDS;
+        if (modelEndpoint && ["tailoring", "extract_reply"].includes(capability)) options.LOCAL_MODEL_ENDPOINT = modelEndpoint;
+        const storage = ["parse_cv", "check_document", "storage_maintenance", "tailoring", "dispatch"].includes(capability)
+          ? runtime.storage.worker : undefined;
         spawnService(`worker ${capability}`, "worker/dist/start.js", {
-          ...common, ...options, ...runtime.storage.worker, WORKER_CAPABILITY: capability,
+          ...common, ...options, ...storage, WORKER_CAPABILITY: capability,
           CLAMSCAN_PATH: join(root, "scripts/local-clamscan.sh"), DATABASE_URL: runtime.runtimeUrl[capability],
         });
       }

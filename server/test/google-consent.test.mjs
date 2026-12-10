@@ -1,15 +1,16 @@
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
+import { createServer } from "node:http";
 import { test } from "node:test";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import pg from "pg";
 import { createApp } from "../dist/http/app.js";
 import { createGoogleMailAuth, digest } from "../dist/integrations/google-mail-auth.js";
+import { createLocalDataKeys } from "../dist/integrations/local-data-keys.js";
 import { createConsentService } from "../dist/modules/gmail/consent-service.js";
 import { createTokenEncryption } from "../dist/modules/gmail/token-envelope.js";
 
-const webOrigin = "http://localhost:5173";
 const scopes = ["openid", "https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.readonly"];
 const googleOptions = { clientId: "synthetic-client", clientSecret: "synthetic-secret", redirectUri: "http://localhost:3000/api/v1/gmail/callback" };
 
@@ -48,7 +49,7 @@ test("the Google adapter verifies the signed account, nonce and exact scopes bef
   assert.equal(profiles, 1);
 });
 
-test("the bound callback consumes state once and seals one connection in PostgreSQL", {
+test("the loopback callback consumes browser-bound state once and seals one connection in PostgreSQL", {
   skip: !process.env.OJT_FIXTURE_PG_PORT,
 }, async (context) => {
   const database = {
@@ -60,21 +61,14 @@ test("the bound callback consumes state once and seals one connection in Postgre
   const owner = randomUUID();
   const subject = randomUUID();
   await admin.query("insert into auth.users(id) values ($1)", [owner]);
-  const dataKeys = new Map();
-  const encryption = createTokenEncryption({
-    generate: async (keyRef, context) => {
-      const wrappedKey = randomBytes(24);
-      const plaintext = randomBytes(32);
-      dataKeys.set(wrappedKey.toString("hex"), { context, plaintext: Buffer.from(plaintext) });
-      return { wrappedKey, plaintext, keyRef };
-    },
-    unwrap: async ({ wrappedKey }, context) => {
-      const entry = dataKeys.get(Buffer.from(wrappedKey).toString("hex"));
-      assert.deepEqual(entry.context, context);
-      return Buffer.from(entry.plaintext);
-    },
-  }, "fixture-key");
-  const authorizationUrl = createGoogleMailAuth(googleOptions).authorizationUrl;
+  const listener = createServer();
+  listener.listen(0, "127.0.0.1");
+  await once(listener, "listening");
+  context.after(() => new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve())));
+  const webOrigin = `http://127.0.0.1:${listener.address().port}`;
+  const base = `${webOrigin}/api/v1/gmail`;
+  const encryption = createTokenEncryption(createLocalDataKeys(new Map([["fixture-key", randomBytes(32)]])), "fixture-key");
+  const authorizationUrl = createGoogleMailAuth({ ...googleOptions, redirectUri: `${base}/callback` }).authorizationUrl;
   let exchanges = 0;
   let expectedChallenge;
   let expectedNonce;
@@ -90,16 +84,13 @@ test("the bound callback consumes state once and seals one connection in Postgre
   };
   const app = createApp({
     pool, rateStore: { retryAfter: async () => 0 }, webOrigin,
-    authenticate: async () => ({ userId: owner }),
+    local: { workspaceId: owner, frontend: "", ready: async () => {}, gmailMode: "sandbox" },
     googleConsent: { service: createConsentService(pool, google, encryption), secureCookie: false },
   });
-  const listener = app.listen(0, "127.0.0.1");
-  await once(listener, "listening");
-  context.after(() => new Promise((resolve, reject) => listener.close(error => error ? reject(error) : resolve())));
-  const base = `http://127.0.0.1:${listener.address().port}/api/v1/gmail`;
+  listener.on("request", app);
   async function start() {
     const response = await fetch(`${base}/connect`, {
-      method: "POST", headers: { "Authorization": "Bearer ey.a.b", "Content-Type": "application/json", Origin: webOrigin },
+      method: "POST", headers: { "Content-Type": "application/json", Origin: webOrigin },
       body: "{}",
     });
     assert.equal(response.status, 200);
@@ -111,12 +102,13 @@ test("the bound callback consumes state once and seals one connection in Postgre
     assert.deepEqual(Object.keys(output).sort(), ["authorization_url", "expires_at"]);
     const url = new URL(output.authorization_url);
     assert.deepEqual(url.searchParams.get("scope").split(" "), scopes);
+    assert.equal(url.searchParams.get("redirect_uri"), `${base}/callback`);
     expectedChallenge = url.searchParams.get("code_challenge");
     expectedNonce = url.searchParams.get("nonce");
     return { state: url.searchParams.get("state"), cookie: rawCookie.split(";")[0] };
   }
   const callback = ({ state, cookie }, operation = "code=fixture-code") =>
-    fetch(`${base}/callback?state=${state}&${operation}`, { headers: { Cookie: cookie }, redirect: "manual" });
+    fetch(`${base}/callback?state=${state}&${operation}`, { headers: { Cookie: cookie, "Sec-Fetch-Site": "cross-site" }, redirect: "manual" });
 
   const first = await start();
   const mismatched = { ...first, cookie: `ojt_gmail_oauth=${randomBytes(32).toString("base64url")}` };

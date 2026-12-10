@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { get } from "node:http";
 import { randomUUID } from "node:crypto";
-import { test } from "node:test";
+import { before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import { PDFDocument, StandardFonts } from "pdf-lib";
@@ -9,6 +9,15 @@ import { documentCategories } from "@ojt-job-hunter/domain";
 
 const origin = process.env.OJT_LOCAL_TEST_ORIGIN;
 const options = { skip: !origin, timeout: 240_000 };
+
+before(async () => {
+  if (!origin) return;
+  const address = new URL(origin);
+  assert.equal(address.origin, origin);
+  assert.equal(address.protocol, "http:");
+  assert.equal(address.hostname, "127.0.0.1");
+  assert.equal((await api("/gmail/connection")).mode, "fixture", "Use a disposable fixture workspace.");
+});
 
 async function eventually(read) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -65,11 +74,15 @@ test("independent browsers share the local workspace and the API rejects foreign
   const first = await firstContext.newPage();
   const second = await secondContext.newPage();
   const externalRequests = [];
+  const apiAuthorizations = [];
   for (const page of [first, second]) {
     await page.route("**/*", async route => {
       if (new URL(route.request().url()).origin !== origin) {
         externalRequests.push(route.request().url());
         return route.abort();
+      }
+      if (new URL(route.request().url()).pathname.startsWith("/api/v1/") && route.request().headers().authorization) {
+        apiAuthorizations.push(route.request().method());
       }
       return route.continue();
     });
@@ -89,6 +102,7 @@ test("independent browsers share the local workspace and the API rejects foreign
   await second.getByLabel("Full name").waitFor();
   assert.equal(await second.getByLabel("Full name").inputValue(), name);
   assert.deepEqual(externalRequests, []);
+  assert.deepEqual(apiAuthorizations, []);
   assert.equal((await response("/api/v1/profile", { headers: { Origin: "https://foreign.test" } })).status, 403);
   for (const headers of [{ Host: "foreign.test" }, { "Sec-Fetch-Site": "cross-site" }]) {
     const status = await new Promise((resolve, reject) => {
@@ -107,6 +121,7 @@ test("independent browsers share the local workspace and the API rejects foreign
 });
 
 test("local services scan files, review a replacement, dispatch once, extract a reply and export both methods", options, async () => {
+  assert.deepEqual((await api("/applications")).items, [], "Start with an empty fixture tracker.");
   const marker = randomUUID().slice(0, 8);
   const bytes = await fileFixture(`Fixture ${marker}`);
   const cvId = randomUUID();
@@ -128,6 +143,7 @@ test("local services scan files, review a replacement, dispatch once, extract a 
   });
   const endorsement = documents.get("endorsement_letter");
   const originalUrl = (await api(`/documents/${endorsement}/file`)).url;
+  assert.equal((await fetch(new URL("/rest/v1/applications", originalUrl))).status, 404);
   const downloaded = await fetch(originalUrl);
   assert.equal(downloaded.status, 200);
   assert.deepEqual(Buffer.from(await downloaded.arrayBuffer()), bytes);
