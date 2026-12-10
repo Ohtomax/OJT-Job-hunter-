@@ -10,7 +10,8 @@
     "./kms-data-keys": "./dist/integrations/kms-data-keys.js",
     "./token-envelope": "./dist/modules/gmail/token-envelope.js",
     "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js",
-    "./redis-rate-store": "./dist/integrations/redis-rate-store.js"
+    "./redis-rate-store": "./dist/integrations/redis-rate-store.js",
+    "./local-services": "./dist/integrations/local-services.js"
   },
   "scripts": {
     "build": "npm run build --workspace @ojt-job-hunter/domain && tsc",

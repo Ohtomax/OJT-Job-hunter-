@@ -38,13 +38,13 @@ export function allowBrowserOrigin(webOrigin: string): RequestHandler {
   };
 }
 
-function readSpecialLimit(method: string, path: string) {
-  if (method === "POST" && (path === "/cvs" || path === "/documents")) return ["upload", 10, 60 * minute] as const;
+function readSpecialLimit(method: string, path: string, uploadsPerHour: number) {
+  if (method === "POST" && (path === "/cvs" || path === "/documents")) return ["upload", uploadsPerHour, 60 * minute] as const;
   if (method === "GET" && path === "/exports/applications") return ["export", 10, 15 * minute] as const;
   if (method === "POST" && path === "/gmail/connect") return ["gmail_connect", 10, 15 * minute] as const;
 }
 
-export function createRequestLimits(store: RateStore) {
+export function createRequestLimits(store: RateStore, uploadsPerHour = 10) {
   const ip: RequestHandler = async (request, response, next) => {
     const address = request.ip ?? request.socket.remoteAddress ?? "unknown";
     const callback = request.method === "GET" && request.path === "/gmail/callback";
@@ -60,7 +60,7 @@ export function createRequestLimits(store: RateStore) {
   const candidate: RequestHandler = async (request, response, next) => {
     const identity = response.locals.candidate as CandidateIdentity;
     let retry = await limit("candidate", identity.userId, 240, minute);
-    const special = readSpecialLimit(request.method, request.path.replace(/\/$/, ""));
+    const special = readSpecialLimit(request.method, request.path.replace(/\/$/, ""), uploadsPerHour);
     if (retry === 0 && special) retry = await limit(special[0], identity.userId, special[1], special[2]);
     if (retry > 0) {
       response.setHeader("Retry-After", String(retry));

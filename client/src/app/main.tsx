@@ -18,6 +18,16 @@ const publicKey = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const apiBase = import.meta.env.VITE_API_BASE_URL;
 const root = createRoot(document.getElementById("root")!);
 
+const workspaceRoutes = <>
+      <Route path="/profile" element={<ProfilePage />} />
+      <Route path="/documents" element={<DocumentsPage />} />
+      <Route path="/settings/connections" element={<ConnectionsPage />} />
+      <Route path="/rules" element={<RulesPage />} />
+      <Route path="/approval" element={<ApprovalPage />} />
+      <Route path="/portal" element={<PortalPage />} />
+      <Route path="/tracker" element={<TrackerPage />} />
+</>;
+
 type Mode = "sign_in" | "sign_up" | "recovery" | "confirm" | "recovery_code" | "password";
 
 function AuthForm({ auth, initialMode, notice }: {
@@ -140,13 +150,7 @@ function SessionRoutes({ auth, base }: { auth: CandidateSession; base: string })
     <Route element={session
       ? auth.recoveryInProgress() ? <Navigate to="/reset-password" replace /> : <Workspace key={session.user.id} owner={session.user.id} auth={auth} base={base} />
       : <Navigate to="/sign-in" replace />}>
-      <Route path="/profile" element={<ProfilePage />} />
-      <Route path="/documents" element={<DocumentsPage />} />
-      <Route path="/settings/connections" element={<ConnectionsPage />} />
-      <Route path="/rules" element={<RulesPage />} />
-      <Route path="/approval" element={<ApprovalPage />} />
-      <Route path="/portal" element={<PortalPage />} />
-      <Route path="/tracker" element={<TrackerPage />} />
+      {workspaceRoutes}
     </Route>
     <Route path="/sign-in" element={<AuthForm key="sign-in" auth={auth} initialMode="sign_in" notice={notice} />} />
     <Route path="/reset-password" element={session && auth.recoveryInProgress()
@@ -157,12 +161,17 @@ function SessionRoutes({ auth, base }: { auth: CandidateSession; base: string })
   </Routes>;
 }
 
-if (!authUrl || !publicKey || !apiBase) {
-  root.render(<main><h1>OJT Job Hunter</h1><p role="alert">The candidate workspace is missing its local configuration.</p></main>);
-} else {
+if (authUrl && publicKey && apiBase && import.meta.env.VITE_WORKSPACE_MODE !== "local") {
   const client = createClient(authUrl, publicKey, {
     auth: { flowType: "pkce", storage: window.sessionStorage, persistSession: true, detectSessionInUrl: false },
   });
   const auth = createCandidateSession(client, window.sessionStorage, new URL("/auth/callback", window.location.origin).href);
   root.render(<BrowserRouter><SessionRoutes auth={auth} base={apiBase} /></BrowserRouter>);
+} else {
+  root.render(<BrowserRouter><Routes>
+    <Route element={<Workspace base="/api/v1" />}>
+      {workspaceRoutes}
+    </Route>
+    <Route path="*" element={<Navigate to="/profile" replace />} />
+  </Routes></BrowserRouter>);
 }

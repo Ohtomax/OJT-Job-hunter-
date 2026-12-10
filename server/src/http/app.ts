@@ -1,3 +1,4 @@
+import { join } from "node:path";
 import express, { Router } from "express";
 import type { Pool } from "pg";
 import { createCandidateTransaction } from "../integrations/candidate-transaction.js";
@@ -21,13 +22,15 @@ import { mountApplicationDrawer } from "../modules/applications/drawer-router.js
 import { mountTracker } from "../modules/applications/tracker-router.js";
 import { mountApplicationExport } from "../modules/exports/export-router.js";
 import { handleHttpError, HttpError, requestContext } from "./errors.js";
+import { admitLocalWorkspace } from "../middleware/local-workspace.js";
 import { mountHealthProbes } from "./health.js";
 import type { ChatgptPlan } from "../integrations/chatgpt-plan.js";
 import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
 
-export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan }: {
+export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
-  authenticate: CandidateAuthenticator;
+  authenticate?: CandidateAuthenticator;
+  local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown> };
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
@@ -40,15 +43,20 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   app.disable("x-powered-by");
   app.set("case sensitive routing", true);
   app.set("strict routing", true);
-  if (trustedProxies?.length) app.set("trust proxy", trustedProxies);
+  if (!local && !authenticate) throw new Error("An authentication mode is required.");
+  if (!local && trustedProxies?.length) app.set("trust proxy", trustedProxies);
   app.use(requestContext);
-  mountHealthProbes(app, pool);
+  if (local) app.use(admitLocalWorkspace(webOrigin));
+  mountHealthProbes(app, pool, local?.ready);
 
   const api = Router({ caseSensitive: true, strict: true });
-  const limits = createRequestLimits(rateStore);
+  const limits = createRequestLimits(rateStore, local ? 30 : undefined);
   api.use(allowBrowserOrigin(webOrigin), limits.ip);
   const candidate = Router({ caseSensitive: true, strict: true });
-  candidate.use(requireCandidate(authenticate), limits.candidate);
+  candidate.use(local ? (_request, response, next) => {
+    response.locals.candidate = { userId: local.workspaceId };
+    next();
+  } : requireCandidate(authenticate!), limits.candidate);
   candidate.use((request, _response, next) => {
     const hasBody = Boolean(request.get("Transfer-Encoding")) || Number(request.get("Content-Length")) > 0;
     const privateUpload = request.method === "POST" && ["/cvs", "/documents"].includes(request.path.replace(/\/$/, ""));
@@ -59,7 +67,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   });
   candidate.use(express.json({ limit: "512kb" }));
   if (googleConsent) mountGoogleConsent({ api, candidate, webOrigin, ...googleConsent });
-  mountGmailConnection(candidate, createConnectionService(pool, gmailRevocation));
+  mountGmailConnection(candidate, createConnectionService(pool, gmailRevocation), local && { enabled: Boolean(googleConsent) });
   mountCvUpload(candidate, cvStorage && createCvUploadService(pool, cvStorage));
   mountCvVersions(candidate, pool);
   mountDocuments(candidate, pool, cvStorage);
@@ -72,6 +80,18 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);
+  if (local) {
+    app.use("/assets", express.static(join(local.frontend, "assets"), { immutable: true, maxAge: "1y", index: false }));
+    app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker"],
+      (_request, response, next) => {
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("Content-Security-Policy", [
+          "default-src 'none'", "script-src 'self'", "style-src 'self'", "connect-src 'self'",
+          "img-src 'self'", "base-uri 'none'", "frame-ancestors 'none'", "form-action 'self'",
+        ].join("; "));
+        response.sendFile(join(local.frontend, "index.html"), error => { if (error) next(error); });
+      });
+  }
   app.use((_request, _response, next) => next(new HttpError(404, "not_found", "The requested resource was not found.")));
   app.use(handleHttpError);
   return app;

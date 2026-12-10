@@ -8,7 +8,7 @@ export function useWorkspace() {
   return useOutletContext<CandidateApi>();
 }
 
-export function Workspace({ auth, base, owner }: { auth: CandidateSession; base: string; owner: string }) {
+export function Workspace({ auth, base, owner }: { auth?: CandidateSession; base: string; owner?: string }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: { queries: { retry: false } } }));
   const [api] = useState(() => createCandidateApi(base, owner, auth));
   const [error, setError] = useState("");
@@ -16,6 +16,7 @@ export function Workspace({ auth, base, owner }: { auth: CandidateSession; base:
   useEffect(() => () => client.clear(), [client]);
 
   async function signOut() {
+    if (!auth) return;
     setSigningOut(true);
     setError("");
     try {
@@ -39,7 +40,7 @@ export function Workspace({ auth, base, owner }: { auth: CandidateSession; base:
         <NavLink to="/portal">Portal</NavLink>
         <NavLink to="/tracker">Tracker</NavLink>
       </nav>
-      <button type="button" disabled={signingOut} onClick={() => void signOut()}>Sign out</button>
+      {auth && <button type="button" disabled={signingOut} onClick={() => void signOut()}>Sign out</button>}
     </header>
     {error && <p className="workspace-error" role="alert">{error}</p>}
     {!signingOut && <Outlet context={api} />}

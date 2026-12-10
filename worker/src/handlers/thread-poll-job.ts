@@ -58,7 +58,7 @@ export function correlateThread(context: PollContext, providerMessages: Observed
 }
 
 export function createThreadPollWorker(pool: Pick<Pool, "connect" | "query">, options: {
-  access?: MailboxAccess; read(access: string, threadId: string): Promise<ObservedMail[]>;
+  access?: MailboxAccess; syntheticReply?: boolean; read(access: string, threadId: string): Promise<ObservedMail[]>;
 }) {
   return async function runOne() {
     const { rows } = await pool.query<JobLease>("select job_id,lease_token from app.claim_job('poll_thread',120)");
@@ -77,7 +77,19 @@ export function createThreadPollWorker(pool: Pick<Pool, "connect" | "query">, op
       try {
         const token = options.access ? await exchangeLeasedMailbox(run, options.access, { userId: context.user_id,
           connectionId: context.mailbox_id, version: context.mailbox_version, address: context.mailbox_address }) : "fixture";
-        observations = correlateThread(context, await options.read(token, context.thread_id));
+        const messages = await options.read(token, context.thread_id);
+        const first = context.anchors[0];
+        if (options.syntheticReply && context.mailbox_address === "candidate@workspace.test"
+          && context.thread_id.startsWith("fixture-thread-") && first.rfc_message_id) {
+          messages.push({
+            gmail_message_id: `reply-${first.message_id}`, rfc_message_id: null, in_reply_to: [first.rfc_message_id],
+            references: [], sender: first.recipient, recipients: [first.sender], subject: `Re: ${first.subject}`,
+            body_text: "Thank you for your application. Please send your transcript of records.",
+            provider_time: new Date(Date.parse(first.accepted_at) + 1).toISOString(),
+            attachments: [], is_sent: false, automated: false,
+          });
+        }
+        observations = correlateThread(context, messages);
       } catch { /* Preserve the last successful sync on provider or authorization failure. */ }
     }
     await run(db => db.query("select app.finish_thread_poll($1,$2::uuid[],$3::jsonb,$4)", [context?.mailbox_version ?? null,

@@ -17,8 +17,7 @@ const storageCredentials = z.object({ email: z.email(), password: z.string().min
 export function createCandidateStorage(options: {
   url: string;
   publishableKey: string;
-  secretRef: string;
-  secretManager: SecretsManagerClient;
+} & ({ secretRef: string; secretManager: SecretsManagerClient } | { credentials: z.infer<typeof storageCredentials> }) & {
   purpose: "api" | "worker";
 }): CandidateStorage {
   const client = createClient(options.url, options.publishableKey, {
@@ -27,8 +26,13 @@ export function createCandidateStorage(options: {
   let validSession: Session | undefined;
   let starting: Promise<Session> | undefined;
   async function authenticate(): Promise<Session> {
-    const secret = await options.secretManager.send(new GetSecretValueCommand({ SecretId: options.secretRef }));
-    const credentials = storageCredentials.parse(JSON.parse(secret.SecretString ?? ""));
+    let credentials;
+    if ("credentials" in options) {
+      credentials = storageCredentials.parse(options.credentials);
+    } else {
+      const secret = await options.secretManager.send(new GetSecretValueCommand({ SecretId: options.secretRef }));
+      credentials = storageCredentials.parse(JSON.parse(secret.SecretString ?? ""));
+    }
     const { data, error } = await client.auth.signInWithPassword(credentials);
     if (error || !data.session || data.session.user.app_metadata.ojt_storage_role !== options.purpose) {
       throw new Error("Storage workload authorization failed.");

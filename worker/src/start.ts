@@ -7,6 +7,7 @@ import { createCvOrphanSweep } from "@ojt-job-hunter/server/cv-orphan-sweep";
 import { createDatabasePool } from "@ojt-job-hunter/server/database";
 import { createKmsDataKeys } from "@ojt-job-hunter/server/kms-data-keys";
 import { createTokenEncryption } from "@ojt-job-hunter/server/token-envelope";
+import { localGmail, localStorage } from "@ojt-job-hunter/server/local-services";
 import { createRedisRateStore } from "@ojt-job-hunter/server/redis-rate-store";
 import { createClient } from "redis";
 import { z } from "zod";
@@ -32,7 +33,7 @@ import { fixtureReply } from "./handlers/reply-evidence.js";
 
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
-  DATABASE_CA_FILE: z.string().trim().min(1),
+  DATABASE_CA_FILE: z.string().trim().optional(),
   WORKER_CAPABILITY: z.enum(["parse_cv", "check_document", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
@@ -42,6 +43,11 @@ if (!environment.success) {
 }
 
 const data = environment.data;
+const local = process.env.OJT_LOCAL_WORKSPACE === "1";
+if ((!local && !data.DATABASE_CA_FILE) || (local && data.INTEGRATION_MODE === "production")) {
+  console.error("Invalid database certificate or local integration mode.");
+  process.exit(1);
+}
 const storageSettings = z.object({
   SUPABASE_URL: z.url({ protocol: /^https?$/ }),
   SUPABASE_PUBLISHABLE_KEY: z.string().trim().min(1),
@@ -72,8 +78,10 @@ function readSettings<Value>(schema: z.ZodType<Value>): Value {
 }
 
 try {
-  const pool = createDatabasePool(data.DATABASE_URL, resolve(process.env.INIT_CWD || process.cwd(), data.DATABASE_CA_FILE));
+  const pool = createDatabasePool(data.DATABASE_URL, local ? null : resolve(process.env.INIT_CWD || process.cwd(), data.DATABASE_CA_FILE!));
   pool.on("error", () => console.error("A worker database connection became unavailable."));
+  const mailCapability = ["dispatch", "poll_thread", "reconcile"].includes(data.WORKER_CAPABILITY);
+  const localMail = local && mailCapability ? localGmail() : undefined;
   const maintenance = data.WORKER_CAPABILITY === "storage_maintenance";
   let secretManager: SecretsManagerClient | undefined;
   let kms: KMSClient | undefined;
@@ -84,8 +92,16 @@ try {
   try {
     let perform: () => Promise<boolean>;
     if (data.WORKER_CAPABILITY === "discovery") {
-      let adapters = createFixtureFeeds();
-      if (data.INTEGRATION_MODE !== "fixture") {
+      let adapters = createFixtureFeeds(local);
+      if (local && (process.env.LOCAL_LICENSED_FEEDS || data.INTEGRATION_MODE !== "fixture")) {
+        adapters = process.env.LOCAL_LICENSED_FEEDS ? createLicensedFeeds(JSON.parse(process.env.LOCAL_LICENSED_FEEDS)) : [];
+        if (adapters.length) {
+          const redisUrl = readSettings(z.object({ REDIS_URL: z.string().regex(/^redis:\/\/127\.0\.0\.1:\d+$/) })).REDIS_URL;
+          redis = createClient({ url: redisUrl, disableOfflineQueue: true, socket: { connectTimeout: 2_000 } });
+          redis.on("error", () => {});
+          await redis.connect();
+        }
+      } else if (data.INTEGRATION_MODE !== "fixture") {
         const settings = readSettings(feedSettings);
         secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
         const secret = await secretManager.send(new GetSecretValueCommand({ SecretId: settings.DISCOVERY_PROVIDER_SECRET_REF }));
@@ -106,7 +122,7 @@ try {
         return await qualify() || discovered;
       };
     } else if (data.WORKER_CAPABILITY === "reconcile" || data.WORKER_CAPABILITY === "poll_thread") {
-      const settings = data.INTEGRATION_MODE === "fixture" ? undefined : readSettings(gmailSettings);
+      const settings = local || data.INTEGRATION_MODE === "fixture" ? undefined : readSettings(gmailSettings);
       let access;
       if (settings) {
         kms = new KMSClient({ region: settings.AWS_REGION, maxAttempts: 2 });
@@ -116,44 +132,62 @@ try {
             "https://www.googleapis.com/auth/gmail.readonly"),
         };
       }
+      if (localMail) {
+        access = { encryption: localMail.encryption, exchange: createMailboxAccess(localMail, "https://www.googleapis.com/auth/gmail.readonly") };
+      }
       if (data.WORKER_CAPABILITY === "poll_thread") {
-        perform = createThreadPollWorker(pool, { access, read: settings ? readGmailThread : async () => [] });
+        perform = createThreadPollWorker(pool, { access, read: access ? readGmailThread : async () => [], syntheticReply: local && !localMail });
       } else {
-        const recovery = createReconciliationWorker(pool, { access, search: settings ? searchSentApplication : async () => ({ result: "sent_not_found" }) });
+        const recovery = createReconciliationWorker(pool, { access, search: access ? searchSentApplication : async () => ({ result: local ? "sent_search_unavailable" : "sent_not_found" }) });
         let nextRecovery = 0;
         perform = async () => {
           if (Date.now() >= nextRecovery) {
             await recovery.recover();
+            if (local) await pool.query("select app.expire_exhausted_jobs()");
             nextRecovery = Date.now() + 60_000;
           }
           return recovery.runOne();
         };
       }
     } else if (data.WORKER_CAPABILITY === "extract_reply") {
-      const settings = data.INTEGRATION_MODE === "fixture" ? null : readSettings(modelSettings);
+      const settings = local || data.INTEGRATION_MODE === "fixture" ? null : readSettings(modelSettings);
       perform = createReplyWorker(pool, settings ? createPrivateReplyExtraction(settings.MODEL_ENDPOINT, settings.AWS_REGION) : fixtureReply);
     } else {
-      const settings = readSettings(storageSettings);
-      secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
-      const storage = createCandidateStorage({
-        url: settings.SUPABASE_URL, publishableKey: settings.SUPABASE_PUBLISHABLE_KEY,
-        secretRef: settings.STORAGE_IDENTITY_SECRET_REF, secretManager, purpose: "worker",
-      });
+      let storage;
+      if (local) {
+        storage = localStorage("worker");
+      } else {
+        const settings = readSettings(storageSettings);
+        secretManager = new SecretsManagerClient({ region: settings.AWS_REGION, maxAttempts: 2 });
+        storage = createCandidateStorage({
+          url: settings.SUPABASE_URL, publishableKey: settings.SUPABASE_PUBLISHABLE_KEY,
+          secretRef: settings.STORAGE_IDENTITY_SECRET_REF, secretManager, purpose: "worker",
+        });
+      }
       if (data.WORKER_CAPABILITY === "tailoring") {
-        const infer = data.INTEGRATION_MODE === "fixture" ? fixtureTailoring : createPrivateTailoring(
-          readSettings(modelSettings).MODEL_ENDPOINT, settings.AWS_REGION,
+        const infer = local || data.INTEGRATION_MODE === "fixture" ? fixtureTailoring : createPrivateTailoring(
+          readSettings(modelSettings).MODEL_ENDPOINT, readSettings(modelSettings).AWS_REGION,
         );
         perform = createTailoringWorker(pool, storage, infer);
       } else if (data.WORKER_CAPABILITY === "dispatch") {
-        if (data.INTEGRATION_MODE === "fixture") {
-          perform = createDispatchWorker(pool, { storage, allows: recipient => recipient.endsWith(".test"), ...createFixtureGmail() });
+        if (localMail) {
+          const gmail = createGmailTransport(localMail);
+          perform = createDispatchWorker(pool, {
+            storage, allows: recipient => localMail.allowlist.has(recipient.toLowerCase()), send: gmail.send,
+            access: { encryption: localMail.encryption, exchange: gmail.access },
+          });
+        } else if (data.INTEGRATION_MODE === "fixture") {
+          perform = createDispatchWorker(pool, {
+            storage, allows: recipient => recipient.endsWith(".test"), ...createFixtureGmail(),
+            acceptsMailbox: local ? sender => sender === "candidate@workspace.test" : undefined,
+          });
         } else {
           const google = readSettings(gmailSettings);
           const allowlist = data.INTEGRATION_MODE === "sandbox" ? new Set(readSettings(z.object({
             TEST_RECIPIENT_ALLOWLIST: z.string().transform(value => value.split(",").map(email => email.trim().toLowerCase()))
               .pipe(z.array(z.email()).min(1).max(100)),
           })).TEST_RECIPIENT_ALLOWLIST) : null;
-          kms = new KMSClient({ region: settings.AWS_REGION, maxAttempts: 2 });
+          kms = new KMSClient({ region: google.AWS_REGION, maxAttempts: 2 });
           const gmail = createGmailTransport({ clientId: google.GOOGLE_CLIENT_ID, clientSecret: google.GOOGLE_CLIENT_SECRET });
           perform = createDispatchWorker(pool, {
             storage, allows: recipient => allowlist === null || allowlist.has(recipient.toLowerCase()), send: gmail.send,
@@ -171,7 +205,7 @@ try {
           return results.some(result => result.status === "fulfilled" && result.value);
         };
       } else {
-        const scanner = createClamScanner(settings.CLAMSCAN_PATH || "clamscan");
+        const scanner = createClamScanner(process.env.CLAMSCAN_PATH || "clamscan");
         perform = data.WORKER_CAPABILITY === "check_document"
           ? createDocumentCheckJob(pool, storage, scanner) : createCvParseJob(pool, storage, scanner);
       }

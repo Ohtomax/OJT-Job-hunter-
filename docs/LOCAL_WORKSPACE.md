@@ -1,0 +1,69 @@
+# Local workspace operations
+
+The workspace shares the security boundary of your PC account. Anyone who can use the local desktop can open the workspace. The database, Storage gateway and Redis listen on `127.0.0.1:54322`, `127.0.0.1:54321` and `127.0.0.1:56379`. The Data API is disabled. The app requires the exact browser origin, including the port, for writes. Open the numeric loopback address printed by the launcher.
+
+## Startup and troubleshooting
+
+Start Docker Desktop or the local Docker daemon, then run `npm ci` and `npm run local:start`. The launcher builds the frontend, applies SQL migrations in order, provisions one workspace and starts the API and capability-specific workers. It creates random service credentials under `.local/` with owner-only permissions. Store the DB and Storage volumes together.
+
+The first start needs internet to download dependencies and images. ClamAV uses its image’s bundled signatures with updates disabled during app startup. It can take a few minutes to load on Apple Silicon, where the current scanner image runs under emulation. Stop the launcher, refresh the scanner image and start the app again when updating the bundled signatures.
+
+If startup reports a port conflict, free the required service port. Set `OJT_PORT` to change the browser port. Check `GET /health/ready` on the printed address or run `docker ps -a --filter label=com.docker.compose.project=ojt-job-hunter`. Use `docker logs` with the failing container name for details. After an interrupted launcher, check the PID in `.local/running.lock` and confirm the launcher and its API and workers have stopped before removing the stale lock. Leave `.local/credentials.json` in place while using its volumes.
+
+To try the default workflow, save a name, upload and activate a CV containing TypeScript, PostgreSQL and React evidence, and create an approval rule targeting “Software Engineer Intern” and “Full-Stack Developer”. Upload an Endorsement Letter as a submission document, review the draft’s selected attachment, and approve. The tracked email and recruiter reply are synthetic. Open the portal queue to record the simulated portal submission separately.
+
+## Optional providers
+
+Create an ignored root `.env.local` file only when you need overrides. Keep its permissions restricted.
+
+| Setting | Purpose |
+| --- | --- |
+| `OJT_PORT` | Browser port. Defaults to `3000`. |
+| `OJT_GMAIL_MODE=sandbox` | Enables explicit Google consent and restricts sending to a designated allowlist. The default, `fixture`, simulates mail within the PC. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client for a designated test mailbox. Register `http://127.0.0.1:3000/api/v1/gmail/callback` with Google, substituting the configured browser port if needed. |
+| `TEST_RECIPIENT_ALLOWLIST` | Comma-separated recipient email addresses for Gmail sandbox mode. |
+| `LOCAL_LICENSED_FEEDS_PATH` | Absolute path to a private JSON manifest for authorized listing sources. The [adapter schema](../worker/src/adapters/licensed-json-feed.ts) defines its fields. Gmail sandbox mode has no default listings. |
+| `CHATGPT_PLUS_LOCAL=1` | Enables the existing optional ChatGPT draft connection. Review and confirm excerpts before sending them for inference. |
+| `OJT_MAIL_KEY_REF`, `OJT_PREVIOUS_MAIL_KEY_REFS` | Active Gmail wrapping key reference and comma-separated prior references. Defaults to `v1`. Preserve previous references until dependent grants have been reauthorized or rotated. |
+
+macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret Service and the `secret-tool` CLI. First enablement creates the active key in the OS credential store. The local worker uses deterministic evidence processing for draft generation and reply classification.
+
+## Backup and restore
+
+Stop the launcher with **Ctrl+C** and wait for its containers to stop. Back up into a new owner-only directory outside the workspace.
+
+```sh
+npm run local:backup -- /absolute/path/to/new-backup
+```
+
+The backup holds the PostgreSQL and private Storage volumes, their generated service credentials and a SHA-256 manifest. Guard it like the live data. Gmail wrapping keys remain in the OS credential store. Preserve them separately or reconnect Gmail after recovery. Keep the same service image versions when restoring a physical backup.
+
+Restore into an empty installation with no workspace volumes or generated service credentials. The commands use fixed local service names and ports. Use a separate local Docker environment or remove a disposable installation before rehearsing recovery on the same PC.
+
+```sh
+npm run local:restore -- /absolute/path/to/backup
+npm run local:start
+```
+
+Restore validates all archive checksums and creates `.local/restore-fixture`, which holds outbound integrations in fixture mode across restarts. Verify the profile, queued work and file downloads. Compare the rollback interval with the original Gmail Sent folder and resolve any missing delivery evidence before clearing that marker and re-enabling external providers. Uncertain deliveries retain their reconciliation hold. If a restore fails after writing volumes, leave the source backup intact and use the confirmed erase command on the incomplete destination before retrying.
+
+## Erasure
+
+Disconnect the mailbox while the sandbox workspace is running so the app can attempt to revoke the Google grant. Check the Google account’s connected apps if revocation cannot complete. Stop the workspace, then run the destructive command only for the installation you intend to erase.
+
+```sh
+npm run local:erase -- --confirm=ERASE-LOCAL-WORKSPACE
+```
+
+Erasure removes the local containers, both workspace volumes and generated service credentials. A pending marker blocks startup if erasure fails partway. Rerun the command to finish. Remove retained backups and optional provider configuration separately. Remove the `ojt-job-hunter-gmail-<reference>` entries from Keychain or Secret Service when they are no longer needed. Gmail messages and Google account data remain in the mailbox.
+
+## Acceptance
+
+Run the local acceptance suite only against a fresh disposable fixture workspace. It changes settings, uploads documents, creates a rule, and records simulated applications. Install Playwright Chromium first with `npx playwright-core install chromium`.
+
+```sh
+OJT_LOCAL_TEST_ORIGIN=http://127.0.0.1:3000 OJT_LOCAL_TEST_DATABASE=1 \
+  node --test --test-concurrency=1 scripts/local-acceptance.test.mjs
+```
+
+An existing hosted database is never read by the launcher. Import requires selecting a single profile and preserving its UUID, private object paths and dispatch evidence. The launcher rejects an existing profile database without a selected singleton.

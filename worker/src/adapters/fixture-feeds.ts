@@ -1,10 +1,11 @@
 import type { DiscoveryAdapter } from "./discovery-feed.js";
 
-function fixture(platform: "linkedin" | "jobstreet"): DiscoveryAdapter {
+function fixture(platform: "linkedin" | "jobstreet", requiresDocument: boolean): DiscoveryAdapter {
   const direct = {
     listing_id: `${platform}-email`, company: "Fixture Labs", title: "Software Engineer Intern",
     listing_url: `https://jobs.example.test/${platform}/email`,
-    description: "Build internal tools.\nRequired skills: TypeScript, PostgreSQL", location: "Manila",
+    description: "Build internal tools.\nRequired skills: TypeScript, PostgreSQL"
+      + (requiresDocument ? "\nAttach your endorsement letter." : ""), location: "Manila",
     work_mode: "hybrid", recruiter_email: "hiring@example.test",
     recipient_excerpt: "Email your CV to hiring@example.test.",
     subject_template: "INTERN - [Full Name]", subject_excerpt: "Use subject INTERN - [Full Name].",
@@ -27,6 +28,6 @@ function fixture(platform: "linkedin" | "jobstreet"): DiscoveryAdapter {
   };
 }
 
-export function createFixtureFeeds(): DiscoveryAdapter[] {
-  return [fixture("linkedin"), fixture("jobstreet")];
+export function createFixtureFeeds(requiresDocument = false): DiscoveryAdapter[] {
+  return [fixture("linkedin", requiresDocument), fixture("jobstreet", requiresDocument)];
 }

@@ -1,0 +1,178 @@
+import { randomBytes } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { parseEnv } from "node:util";
+import { setTimeout as delay } from "node:timers/promises";
+import { bootstrap, privateState, workers } from "./local-bootstrap.mjs";
+import { checkDocker, compose, migrate, run, runChild, serviceSettings, startSupport } from "./local-services.mjs";
+import { withWorkspaceLock } from "./local-state-lock.mjs";
+
+const root = fileURLToPath(new URL("../", import.meta.url));
+const stateDir = join(root, ".local");
+const stopping = new AbortController();
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => stopping.abort());
+
+async function configuration() {
+  let file = {};
+  try {
+    file = parseEnv(await readFile(join(root, ".env.local"), "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
+  }
+  const settings = { ...file, ...process.env };
+  const port = Number(settings.OJT_PORT || "3000");
+  const restored = await readFile(join(stateDir, "restore-fixture")).then(() => true, error => {
+    if (error.code !== "ENOENT") throw error;
+    return false;
+  });
+  const mode = restored ? "fixture" : settings.OJT_GMAIL_MODE || "fixture";
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || !["fixture", "sandbox"].includes(mode)) {
+    throw new Error("Set OJT_PORT to a valid port and OJT_GMAIL_MODE to fixture or sandbox.");
+  }
+  const integration = { INTEGRATION_MODE: mode, CHATGPT_PLUS_LOCAL: restored ? "0" : settings.CHATGPT_PLUS_LOCAL || "0" };
+  if (mode === "sandbox") {
+    for (const key of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "TEST_RECIPIENT_ALLOWLIST"]) {
+      if (!settings[key]?.trim()) throw new Error(`Set ${key} for Gmail sandbox mode.`);
+      integration[key] = settings[key].trim();
+    }
+    const active = settings.OJT_MAIL_KEY_REF || "v1";
+    const refs = new Set([active, ...(settings.OJT_PREVIOUS_MAIL_KEY_REFS?.split(",").filter(Boolean) ?? [])]);
+    const keyring = {};
+    for (const reference of refs) {
+      if (!/^[a-zA-Z0-9_-]{1,64}$/.test(reference)) throw new Error("Invalid local Gmail key reference.");
+      keyring[reference] = storedKey(reference, reference === active);
+    }
+    Object.assign(integration, { LOCAL_MAIL_KEY_REF: active, LOCAL_MAIL_KEYS: JSON.stringify(keyring) });
+  }
+  if (!restored && settings.LOCAL_LICENSED_FEEDS_PATH) {
+    integration.LOCAL_LICENSED_FEEDS = await readFile(settings.LOCAL_LICENSED_FEEDS_PATH, "utf8");
+  }
+  return { port, mode, integration };
+}
+
+function storedKey(reference, create) {
+  const service = `ojt-job-hunter-gmail-${reference}`;
+  const keychain = process.platform === "darwin";
+  const read = () => keychain
+    ? run("security", ["find-generic-password", "-s", service, "-a", "ojt-job-hunter", "-w"], { quiet: true, optional: true })
+    : run("secret-tool", ["lookup", "service", service], { quiet: true, optional: true });
+  const existing = read();
+  if (existing && /^[a-f0-9]{64}$/.test(existing)) return existing;
+  if (existing || !create) throw new Error(`Gmail credential key ${reference} is unavailable.`);
+  const key = randomBytes(32).toString("hex");
+  if (keychain) {
+    run("security", ["add-generic-password", "-s", service, "-a", "ojt-job-hunter", "-w", key], { quiet: true });
+  } else {
+    run("secret-tool", ["store", "--label=OJT Job Hunter Gmail", "service", service], { input: key, quiet: true });
+  }
+  if (read() !== key) throw new Error("The operating system credential store could not save the Gmail key.");
+  return key;
+}
+
+async function monitor(origin, exits) {
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline && !stopping.signal.aborted) {
+    const event = await Promise.race([
+      exits,
+      (async () => {
+        try {
+          const response = await fetch(`${origin}/health/ready`, { signal: AbortSignal.timeout(1_000) });
+          await response.body?.cancel();
+          if (response.ok) return "ready";
+        } catch { /* Wait for the server to listen. */ }
+        await delay(400, undefined, { signal: stopping.signal });
+        return "retry";
+      })(),
+    ]);
+    if (event === "ready") {
+      console.log(`OJT Job Hunter is ready at ${origin}`);
+      await exits;
+      return;
+    }
+  }
+  if (!stopping.signal.aborted) throw new Error("The API did not become ready.");
+}
+
+async function start() {
+  checkDocker();
+  await withWorkspaceLock(stateDir, async () => {
+    if (await readFile(join(stateDir, "erase-pending")).then(() => true, error => {
+      if (error.code !== "ENOENT") throw error;
+      return false;
+    })) throw new Error("Workspace erasure is incomplete. Rerun the confirmed erase command.");
+    const { port, mode, integration } = await configuration();
+    const origin = `http://127.0.0.1:${port}`;
+    const credentials = await privateState(stateDir);
+    const services = serviceSettings(credentials);
+    const children = [];
+    let failingChild;
+    let startedSupport = false;
+    try {
+      console.log("Building the browser, API and workers…");
+      const env = { ...process.env, VITE_WORKSPACE_MODE: "local", VITE_LOCAL_STORAGE_ORIGIN: services.storageOrigin };
+      for (const workspace of ["client", "server", "worker"]) {
+        run("npm", ["run", "build", "--workspace", workspace], { env });
+      }
+      if (stopping.signal.aborted) return;
+      console.log("Starting local PostgreSQL, private Storage, Redis and ClamAV…");
+      startedSupport = true;
+      await startSupport(services.composeEnv, stopping.signal);
+      await migrate(root);
+      if (stopping.signal.aborted) return;
+      const runtime = await bootstrap({ ...services, credentials, fixture: mode === "fixture" });
+      if (stopping.signal.aborted) return;
+      const common = {
+        PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TMPDIR: process.env.TMPDIR ?? "",
+        OJT_LOCAL_WORKSPACE: "1", PORT: String(port), LOCAL_STORAGE_ORIGIN: services.storageOrigin,
+        SUPABASE_PUBLISHABLE_KEY: services.publishableKey, REDIS_URL: "redis://127.0.0.1:56379",
+      };
+      const { LOCAL_LICENSED_FEEDS, ...provider } = integration;
+      const spawnService = (label, entry, env) => {
+        const child = runChild(join(root, entry), env);
+        const done = new Promise(resolve => {
+          function exited() {
+            if (!stopping.signal.aborted) {
+              failingChild = label;
+              stopping.abort();
+            }
+            resolve();
+          }
+          child.once("exit", exited);
+          child.once("error", exited);
+        });
+        children.push({ child, done });
+      };
+      spawnService("API", "server/dist/http/local-start.js", {
+        ...common, ...provider, ...runtime.storage.api, DATABASE_URL: runtime.runtimeUrl.api,
+      });
+      for (const capability of Object.keys(workers)) {
+        const mail = ["dispatch", "poll_thread", "reconcile"].includes(capability);
+        const options = mail ? provider : { INTEGRATION_MODE: mode };
+        if (capability === "discovery" && LOCAL_LICENSED_FEEDS) options.LOCAL_LICENSED_FEEDS = LOCAL_LICENSED_FEEDS;
+        spawnService(`worker ${capability}`, "worker/dist/start.js", {
+          ...common, ...options, ...runtime.storage.worker, WORKER_CAPABILITY: capability,
+          CLAMSCAN_PATH: join(root, "scripts/local-clamscan.sh"), DATABASE_URL: runtime.runtimeUrl[capability],
+        });
+      }
+      const finished = new Promise(resolve => stopping.signal.addEventListener("abort", resolve, { once: true }));
+      await monitor(origin, finished);
+    } finally {
+      stopping.abort();
+      const drainTimeout = setTimeout(() => {
+        for (const { child } of children) child.kill("SIGKILL");
+      }, 120_000);
+      for (const { child } of children) child.kill("SIGTERM");
+      await Promise.all(children.map(({ done }) => done));
+      clearTimeout(drainTimeout);
+      if (startedSupport) compose(["stop", "-t", "10"], { env: services.composeEnv });
+    }
+    if (failingChild) throw new Error(`The ${failingChild} exited. See its startup output above.`);
+  });
+}
+
+start().catch(error => {
+  if (error.name === "AbortError") return;
+  console.error(error.message);
+  process.exitCode = 1;
+});

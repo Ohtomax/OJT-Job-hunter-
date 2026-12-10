@@ -32,6 +32,7 @@ interface DispatchLease extends JobLease { payload: unknown }
 interface DispatchOptions {
   storage: CandidateStorage;
   allows(recipient: string): boolean;
+  acceptsMailbox?(sender: string): boolean;
   send(access: string, message: Buffer): Promise<SendOutcome>;
   access?: MailboxAccess;
 }
@@ -75,6 +76,10 @@ export function createDispatchWorker(pool: Pick<Pool, "connect" | "query">, opti
       const parsed = contextSchema.safeParse(opened);
       if (!parsed.success) { await defer("review_unresolved"); return true; }
       context = parsed.data;
+      if (options.acceptsMailbox && !options.acceptsMailbox(context.sender)) {
+        await defer("sandbox_recipient_blocked");
+        return true;
+      }
       const { posting, recipient, subject, body, artifacts, document_requirements: recordedRequirements } = context;
       if (!recipient || !subject || !body || !validContent(context)) { await defer("review_unresolved"); return true; }
       if (!options.allows(recipient)) { await defer("sandbox_recipient_blocked"); return true; }

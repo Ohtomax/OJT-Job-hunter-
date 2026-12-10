@@ -11,7 +11,7 @@ export interface Profile {
 
 export async function readProfile(api: CandidateApi, signal?: AbortSignal) {
   const profile = await api.json<Profile>("/profile", { signal });
-  if (profile.user_id !== api.owner) throw new Error("The profile does not match the signed-in account.");
+  if (api.owner !== "local" && profile.user_id !== api.owner) throw new Error("The profile does not match the signed-in account.");
   return profile;
 }
 

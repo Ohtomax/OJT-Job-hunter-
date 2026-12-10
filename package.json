@@ -8,6 +8,10 @@
     "npm": "^11.6.2"
   },
   "scripts": {
+    "local:start": "node scripts/local-start.mjs",
+    "local:backup": "node scripts/local-maintenance.mjs backup",
+    "local:restore": "node scripts/local-maintenance.mjs restore",
+    "local:erase": "node scripts/local-maintenance.mjs erase",
     "config:check": "node scripts/check-config.mjs",
     "dev:api": "npm run build --workspace server && npm run start --workspace server",
     "dev:web": "npm run dev --workspace client",

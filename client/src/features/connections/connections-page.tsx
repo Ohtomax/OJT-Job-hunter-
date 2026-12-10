@@ -5,7 +5,7 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 
 type Connection = { status: "disconnected" | "connected" | "reauth_required"; mailbox_email: string | null;
-  connected_at: string | null; last_sync_at: string | null };
+  connected_at: string | null; last_sync_at: string | null; mode?: "fixture" | "sandbox" };
 
 const connectionStatus = { disconnected: "Disconnected", connected: "Connected", reauth_required: "Reconnect required" };
 
@@ -68,7 +68,8 @@ export function ConnectionsPage() {
       {connection.isPending && <p role="status">Checking Gmail connection…</p>}
       <Feedback error={connection.error} retry={() => void connection.refetch()} />
       {connection.error && connection.data && <p>Last loaded {new Date(connection.dataUpdatedAt).toLocaleString()}.</p>}
-      {connection.data && <dl className="summary-list">
+      {connection.data?.mode === "fixture" && <p role="status">Simulation mode. No Gmail requests are made.</p>}
+      {connection.data && connection.data.mode !== "fixture" && <dl className="summary-list">
         <div><dt>Status</dt><dd>{connectionStatus[connection.data.status]}</dd></div>
         {connection.data.mailbox_email && <div><dt>Mailbox</dt><dd>{connection.data.mailbox_email}</dd></div>}
         {connection.data.last_sync_at && <div><dt>Last successful sync</dt><dd>{new Date(connection.data.last_sync_at).toLocaleString()}</dd></div>}
@@ -80,15 +81,15 @@ export function ConnectionsPage() {
       {result === "disconnected" && <p role="status">Gmail disconnected. Existing application history stays available.</p>}
       <Feedback error={error} />
       <div className="actions">
-        {connection.data && connection.data.status !== "connected" && <button type="button" disabled={pending}
+        {connection.data && connection.data.mode !== "fixture" && connection.data.status !== "connected" && <button type="button" disabled={pending}
           onClick={() => void connect()}>{connection.data.status === "reauth_required" ? "Reconnect Gmail" : "Connect Gmail"}</button>}
-        {connection.data && connection.data.status !== "disconnected" && !confirming
+        {connection.data && connection.data.mode !== "fixture" && connection.data.status !== "disconnected" && !confirming
           && <button type="button" disabled={pending} onClick={() => setConfirming(true)}>Disconnect Gmail</button>}
         {confirming && <>
           <button type="button" disabled={pending} onClick={() => void disconnect()}>Confirm disconnect</button>
           <button type="button" disabled={pending} onClick={() => setConfirming(false)}>Cancel</button>
         </>}
-        <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Manage Google access</a>
+        {connection.data?.mode !== "fixture" && <a href="https://myaccount.google.com/permissions" target="_blank" rel="noopener noreferrer">Manage Google access</a>}
       </div>
     </Panel>
   </main>;

@@ -26,15 +26,17 @@ The [local conversion](docs/TASKS.md#phase-4--local-workspace-conversion-and-acc
 
 Changes to an endpoint, data invariant or workflow must update its owning specification and affected acceptance tasks together, before the behavior ships.
 
-## Planned local setup
+## Run locally
 
-| Component | Runs on the PC |
-| --- | --- |
-| Web and API | React, Vite and TypeScript. Express serves the built app and the API from the same loopback address. |
-| Data and files | Local Supabase PostgreSQL and private Supabase Storage with persistent volumes for the database and files. |
-| Background processing | Local Node.js worker, Redis for request limits and ClamAV for file inspection. |
-| Drafting and classification | Evidence-based local processing with an optional local model endpoint. The ChatGPT suggestion is a separate, explicit integration. |
+Install Node.js 24.12 or later in the Node 24 series, npm 11.6.2 or later in the npm 11 series, and a local Docker Engine with Docker Compose v2. Start Docker, then run from the repository root.
 
-The planned launch command is `npm run local:start`. Install project dependencies with Node.js 24.12 or later in the Node 24 series, npm 11.6.2 or later in the npm 11 series, and `npm ci` from the repository root. The launcher will check the local configuration, bring up the dependencies, apply local migrations, start the worker and report the browser address. Stop it with `Ctrl+C`. Workspace data remains on disk across restarts. The launcher and verified setup steps are part of the [implementation roadmap](docs/TASKS.md#phase-4--local-workspace-conversion-and-acceptance).
+```sh
+npm ci
+npm run local:start
+```
 
-Use the default synthetic providers with a disposable workspace to exercise the complete workflow without external traffic after setup. For real email, configure the Google OAuth client manually and register the exact local callback documented in the [architecture](docs/ARCHITECTURE.md#gmail-authorization-and-mail-access). Keep local files, backups and credentials protected by your PC account permissions. Anyone with access to the running workspace on that PC can open it.
+Open **http://127.0.0.1:3000** when the launcher reports readiness. The workspace opens directly. The default configuration uses synthetic listings, simulated delivery and replies, and local CV and document processing. It requires no `.env` file, hosted account, provider credentials, or app sign-in. The first setup downloads npm dependencies and Docker images.
+
+Press **Ctrl+C** to stop the API, workers and local services. PostgreSQL and private Storage use persistent Docker volumes. Redis handles request limits and ClamAV checks files in an isolated container. The launcher publishes database, Storage and Redis ports on IPv4 loopback.
+
+Use the [local operations guide](docs/LOCAL_WORKSPACE.md) for troubleshooting, backups, restore, erasure, verification and optional provider settings.
