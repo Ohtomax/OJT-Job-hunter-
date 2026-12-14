@@ -70,3 +70,47 @@ test("keyboard-only portal copy and navigation leave the application untouched u
   assert.deepEqual(confirmations, [{ expected_version: 4 }]);
   await page.getByText("No portal applications are waiting for submission.", { exact: true }).waitFor();
 });
+
+test("assisted portal previews the saved fixture answer and can hand off and cancel without a submission", browserOptions, async context => {
+  const id = randomUUID(), draftId = randomUUID(), sourceId = randomUUID(), session = randomUUID();
+  const portalUrl = "https://rendered.example.test/jobs/frontend";
+  const question = "Which development tools have you used?";
+  const answer = "React and TypeScript";
+  const application = { id, version: 2, company: "Test board", role: "Frontend intern", match_score: 85, workflow_state: "portal_ready" };
+  const draft = { id: draftId, selected_source_id: sourceId, cover_letter: "Synthetic letter", answers: [{ question, answer }],
+    evidence: [{ claim: "Built a TypeScript app", cv_reference: "Projects" }] };
+  const commands = [];
+  const { page } = await startBrowserFixture(context, ({ path, request, reply, route }) => {
+    if (path === "/applications") return reply({ items: [application], next_cursor: null });
+    if (path === `/applications/${id}`) return reply({ application, draft,
+      sources: [{ id: sourceId, method: "external_portal", platform: "fixture", portal_url: portalUrl }],
+      portal_assist: { url: portalUrl, form_version: "frontend-v1", question, answer, options: [answer] } });
+    if (path === `/applications/${id}/portal-assist`) {
+      commands.push(request.postDataJSON());
+      return reply({ session_id: session }, 202);
+    }
+    if (path === `/applications/${id}/portal-assist/${session}`) {
+      if (request.method() === "DELETE") {
+        commands.push("closed");
+        return route.fulfill({ status: 204 });
+      }
+      return reply({ phase: "handoff", reason: null, expires_at: "2026-12-15T01:00:00Z" });
+    }
+    if (path.endsWith("/portal-submission")) assert.fail("Assistance cannot record a submission.");
+    return reply({}, 404);
+  }, undefined, { local: true });
+  await page.goto("/portal");
+  await page.getByRole("button", { name: /Test board/ }).press("Enter");
+  await page.getByRole("button", { name: "Preview assisted review" }).press("Enter");
+  await page.getByText(portalUrl, { exact: true }).waitFor();
+  assert.equal(await page.getByRole("combobox", { name: question }).inputValue(), answer);
+  await page.getByText("CV evidence in this draft").press("Enter");
+  await page.getByText("Built a TypeScript app · Projects").waitFor();
+  assert.deepEqual(commands, []);
+  await page.getByRole("button", { name: "Start assisted review" }).press("Enter");
+  await page.getByText("Review the answer in the browser window.").waitFor();
+  await page.getByRole("button", { name: "Close assisted review" }).press("Enter");
+  await page.getByText("Assisted review closed.").waitFor();
+  assert.deepEqual(commands, [{ expected_version: 2, draft_id: draftId }, "closed"]);
+  assert.equal(await page.getByRole("button", { name: "Mark submitted" }).count(), 1);
+});

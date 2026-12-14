@@ -70,6 +70,7 @@ async function configuration() {
     modelEndpoint = model.href;
   }
   return { port, mode, integration, modelEndpoint, restored,
+    browserPath: restored ? undefined : settings.OJT_DISCOVERY_BROWSER_PATH,
     alertIntakePath: restored ? undefined : settings.OJT_ALERT_INTAKE_PATH };
 }
 
@@ -128,7 +129,7 @@ async function start() {
     if (await hasMarker("erase-pending") || await hasMarker("restore-pending")) {
       throw new Error("Workspace maintenance is incomplete. Finish the erasure procedure before retrying.");
     }
-    const { port, mode, integration, modelEndpoint, restored, alertIntakePath } = await configuration();
+    const { port, mode, integration, modelEndpoint, restored, alertIntakePath, browserPath } = await configuration();
     const origin = `http://127.0.0.1:${port}`;
     const credentials = await privateState(stateDir);
     const services = serviceSettings(credentials);
@@ -173,11 +174,13 @@ async function start() {
       };
       spawnService("API", "server/dist/http/local-start.js", {
         ...common, ...provider, ...runtime.storage.api, DATABASE_URL: runtime.runtimeUrl.api,
+        ...(browserPath && { OJT_DISCOVERY_BROWSER_PATH: browserPath }),
       });
       for (const capability of Object.keys(workers)) {
         const mail = ["dispatch", "poll_thread", "reconcile"].includes(capability);
         const options = mail ? provider : { INTEGRATION_MODE: provider.INTEGRATION_MODE };
         if (capability === "discovery" && LOCAL_LICENSED_FEEDS) options.LOCAL_LICENSED_FEEDS = LOCAL_LICENSED_FEEDS;
+        if (capability === "discovery" && browserPath) options.OJT_DISCOVERY_BROWSER_PATH = browserPath;
         if (capability === "alert_intake" && alertIntakePath) options.OJT_ALERT_INTAKE_PATH = alertIntakePath;
         if (modelEndpoint && ["tailoring", "extract_reply", "evaluate_lead"].includes(capability)) options.LOCAL_MODEL_ENDPOINT = modelEndpoint;
         const storage = ["parse_cv", "check_document", "storage_maintenance", "tailoring", "dispatch"].includes(capability)

@@ -6,3 +6,4 @@ export {
   hasResolvedLetterInstructions, hasUnsupportedAttachment, invalidHeader, negatedInstruction, postedRecipient,
   postedSubject, singleLine, unsafeInstruction, type PostingInstructions,
 } from "./posting-instructions.js";
+export { portalFixture, availablePortalAnswer } from "./portal-assistance.js";

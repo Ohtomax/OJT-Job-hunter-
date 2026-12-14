@@ -19,6 +19,7 @@ type Automation = {
   version: number; browser_mode: BrowserMode; discovery_paused: boolean;
   status: "restore_hold" | "pausing" | "paused" | "running" | "ready"; as_of: string;
   active_worker_count: number; last_completed_at: string | null; visible_browser_available: boolean;
+  assisted_browser_active: boolean;
   active_runs: Run[]; activity: Run[];
 };
 
@@ -83,6 +84,7 @@ export function AutomationPage() {
     {status && <>
       {query.isRefetchError && <p>Showing status from {timeLabel(status.as_of)}. <button onClick={() => void query.refetch()}>Refresh</button></p>}
       <Panel title="Discovery">
+        {status.assisted_browser_active && <p role="status">A visible assisted review is active in the <Link to="/portal">Portal queue</Link>.</p>}
         <p role="status">{labels[status.status]} · {status.active_worker_count} active workers</p>
         <p>Last completed scan {timeLabel(status.last_completed_at)}</p>
         <p>Pause applies to new discovery work across all sources. Use the application queues to control pending emails.</p>

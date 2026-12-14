@@ -44,6 +44,7 @@ export type ApplicationDetail = {
   prior_applications: { id: string; company: string; role: string; applied_at: string }[];
   sent: SentApplication | null; messages: ThreadMessage[]; next_message_cursor: string | null;
   action_items: ApplicationAction[]; sync_status: "pending" | "current" | "unavailable"; last_sync_at: string | null;
+  portal_assist?: { url: string; form_version: string; question: string; answer: string | null; options: string[] };
 };
 
 export const applicationListKey = (api: CandidateApi) => ["applications", api.owner];

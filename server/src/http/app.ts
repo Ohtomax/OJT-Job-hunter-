@@ -29,11 +29,13 @@ import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
 import { mountDiscovery } from "../modules/discovery/discovery-router.js";
 import { mountLeads } from "../modules/leads/lead-router.js";
 import { mountDashboard } from "../modules/dashboard/dashboard-router.js";
+import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate?: CandidateAuthenticator;
-  local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode; discoveryRestoreHold?: boolean };
+  local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode;
+    discoveryRestoreHold?: boolean; portalAssist?: ReturnType<typeof createPortalAssist> };
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
@@ -77,12 +79,14 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
   mountChatgptDraft(candidate, pool, chatgptPlan);
-  mountApplicationDrawer(candidate, pool, cvStorage);
+  mountApplicationDrawer(candidate, pool, cvStorage, !!local && !local.discoveryRestoreHold);
   mountTracker(candidate, pool);
   mountApplicationExport(candidate, pool);
   if (local) {
+    const portal = local.portalAssist ?? createPortalAssist(pool, { restoreHold: local.discoveryRestoreHold });
+    mountPortalAssist(candidate, portal);
     mountDashboard(candidate, pool, local.discoveryRestoreHold === true);
-    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true);
+    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true, portal.isActive);
     mountLeads(candidate, pool);
   }
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));

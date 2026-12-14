@@ -8,6 +8,7 @@ import { createCandidateTransaction } from "../../integrations/candidate-transac
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
 import { authorizeDrawerFile, readApplicationDrawer, readDrawerMessages } from "./drawer-repository.js";
 import { applicationId } from "./review-router.js";
+import { readPortalAssistPreview } from "./portal-assist.js";
 import { decodeTrackerCursor, encodeTrackerCursor, invalidTrackerCursor } from "./tracker-query.js";
 
 const messagesQuery = z.strictObject({
@@ -18,7 +19,7 @@ const fileMissing = () => new HttpError(404, "file_not_found", "This application
 const unavailable = () => new HttpError(503, "artifact_unavailable", "This application file could not be verified or read.");
 const downloadExpiry = 300;
 
-export function mountApplicationDrawer(router: Router, pool: Pick<Pool, "connect">, storage?: CandidateStorage) {
+export function mountApplicationDrawer(router: Router, pool: Pick<Pool, "connect">, storage?: CandidateStorage, portalAssist = false) {
   const run = createCandidateTransaction(pool);
   router.get("/applications/:id", async (request, response) => {
     const id = applicationId(request.params.id);
@@ -32,7 +33,10 @@ export function mountApplicationDrawer(router: Router, pool: Pick<Pool, "connect
       const drawer = await readApplicationDrawer(db, candidate.userId, id);
       const rows = await readDrawerMessages(db, candidate.userId, id, anchor, limit);
       const page = rows.slice(0, limit);
+      const preview = portalAssist && drawer.draft && drawer.application.workflow_state === "portal_ready"
+        ? await readPortalAssistPreview(db, candidate.userId, id) : null;
       return { ...drawer, messages: page.map(row => row.payload),
+        ...(preview && { portal_assist: preview }),
         next_message_cursor: rows.length > limit ? encodeTrackerCursor(scope, page[page.length - 1].id) : null };
     });
     response.json(result);

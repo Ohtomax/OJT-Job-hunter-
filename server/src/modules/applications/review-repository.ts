@@ -74,7 +74,7 @@ export async function readReviewFiles(db: PoolClient, id: string, version: numbe
 }
 
 export async function readApplicationRow(db: PoolClient, user: string, id: string) {
-  const { rows } = await db.query<{ payload: unknown }>(
+  const { rows } = await db.query<{ payload: { workflow_state: string } & Record<string, unknown> }>(
     `select ${publicApplicationRow} as payload from app.application_rows r where r.user_id=$1 and r.id=$2`, [user, id],
   );
   if (!rows[0]) assertReviewResult("missing");

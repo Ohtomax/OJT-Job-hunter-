@@ -73,6 +73,7 @@ Open `http://127.0.0.1:3000/automation` using the configured port. A visible Pla
 | What you see | What to check |
 | --- | --- |
 | Progress with no window | API, Cheerio and notification jobs have no window. For Playwright, check the active mode. Selecting Visible affects future launches. |
+| Assisted review | Enable the Browser test board and open its eligible draft in Portal. Preview the supported answer, save it if needed, and start a visible session. Use the browser window to review or edit the fixture field. Close assisted review from Portal or close the browser window. The session expires after ten minutes. Other portals use the manual copy workflow. |
 | Visible selected but no scan yet | Check the next scheduled browser source and whether the desktop is available. Show Browser can focus an existing visible scan only. |
 | Automation paused but mail is still running | Discovery controls leave previously queued applications and reply polling alone. Use Job Hunter controls for those actions. |
 | A form needs assistance | Start from the reviewed portal draft. If the browser is busy or unavailable, use the existing copy tools. |

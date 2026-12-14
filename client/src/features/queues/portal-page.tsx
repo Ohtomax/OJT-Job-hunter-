@@ -6,6 +6,7 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { QueueList } from "./queue-list.tsx";
 import { useApplicationQueue } from "./use-application-queue.ts";
+import { PortalAssistance } from "./portal-assistance.tsx";
 
 function CopyText({ label, value }: { label: string; value: string }) {
   const [message, setMessage] = useState("");
@@ -80,6 +81,7 @@ function PortalPacket({ detail }: { detail: ApplicationDetail }) {
         {answer.answer === null ? <p>Answer this question in the portal.</p> : <CopyText label={answer.question} value={answer.answer} />}
       </li>)}</ul>
     </>}
+    {detail.portal_assist && <PortalAssistance detail={detail} preview={detail.portal_assist} />}
     <Feedback error={error} />
     <Feedback error={reloadError} />
     {stale && <button type="button" disabled={pending} onClick={() => void reload()}>Load latest application</button>}

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import type { RateStore } from "@ojt-job-hunter/server/redis-rate-store";
+import { reserveBrowserSlot } from "@ojt-job-hunter/server/browser-slot";
 import { z } from "zod";
 import { normalizeDiscoveryBatch, registeredAdapter, type DiscoveryAdapter, type DiscoveryBrowserControl, type DiscoveryPage, type SearchFilters } from "../adapters/discovery-feed.js";
 import { DiscoveryFeedError } from "../adapters/licensed-json-feed.js";
@@ -136,18 +137,25 @@ export function createDiscoveryWorker(
             .finally(() => { checking = false; });
         }, 350) : null;
         let page: DiscoveryPage;
+        let browserSlot: Awaited<ReturnType<typeof reserveBrowserSlot>> = null;
         try {
+          if (browser) {
+            browserSlot = await reserveBrowserSlot(pool);
+            if (!browserSlot) throw new DiscoveryFeedError("browser_busy", 60);
+          }
+          const signal = browserSlot ? AbortSignal.any([cancellation.signal, browserSlot.signal]) : cancellation.signal;
           const key = JSON.stringify([adapter.id, adapter.catalogRevision, params.cycle, context.queryDigest.toString("hex"), context.cursor]);
           const previous = runId && !browser ? pages.get(key) : undefined;
           page = previous && previous.expires > Date.now() ? previous.page
-            : await adapter.fetchPage(context.filters, context.cursor, cancellation.signal, browser);
-          cancellation.signal.throwIfAborted();
+            : await adapter.fetchPage(context.filters, context.cursor, signal, browser);
+          signal.throwIfAborted();
           if (runId && !browser) {
             pages.set(key, { page, expires: Date.now() + 60_000 });
             if (pages.size > 8) pages.delete(pages.keys().next().value!);
           }
         } finally {
           if (timer) clearInterval(timer);
+          await browserSlot?.close();
         }
         if (page.nextCursor && page.nextCursor === context.cursor) throw new DiscoveryFeedError("invalid_feed_cursor", null);
         if (page.listings.length > 100) throw new DiscoveryFeedError("feed_page_too_large", null);

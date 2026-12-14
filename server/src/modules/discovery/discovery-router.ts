@@ -61,10 +61,13 @@ function page<T extends { id: string }>(rows: T[], limit: number, scope: string)
     ? Buffer.from(`${scope}\n${items[items.length - 1].id}`).toString("base64url") : null };
 }
 
-export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, restoreHold: boolean) {
+export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, restoreHold: boolean, assistedBrowserActive: () => boolean) {
   const transaction = createCandidateTransaction(pool);
+  async function status(db: Parameters<typeof readAutomation>[0]) {
+    return { ...await readAutomation(db, restoreHold), assisted_browser_active: assistedBrowserActive() };
+  }
   router.get("/automation", async (_request, response) => {
-    response.json(await transaction(response.locals.candidate, db => readAutomation(db, restoreHold)));
+    response.json(await transaction(response.locals.candidate, status));
   });
   router.patch("/automation", async (request, response) => {
     const input = parseInput(settingsPatch, request.body);
@@ -73,7 +76,7 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
         "select user_id,version,browser_mode,discovery_paused from app.update_automation_settings($1,$2,$3)",
         [input.expected_version, input.browser_mode ?? null, input.discovery_paused ?? null])).rows[0];
       if (!result?.user_id) throw conflict();
-      return readAutomation(db, restoreHold);
+      return status(db);
     });
     response.json(body);
   });

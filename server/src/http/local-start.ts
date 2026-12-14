@@ -12,6 +12,7 @@ import { createGoogleMailAuth, revokeGoogleGrant } from "../integrations/google-
 import { createConsentService } from "../modules/gmail/consent-service.js";
 import { createChatgptPlan } from "../integrations/chatgpt-plan.js";
 import { createApp } from "./app.js";
+import { createPortalAssist } from "../modules/applications/portal-assist.js";
 
 async function start() {
   const settings = z.object({
@@ -25,6 +26,9 @@ async function start() {
   await access(join(frontend, "index.html"));
   const webOrigin = `http://127.0.0.1:${settings.PORT}`;
   const pool = createDatabasePool(settings.DATABASE_URL, null);
+  const portalAssist = createPortalAssist(pool, {
+    restoreHold: settings.OJT_DISCOVERY_RESTORE_HOLD === "1", executable: process.env.OJT_DISCOVERY_BROWSER_PATH,
+  });
   pool.on("error", () => console.error("The local database connection was lost."));
   const redis = createClient({
     url: settings.REDIS_URL, disableOfflineQueue: true, socket: { connectTimeout: 2_000 },
@@ -55,7 +59,7 @@ async function start() {
     const app = createApp({
       pool, webOrigin, cvStorage, rateStore: createRedisRateStore(redis),
       local: { workspaceId, frontend, ready, gmailMode: gmail?.mode ?? "fixture",
-        discoveryRestoreHold: settings.OJT_DISCOVERY_RESTORE_HOLD === "1" },
+        discoveryRestoreHold: settings.OJT_DISCOVERY_RESTORE_HOLD === "1", portalAssist },
       googleConsent: gmail && {
         service: createConsentService(pool, createGoogleMailAuth({
           clientId: gmail.clientId, clientSecret: gmail.clientSecret,
@@ -74,6 +78,7 @@ async function start() {
       }
     });
   } finally {
+    await portalAssist.shutdown();
     if (redis.isOpen) redis.destroy();
     await pool.end();
   }
