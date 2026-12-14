@@ -10,6 +10,7 @@ const leadSchema = z.object({
   availability: z.enum(["open", "closed", "unknown"]), expires_at: z.string().nullable(), posted_at: z.string().nullable(),
   budget_currency: z.string().nullable(), budget_basis: z.enum(["fixed", "hourly"]).nullable(),
   budget_min: z.string().nullable(), budget_max: z.string().nullable(), filters: z.record(z.string(), z.unknown()),
+  review_flags: z.array(z.string()).default([]),
 });
 
 export function createLeadEvaluationWorker(pool: Pick<Pool, "connect" | "query">, endpoint?: string) {
@@ -39,6 +40,11 @@ export function createLeadEvaluationWorker(pool: Pick<Pool, "connect" | "query">
         return true;
       }
       const assessment = assessLead(parsed.data, preferences.data);
+      if (parsed.data.review_flags.includes("possible_cross_post") && assessment.decision !== "excluded") {
+        assessment.decision = "review";
+        assessment.priority = 0;
+        assessment.reviewFlags.push("possible_cross_post");
+      }
       const draft = await draftLead(parsed.data, assessment, suggest);
       await run(db => db.query("select app.commit_lead_evaluation($1,$2,$3,$4,$5)", [
         assessment.decision, assessment.priority, assessment.reasons, assessment.reviewFlags, draft,

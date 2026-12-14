@@ -95,6 +95,46 @@ Budget: USD 500–1,200 fixed price`).join("\n---\n");
     [owner])).rows, []);
 });
 
+test("Facebook previews preserve distinct posts, flag similar requests and never browse a group", {
+  skip: !process.env.OJT_FACEBOOK_FIXTURE_DB || !process.env.OJT_FIXTURE_PG_PORT,
+}, async context => {
+  const { policy: group } = sources.find(entry => entry.policy.module === "facebook");
+  const { root, deliver } = await setup(context, group);
+  const config = { database: process.env.OJT_FACEBOOK_FIXTURE_DB, host: "127.0.0.1",
+    port: Number(process.env.OJT_FIXTURE_PG_PORT) };
+  const admin = new pg.Pool({ ...config, user: "ojt_fixture" });
+  const discovery = new pg.Pool({ ...config, user: "ojt_discovery_worker_fixture" });
+  const intake = new pg.Pool({ ...config, user: "ojt_alert_intake_fixture" });
+  const evaluation = new pg.Pool({ ...config, user: "ojt_lead_evaluation_fixture" });
+  context.after(() => Promise.all([admin.end(), discovery.end(), intake.end(), evaluation.end()]));
+  context.mock.method(globalThis, "fetch", () => assert.fail("Facebook fixtures must stay within notification intake."));
+  const owner = randomUUID();
+  await admin.query("insert into app.profiles(user_id) values ($1)", [owner]);
+  await admin.query("insert into app.local_workspace(workspace_id) values ($1)", [owner]);
+  await syncSourceCatalog(discovery, sources);
+  await admin.query("update app.discovery_sources set enabled=true where user_id=$1 and adapter_id=$2", [owner, group.id]);
+  for (const id of [21, 22]) {
+    const content = `Link: https://facebook.example.test/groups/10001/posts/${id}\nPreview: LF gagawa ng booking website para sa clinic. Comment lang.\nBudget: ₱15k–25k`;
+    await deliver(`group-post-${id}`, { content });
+    assert.equal(await createAlertIntakeWorker(intake, root, sources)(), true);
+  }
+  const evaluate = createLeadEvaluationWorker(evaluation);
+  assert.equal(await evaluate(), true);
+  assert.equal(await evaluate(), true);
+  const { rows } = await admin.query(`select decision,budget_min::text,budget_max::text,budget_basis,review_flags,
+    contact_instruction,draft_text from app.leads where user_id=$1 order by decision`, [owner]);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].decision, "matched");
+  assert.match(rows[0].draft_text, /booking website/);
+  assert.equal(rows[0].contact_instruction, "public_reply");
+  assert.equal(rows[0].budget_min, "15000.0000");
+  assert.equal(rows[0].budget_max, "25000.0000");
+  assert.equal(rows[0].budget_basis, null);
+  assert.equal(rows[1].decision, "review");
+  assert.deepEqual(rows[1].review_flags, ["possible_cross_post"]);
+  assert.equal(rows[1].draft_text, null);
+});
+
 test("the worker acknowledges a receipt only after commit and replay leaves one record", {
   skip: !process.env.OJT_DISCOVERY_FIXTURE_DB || !process.env.OJT_FIXTURE_PG_PORT,
 }, async context => {

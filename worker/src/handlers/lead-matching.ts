@@ -21,8 +21,8 @@ type Assessment = {
 };
 type SuggestQuestion = (evidence: { excerpt: string; deliverable: string }) => Promise<string | null>;
 
-const deliverables = /\b(booking (?:website|system)|online (?:store|shop)|website redesign|landing page|e-commerce (?:site|website|store)|website|web site|web development)\b/i;
-const buyer = /\b(looking for|need(?:s|ed)?|require(?:s|d)?|seeking|help (?:with|build)|gusto kong|kailangan|lf|gagawa|pagawa|ipagawa|magpagawa|hanap)\b/i;
+const deliverables = /\b(booking (?:website|system)|online (?:store|shop)|website redesign|landing page|e-?commerce (?:site|website|store)|(?:wordpress|business|company) site|website|web site|web development)\b/i;
+const buyer = /\b(looking for|need(?:s|ed)?|require(?:s|d)?|seeking|hiring (?:a |someone)|commission|help (?:with|build)|gusto kong|kailangan|lf|gagawa|pagawa|ipagawa|magpagawa|hanap)\b/i;
 const promotion = /\b(gumagawa ako|gumagawa kami|i build websites|we build websites|website services for hire|pm for rates|available for hire|our website services)\b/i;
 const employment = /\b(full[- ]time (?:employee|developer|designer)|hiring (?:a )?full[- ]time|send your (?:cv|résumé|resume)|salaried role|staff position)\b/i;
 const details = /\b(booking|appointment|check(?:s)?out|payments?|catalog(?:ue)?|product page|cms|reservation|menu|booking engine)\b/i;

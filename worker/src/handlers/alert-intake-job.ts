@@ -4,6 +4,7 @@ import { readAlertSpool, type AlertDelivery } from "../adapters/alert-spool.js";
 import type { SourceRegistration } from "../adapters/source-registry.js";
 import { parseJobAlert } from "../adapters/job-alert.js";
 import { parseFreelancerNewsletter } from "../adapters/freelancer-newsletter.js";
+import { parseFacebookGroupAlert } from "../adapters/facebook-group-alert.js";
 import { DiscoveryFeedError } from "../adapters/licensed-json-feed.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 
@@ -85,9 +86,10 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
           return rows[0]?.saved === true;
         }
       }
-      if (envelope && policy?.module === "freelancer") {
+      if (envelope && policy && (policy.module === "freelancer" || policy.module === "facebook")) {
         try {
-          const parsed = parseFreelancerNewsletter(policy, envelope);
+          const parsed = policy.module === "freelancer"
+            ? parseFreelancerNewsletter(policy, envelope) : parseFacebookGroupAlert(policy, envelope);
           const { rows } = await db.query<{ saved: boolean }>(
             "select app.commit_lead_alert_receipt($1,$2::jsonb,$3,$4,$5) as saved",
             [envelope.received_at, JSON.stringify(parsed.entries), parsed.incomplete, parsed.rejected, Math.min(90, policy.retention_days)],
