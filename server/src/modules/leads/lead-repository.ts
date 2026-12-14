@@ -23,7 +23,7 @@ function projection(row: LeadRow) {
   }
   return {
     ...rest, id: row.id, version: Number(row.version),
-    budget: budget_currency && budget_basis && budget_min !== null
+    budget: budget_currency && budget_min !== null
       ? { currency: budget_currency, basis: budget_basis, min: budget_min, max: budget_max } : null,
   };
 }
@@ -45,6 +45,8 @@ export async function listLeads(db: PoolClient, query: LeadQuery) {
     where l.module=$1 and ($2::uuid is null or exists (
       select from app.lead_origins o where o.lead_id=l.id and o.user_id=l.user_id and o.source_id=$2
     )) and ($3::text is null or l.decision=$3) and ($4::text is null or l.state=$4)
+    and ($3::text is distinct from 'matched' or (l.availability<>'closed'
+        and (l.expires_at is null or l.expires_at>statement_timestamp())))
     and ($5::text is null or position(lower($5) in lower(coalesce(l.title,'')||' '||coalesce(l.excerpt,'')))>0)
     and ($6::text is null or $6=case
       when l.follow_up_at is null then 'none' when l.follow_up_at<statement_timestamp() then 'overdue'

@@ -54,8 +54,8 @@ export function assessLead(lead: LeadEvidence, filters: LeadFilters, now = new D
     if (!Number.isFinite(publication) || publication > now.getTime()
         || now.getTime() - publication > filters.max_age_days * 86_400_000) return excluded("The publication age falls outside your filter.");
   }
-  const priced = lead.budget_min !== null && lead.budget_max !== null && lead.budget_currency !== null && lead.budget_basis !== null;
-  if (filters.budgets.length && (!priced || !filters.budgets.some(filter =>
+  const priced = lead.budget_min != null && lead.budget_max != null && lead.budget_currency != null;
+  if (filters.budgets.length && (!priced || lead.budget_basis == null || !filters.budgets.some(filter =>
     lead.budget_currency === filter.currency && lead.budget_basis === filter.basis
     && (filter.min == null || decimalUnits(lead.budget_max!) >= decimalUnits(filter.min))
     && (filter.max == null || decimalUnits(lead.budget_min!) <= decimalUnits(filter.max))
