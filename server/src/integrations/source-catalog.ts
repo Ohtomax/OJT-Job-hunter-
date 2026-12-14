@@ -48,6 +48,7 @@ const source = z.strictObject({
     rule: sourceKey,
     sender: z.email().max(254).transform(value => value.toLowerCase()),
     template: sourceKey,
+    group: z.string().regex(/^\d{1,24}$/).optional(),
   }).optional(),
 }).superRefine((entry, context) => {
   const issue = (path: string, message: string) => context.addIssue({ code: "custom", path: [path], message });
@@ -61,6 +62,13 @@ const source = z.strictObject({
   if ((entry.method === "alert") !== (entry.alert_channel !== undefined)) {
     issue("alert_channel", "Alerts require a registered local rule, sender and template.");
   }
+  const group = entry.alert_channel?.group;
+  if (entry.module === "facebook") {
+    if (!group || entry.method !== "alert" || entry.links.some(link =>
+      ![`/groups/${group}/posts`, `/groups/${group}/permalink`].includes(link.path_prefix))) {
+      issue("alert_channel", "Facebook previews must be scoped to one group's post links.");
+    }
+  } else if (group) issue("alert_channel", "Group bindings apply to Facebook group alerts only.");
   if (entry.method === "fixture" && !entry.simulated) issue("simulated", "Fixtures must be simulated.");
   if ([...entry.targets, ...entry.links].some(({ origin }) => origin.endsWith(".test") !== entry.simulated)) {
     issue("targets", "Simulated sources must use test domains. Live sources must use public domains.");

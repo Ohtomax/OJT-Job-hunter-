@@ -25,6 +25,8 @@ Use [Build a Business Website, project 40865906](https://www.freelancer.com/proj
 
 Check group rules, permitted use, local receipt and actual preview quality for each source. A group with no usable previews stays unverified or limited. A single generic message cannot trigger an automated visit. Never retrieve a group feed, collect member lists, read personal conversations or automate a personal Messenger account. See [Meta's collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/) and [Messenger rules](https://developers.facebook.com/docs/messenger-platform/send-messages/).
 
+The fixture binds its notification format and direct post links to one synthetic group ID. It distinguishes generic messages, usable previews and links from another group. No real group has verified delivery or an approved catalog entry.
+
 Require an attributable group, stable post reference, safe direct link and enough text to identify what the buyer wants. Retain the minimum useful excerpt. Do not collect a contact directory. A buyer's stated instructions control draft eligibility. A public-comment-only request allows a public reply draft. A no-DM request forbids a private pitch. When contact preferences conflict, leave the draft blank and flag review.
 
 | Synthetic input | Expected decision |

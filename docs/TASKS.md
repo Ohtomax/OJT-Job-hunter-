@@ -147,7 +147,7 @@ A source without approved access or usable delivery remains disabled. Record the
 
 ### Phase 11 — Facebook Client Hunter
 
-- [ ] **FB-01. Qualify each group source.** Verify permitted use, channel attribution and usable delivery. Demonstrate unverified, inadequate and accepted previews separately. Never fetch the underlying group.
+- [x] **FB-01. Qualify each group source.** Added group-specific notification and direct-link validation. **Evidence** Catalog and fixture tests passed for a generic notification, a usable preview, and rejection of a post from another group. Live groups remain unverified and unconfigured. No group pages were fetched.
 - [ ] **FB-02. Detect website requests.** Run the [English, Filipino and Taglish cases](CLIENT_HUNTER_PROPOSAL.md#facebook-group-requests). Cover seller ads, employment, ambiguous requests, repeated links, cross-posts, contact restrictions and conflicting instructions.
 - [ ] **FB-03. Build group and client views.** Show group coverage, potential buyers, appropriate draft type, tracked actions and follow-ups. Test suppression, deletion, keyboard controls and independent operation during a Freelancer outage. Confirm no group browsing, Messenger access or automatic messaging.
 
