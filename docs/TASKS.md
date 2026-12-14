@@ -135,7 +135,7 @@ A source without approved access or usable delivery remains disabled. Record the
 ### Phase 9 — Shared lead workflow
 
 - [x] **LEAD-01. Add lead storage and routes.** Added separate versioned preferences, leads and source records with owner and module checks. **Evidence** The loopback and PostgreSQL fixture verified link-to-ID promotion, stale and cross-module changes, bid tracking, suppression across replay, deletion with work queued, retention and zero writes to application evaluation or dispatch. Server and worker builds and server type checks passed.
-- [ ] **LEAD-02. Match, rank and draft.** Implement [preferences and ranking](CLIENT_HUNTER_PROPOSAL.md#preferences-and-ranking) with evidence and local templates. Test optional local inference failure, unsupported claims, missing dates, changed preferences, stale drafts and preserved user edits. Neither a CV nor a job rule is required.
+- [x] **LEAD-02. Match, rank and draft.** Added deterministic evidence checks and local templates under a separate evaluation capability. **Evidence** Four matching and PostgreSQL worker cases covered buyer intent, missing dates, exact budget overlap, no-contact instructions, inference fallback and preference changes while preserving user draft text and first-match identity. The capability cannot read CVs or claim dispatch jobs.
 
 ### Phase 10 — Freelancer Hunter
 

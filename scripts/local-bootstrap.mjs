@@ -10,6 +10,7 @@ export const workers = {
   storage_maintenance: ["ojt_storage_maintenance"],
   discovery: ["ojt_discovery"],
   alert_intake: ["ojt_alert_intake"],
+  evaluate_lead: ["ojt_lead_evaluation"],
   tailoring: ["ojt_tailoring"],
   dispatch: ["ojt_dispatch"],
   reconcile: ["ojt_reconcile", "ojt_delivery_recovery", "ojt_scheduler"],

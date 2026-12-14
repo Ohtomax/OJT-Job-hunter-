@@ -19,6 +19,7 @@ import { employerSources } from "./adapters/employer-catalog.js";
 import { syncSourceCatalog } from "./adapters/source-registry.js";
 import { alertSources } from "./adapters/alert-catalog.js";
 import { createAlertIntakeWorker } from "./handlers/alert-intake-job.js";
+import { createLeadEvaluationWorker } from "./handlers/lead-evaluation-job.js";
 import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
 import { createQualificationWorker } from "./handlers/qualification-job.js";
@@ -38,7 +39,7 @@ import { fixtureReply } from "./handlers/reply-evidence.js";
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().optional(),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "check_document", "storage_maintenance", "discovery", "alert_intake", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "check_document", "storage_maintenance", "discovery", "alert_intake", "evaluate_lead", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -96,7 +97,9 @@ try {
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stopping.abort());
   try {
     let perform: () => Promise<boolean>;
-    if (data.WORKER_CAPABILITY === "alert_intake") {
+    if (data.WORKER_CAPABILITY === "evaluate_lead") {
+      perform = local ? createLeadEvaluationWorker(pool, localModel) : async () => false;
+    } else if (data.WORKER_CAPABILITY === "alert_intake") {
       const path = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1" ? process.env.OJT_ALERT_INTAKE_PATH : undefined;
       const intake = path ? createAlertIntakeWorker(pool, path, alertSources()) : async () => false;
       let nextCleanup = 0;

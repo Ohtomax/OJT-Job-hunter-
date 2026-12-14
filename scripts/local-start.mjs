@@ -179,7 +179,7 @@ async function start() {
         const options = mail ? provider : { INTEGRATION_MODE: provider.INTEGRATION_MODE };
         if (capability === "discovery" && LOCAL_LICENSED_FEEDS) options.LOCAL_LICENSED_FEEDS = LOCAL_LICENSED_FEEDS;
         if (capability === "alert_intake" && alertIntakePath) options.OJT_ALERT_INTAKE_PATH = alertIntakePath;
-        if (modelEndpoint && ["tailoring", "extract_reply"].includes(capability)) options.LOCAL_MODEL_ENDPOINT = modelEndpoint;
+        if (modelEndpoint && ["tailoring", "extract_reply", "evaluate_lead"].includes(capability)) options.LOCAL_MODEL_ENDPOINT = modelEndpoint;
         const storage = ["parse_cv", "check_document", "storage_maintenance", "tailoring", "dispatch"].includes(capability)
           ? runtime.storage.worker : undefined;
         spawnService(`worker ${capability}`, "worker/dist/start.js", {

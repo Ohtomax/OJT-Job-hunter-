@@ -23,7 +23,7 @@ Create an ignored root `.env.local` file only when you need overrides. Keep its 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client for the designated mailbox. Register `http://127.0.0.1:3000/api/v1/gmail/callback` with Google, substituting the configured browser port if needed. |
 | `TEST_RECIPIENT_ALLOWLIST` | Comma-separated recipient email addresses for Gmail sandbox mode. |
 | `LOCAL_LICENSED_FEEDS_PATH` | Absolute path to a private JSON manifest for authorized listing sources. The [adapter schema](../worker/src/adapters/licensed-json-feed.ts) defines its fields. Sandbox and live modes have no default listings. |
-| `LOCAL_MODEL_ENDPOINT` | Optional fixed `http://127.0.0.1:PORT/path` endpoint implementing the versioned tailoring and reply contracts. Run the model without tools or outbound network access. |
+| `LOCAL_MODEL_ENDPOINT` | Optional fixed `http://127.0.0.1:PORT/path` endpoint for tailoring, reply extraction and lead draft suggestions. A lead model can return a question already present in the excerpt. The worker falls back to its local template when that feature is unavailable. Run the model without tools or network access. |
 | `CHATGPT_PLUS_LOCAL=1` | Enables the existing optional ChatGPT draft connection. Review and confirm excerpts before sending them for inference. |
 | `OJT_MAIL_KEY_REF`, `OJT_PREVIOUS_MAIL_KEY_REFS` | Active Gmail wrapping key reference and comma-separated prior references. Defaults to `v1`. Preserve previous references until dependent grants have been reauthorized or rotated. |
 
