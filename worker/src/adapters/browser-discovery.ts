@@ -1,4 +1,6 @@
 import type { SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
+import { setTimeout } from "node:timers/promises";
+import type { Page } from "playwright-core";
 import { extractCareerListings } from "./static-careers.js";
 import { DiscoveryFeedError } from "./licensed-json-feed.js";
 import { openMacBrowser } from "./mac-browser.js";
@@ -28,13 +30,16 @@ export async function renderCareerPage(policy: SourcePolicy, {
   stop.addEventListener("abort", abort, { once: true });
   let requests = 0;
   let documentRequested = false;
-  let pageClosed = false;
+  let browserPage: Page | undefined;
+  let notifyClosed: () => void = () => {};
+  const closed = new Promise<void>(resolve => { notifyClosed = resolve; });
   let sourceError: unknown;
   try {
     stop.throwIfAborted();
     const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
     const page = await context.newPage();
-    page.on("close", () => { pageClosed = true; });
+    browserPage = page;
+    page.on("close", notifyClosed);
     if (mode === "visible") onWindow?.(() => page.bringToFront());
     context.on("page", opened => { if (opened !== page) void opened.close().catch(() => {}); });
     await context.routeWebSocket("**/*", socket => socket.close({ code: 1008 }));
@@ -69,7 +74,9 @@ export async function renderCareerPage(policy: SourcePolicy, {
   } catch (error) {
     if (stop.aborted) stop.throwIfAborted();
     if (sourceError instanceof DiscoveryFeedError) throw sourceError;
-    if (pageClosed || !browser.isConnected()) throw new DiscoveryFeedError("browser_closed", null);
+    // Navigation can reject before Playwright delivers the close event.
+    if (mode === "visible") await Promise.race([closed, setTimeout(150)]);
+    if (browserPage?.isClosed() || !browser.isConnected()) throw new DiscoveryFeedError("browser_closed", null);
     if (error instanceof DiscoveryFeedError) throw error;
     throw new DiscoveryFeedError("browser_layout_unavailable", null);
   } finally {

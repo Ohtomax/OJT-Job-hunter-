@@ -35,7 +35,7 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 
 **Today.** The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. A working Gmail connection does not supply listings. The current worker polls only tracked application threads and performs narrowly scoped reconciliation. Running the app does not start a LinkedIn browser, scan Facebook or search Freelancer.
 
-**After the proposed extension.** These are acceptance steps for [future development](TASKS.md#automated-discovery-roadmap). The additional views, adapters and local delivery rule are pending implementation.
+**Discovery in the local app.** Sources and Automation Center are available. The optional starter boards are Coins.ph, Career Team Enterprises and Lingaro Group. Enabling a board permits scoped reads while the local worker runs. The Browser test board and notification channels are simulated. Follow the roadmap for remaining adapters and acceptance. [Development roadmap](TASKS.md#automated-discovery-roadmap)
 
 1. Keep the computer awake, Docker running and the launcher open. Verify the loopback app is reachable. The browser tab may be closed between visits. An internet connection is needed for live board reads and for providers to deliver new notifications.
 2. In Sources, confirm the mode and select approved employer boards. Set job rules, activate a ready CV and inspect a first successful read. Verify its timestamp, board name and counts. Keep real delivery off while checking discovery.
@@ -55,7 +55,7 @@ During backup, stop the local handoff producer as well as the workers. Keep any 
 
 ### Where the browser appears
 
-After implementation, open `http://127.0.0.1:3000/automation` using the configured port. The [Automation Center](SPECIFICATION.md#automation-center) belongs to the local web app. A visible Playwright session opens in a separate window on the Mac running the worker. You can close the IDE if the launcher is running independently. Closing the terminal hosting the launcher can stop the services.
+Open `http://127.0.0.1:3000/automation` using the configured port. A visible Playwright session opens in a separate window on the Mac running the worker. The Browser test board needs Playwright Chromium and a working macOS sandbox. You can close the IDE if the launcher is running independently. Closing the terminal hosting the launcher can stop the services. [Automation Center contract](SPECIFICATION.md#automation-center)
 
 | What you see | What to check |
 | --- | --- |
