@@ -53,6 +53,19 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 
 During backup, stop the local handoff producer as well as the workers. Keep any temporary intake directory, browser state and raw deliveries out of backup archives. After restore, keep the producer paused and clear expired private data before resuming. Apply the existing restore hold to all proposed adapters. On workspace erasure, include any pending handoff data in the confirmed procedure. The user's original mail and social accounts remain outside the workspace.
 
+### Notification delivery
+
+Set `OJT_ALERT_INTAKE_PATH` to an absolute, canonical directory outside the repository for a fixture run. The root and each registered source subdirectory are owner-only (`0700`). A scoped producer writes a regular file with mode `0600` and atomically renames it to the SHA-256 hex digest of the JSON array `[source, delivery_id]` followed by `.json`. Each envelope contains `version` (1), `source`, `delivery_id`, `received_at`, `provenance` (`rule`, `authenticated_sender`, `template`), `format` (`text` or `html`) and the permitted `content`. The consumer acknowledges accepted or rejected files after the database receipt commits. Keep this directory outside backups and stop the producer when its source is disabled.
+
+| Source | Verified local fixture | Live delivery |
+| --- | --- | --- |
+| LinkedIn | A job alert with a direct listing, employer and requirements produced one observation. | No trusted rule or real alert verified. |
+| JobStreet | A saved-search alert with enough listing detail produced one observation. | No trusted rule or real alert verified. |
+| Freelancer | A newsletter preview with project URL, scope and budget produced one project. | Newsletter delivery requires a verified, permitted sample. Site-only alerts provide no local delivery. |
+| Facebook | A group-specific preview with a direct post URL, scope and contact instructions produced one lead. | Delivery and acceptable preview fields must be verified per group. |
+
+Across the four fixtures, absent and unrelated deliveries produced zero receipts. Generic previews produced four incomplete receipts with no items. Usable previews produced one item per source. The worker made no provider requests. The test producer is available under [worker fixtures](../worker/test/fixtures/deliver-notifications.mjs).
+
 ### Where the browser appears
 
 Open `http://127.0.0.1:3000/automation` using the configured port. A visible Playwright session opens in a separate window on the Mac running the worker. The Browser test board needs Playwright Chromium and a working macOS sandbox. You can close the IDE if the launcher is running independently. Closing the terminal hosting the launcher can stop the services. [Automation Center contract](SPECIFICATION.md#automation-center)
