@@ -88,7 +88,8 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   app.use("/api/v1", api);
   if (local) {
     app.use("/assets", express.static(join(local.frontend, "assets"), { immutable: true, maxAge: "1y", index: false }));
-    app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker", "/automation", "/sources"],
+    app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker",
+      "/automation", "/sources", "/freelancer"],
       (_request, response, next) => {
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Security-Policy", [

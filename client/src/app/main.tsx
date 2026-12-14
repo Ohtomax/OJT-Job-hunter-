@@ -12,6 +12,7 @@ import { RulesPage } from "../features/rules/rules-page.tsx";
 import { TrackerPage } from "../features/tracker/tracker-page.tsx";
 import { AutomationPage } from "../features/discovery/automation-page.tsx";
 import { SourcesPage } from "../features/discovery/sources-page.tsx";
+import { LeadHub } from "../features/leads/lead-hub.tsx";
 import { Workspace } from "./workspace.tsx";
 import "./styles.css";
 
@@ -175,6 +176,7 @@ if (authUrl && publicKey && apiBase && import.meta.env.VITE_WORKSPACE_MODE !== "
       {workspaceRoutes}
       <Route path="/automation" element={<AutomationPage />} />
       <Route path="/sources" element={<SourcesPage />} />
+      <Route path="/freelancer" element={<LeadHub module="freelancer" />} />
     </Route>
     <Route path="*" element={<Navigate to="/profile" replace />} />
   </Routes></BrowserRouter>);

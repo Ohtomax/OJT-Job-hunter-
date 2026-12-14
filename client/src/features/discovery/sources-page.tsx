@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { profileQuery } from "../../api/profile.ts";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
@@ -99,7 +99,9 @@ function SourceCard({ source, autoSendRules, refresh }: {
 
 export function SourcesPage() {
   const api = useWorkspace();
-  const [module, setModule] = useState("");
+  const [parameters] = useSearchParams();
+  const initial = parameters.get("module") ?? "";
+  const [module, setModule] = useState(initial in modules ? initial : "");
   const profile = useQuery(profileQuery(api));
   const sources = useInfiniteQuery({
     queryKey: ["discovery-sources", api.owner, module],
