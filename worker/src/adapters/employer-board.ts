@@ -19,6 +19,7 @@ export function boardBudget(url: URL, policy: SourcePolicy) {
 }
 
 export function postingLink(policy: SourcePolicy, input: string): string | undefined {
+  if (input.length > 4096) return undefined;
   try {
     const url = new URL(input);
     if (url.username || url.password || url.pathname.includes("%") || !policy.links.some(link =>

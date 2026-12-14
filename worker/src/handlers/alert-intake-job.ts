@@ -2,6 +2,8 @@ import type { Pool } from "pg";
 import { z } from "zod";
 import { readAlertSpool, type AlertDelivery } from "../adapters/alert-spool.js";
 import type { SourceRegistration } from "../adapters/source-registry.js";
+import { parseJobAlert } from "../adapters/job-alert.js";
+import { DiscoveryFeedError } from "../adapters/licensed-json-feed.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 
 const payload = z.object({
@@ -25,6 +27,7 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
     }
     if (nextCheck <= Date.now()) {
       nextCheck = Date.now() + 60_000;
+      await pool.query("select app.purge_expired_job_alert_previews()");
       deliveries.clear();
       for (const source of sources) {
         const policy = byId.get(source.adapter_id);
@@ -64,7 +67,24 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
       return true;
     }
     const { envelope, rejected, acknowledge } = pending.data;
+    const policy = byId.get(live.adapter_id);
     await run(async db => {
+      if (envelope && policy?.module === "jobs") {
+        try {
+          const entries = parseJobAlert(policy, envelope);
+          const { rows } = await db.query<{ saved: boolean }>(
+            "select app.commit_job_alert_receipt($1,$2::jsonb,$3::jsonb,$4,$5,$6) as saved",
+            [envelope.received_at, JSON.stringify(entries.observations), JSON.stringify(entries.previews),
+              entries.skipped, entries.rejected, entries.duplicates],
+          );
+          return rows[0]?.saved === true;
+        } catch (error) {
+          if (!(error instanceof DiscoveryFeedError)) throw error;
+          const { rows } = await db.query<{ saved: boolean }>("select app.commit_alert_receipt($1,0,1,$2) as saved",
+            [envelope.received_at, error.code]);
+          return rows[0]?.saved === true;
+        }
+      }
       const { rows } = await db.query<{ saved: boolean }>("select app.commit_alert_receipt($1,$2,$3,$4) as saved",
         [envelope?.received_at ?? null, envelope ? 1 : 0, rejected ? 1 : 0, rejected ?? "alert_preview_unverified"]);
       if (!rows[0]?.saved) return;

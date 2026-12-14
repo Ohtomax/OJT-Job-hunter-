@@ -99,3 +99,12 @@ export async function readAutomation(db: PoolClient, restoreHold: boolean) {
     active_runs: active, activity,
   };
 }
+
+export async function listJobPreviews(db: PoolClient, scope: PageScope) {
+  return (await db.query<{ id: string }>(`select p.id,p.employer,p.title,p.link,p.received_at,p.reason
+    from app.job_alert_previews p where p.source_id=$1
+    and ($2::uuid is null or (p.received_at,p.id) < (
+      select a.received_at,a.id from app.job_alert_previews a where a.id=$2 and a.source_id=$1
+    )) order by p.received_at desc,p.id desc limit $3`,
+  [scope.sourceId, scope.anchor ?? null, scope.limit])).rows;
+}

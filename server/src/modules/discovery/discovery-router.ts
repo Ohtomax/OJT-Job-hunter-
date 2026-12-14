@@ -4,7 +4,7 @@ import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
-import { listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
+import { listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
 
 const idSchema = z.uuid();
 const queryFields = {
@@ -127,6 +127,19 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
     const result = await transaction(identity, async db => {
       if (!await readSource(db, id)) throw notFound();
       const rows = await listRuns(db, { sourceId: id, limit: input.limit + 1, anchor: readCursor(input.cursor, scope) });
+      return page(rows, input.limit, scope);
+    });
+    response.json(result);
+  });
+  router.get("/discovery/sources/:id/previews", async (request, response) => {
+    const identity = response.locals.candidate as CandidateIdentity;
+    const id = readId(request.params.id);
+    const input = parseInput(runsQuery, request.query);
+    const scope = `${identity.userId}:previews:${id}`;
+    const result = await transaction(identity, async db => {
+      const source = await readSource(db, id);
+      if (!source || source.module !== "jobs" || source.method !== "alert") throw notFound();
+      const rows = await listJobPreviews(db, { sourceId: id, anchor: readCursor(input.cursor, scope), limit: input.limit + 1 });
       return page(rows, input.limit, scope);
     });
     response.json(result);

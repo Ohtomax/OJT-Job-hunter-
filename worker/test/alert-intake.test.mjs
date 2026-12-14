@@ -84,4 +84,20 @@ test("the worker acknowledges a receipt only after commit and replay leaves one 
   assert.equal(rows[0].incomplete_count, 1);
   assert.ok(rows[0].delivered_at);
   await assert.rejects(intake.query("select * from app.cv_versions"), error => error.code === "42501");
+
+  const listing = "https://linkedin.example.test/jobs/view/221";
+  const sparse = `Title: Web Intern\nEmployer: Fixture Employer\nListing: ${listing}`;
+  await deliver("preview", { content: sparse });
+  assert.equal(await createAlertIntakeWorker(intake, root, sources)(), true);
+  assert.equal((await admin.query("select title from app.job_alert_previews where user_id=$1", [owner])).rows[0].title,
+    "Web Intern");
+  assert.deepEqual((await admin.query("select id from app.listing_sources where user_id=$1", [owner])).rows, []);
+  await deliver("complete", { content: sparse
+    + `\nDescription: Requirements: TypeScript and React. Email someone@example.test.\nApply: ${listing}/apply` });
+  assert.equal(await createAlertIntakeWorker(intake, root, sources)(), true);
+  assert.deepEqual((await admin.query("select id from app.job_alert_previews where user_id=$1", [owner])).rows, []);
+  assert.deepEqual((await admin.query(`select application_method,recruiter_email from app.listing_sources
+      where user_id=$1`, [owner])).rows, [{ application_method: "external_portal", recruiter_email: null }]);
+  assert.equal((await admin.query("select id from app.jobs where user_id=$1 and kind='evaluate'", [owner])).rowCount, 1);
+  assert.equal((await admin.query("select id from app.dispatches where user_id=$1", [owner])).rowCount, 0);
 });

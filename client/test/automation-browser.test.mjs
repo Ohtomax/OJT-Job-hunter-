@@ -48,3 +48,23 @@ test("local discovery controls preserve an active browser mode and confirm stop 
   await page.getByRole("checkbox", { name: /Test Auto-Send rule/ }).press("Space");
   assert.equal(await page.getByRole("button", { name: "Enable source" }).isEnabled(), true);
 });
+
+test("the source view displays incomplete alerts with evidence links", browserOptions, async context => {
+  const source = { id: "linkedin", name: "LinkedIn alert fixture", version: 1, module: "jobs", method: "alert",
+    scope: "Test notification", enabled: true, simulated: true, coverage: "limited", health: "ready",
+    interval_minutes: null, last_attempt_at: null, last_success_at: null, last_delivery_at: null, next_check_at: null };
+  const { page } = await startBrowserFixture(context, ({ path, reply }) => {
+    if (path === "/profile") return reply({ user_id: "local", active_cv_version_id: null });
+    if (path === "/discovery/sources") return reply({ items: [source], next_cursor: null, auto_send_rules: [] });
+    if (path === "/discovery/sources/linkedin/previews") return reply({ items: [{
+      id: "preview", title: "Web intern", employer: "Fixture Employer", link: "https://linkedin.example.test/jobs/view/21",
+      received_at: "2026-12-15T00:00:00Z", reason: "insufficient_requirements",
+    }], next_cursor: null });
+    return reply({ error: { message: "Unexpected request" } }, 404);
+  }, undefined, { local: true });
+  await page.goto("/sources");
+  await page.getByRole("button", { name: "Show incomplete job alerts" }).press("Enter");
+  assert.equal(await page.getByRole("link", { name: "Web intern" }).getAttribute("href"),
+    "https://linkedin.example.test/jobs/view/21");
+  assert.equal(await page.getByText(/Missing requirements/).count(), 1);
+});

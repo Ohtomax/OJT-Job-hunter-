@@ -14,6 +14,7 @@ type Source = {
 };
 type Page<T> = { items: T[]; next_cursor: string | null };
 type SourcePage = Page<Source> & { auto_send_rules: string[] };
+type JobPreview = { id: string; title: string; employer: string; link: string; received_at: string };
 
 function SourceCard({ source, autoSendRules, refresh }: {
   source: Source; autoSendRules: string[]; refresh: () => Promise<unknown>;
@@ -22,6 +23,7 @@ function SourceCard({ source, autoSendRules, refresh }: {
   const [error, setError] = useState<unknown>();
   const [pending, setPending] = useState(false);
   const [history, setHistory] = useState(false);
+  const [showPreviews, setShowPreviews] = useState(false);
   const [confirmEnable, setConfirmEnable] = useState(false);
   const runs = useQuery({
     queryKey: ["discovery-runs", api.owner, source.id],
@@ -29,6 +31,12 @@ function SourceCard({ source, autoSendRules, refresh }: {
     queryFn: ({ signal }) => api.json<Page<Run>>(`/discovery/sources/${source.id}/runs`, { signal }),
   });
   const warn = source.module === "jobs" && autoSendRules.length > 0;
+  const previews = useInfiniteQuery({
+    queryKey: ["job-alert-previews", api.owner, source.id], enabled: showPreviews, initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => api.json<Page<JobPreview>>(
+      `/discovery/sources/${source.id}/previews${pageParam ? `?cursor=${encodeURIComponent(pageParam)}` : ""}`, { signal }),
+    getNextPageParam: page => page.next_cursor ?? undefined,
+  });
 
   async function patch(body: { enabled: boolean } | { interval_minutes: number }) {
     setPending(true);
@@ -71,6 +79,21 @@ function SourceCard({ source, autoSendRules, refresh }: {
       {history ? "Hide run history" : "Show run history"}</button>
     <Feedback error={error} />
     {history && <><Feedback error={runs.error} />{runs.data && <RunActivity runs={runs.data.items} />}</>}
+    {source.module === "jobs" && source.method === "alert" && <>
+      <button type="button" aria-expanded={showPreviews} onClick={() => setShowPreviews(value => !value)}>
+        {showPreviews ? "Hide incomplete job alerts" : "Show incomplete job alerts"}</button>
+      {showPreviews && <section aria-label="Incomplete job alerts">
+        <Feedback error={previews.error} />
+        {previews.isLoading && <p>Loading previews…</p>}
+        {previews.isSuccess && !previews.data.pages.some(page => page.items.length) && <p>No incomplete job alerts.</p>}
+        <ul>{previews.data?.pages.flatMap(page => page.items).map(preview => <li key={preview.id}>
+          <a href={preview.link} target="_blank" rel="noreferrer">{preview.title}</a> · {preview.employer}
+          {" · "}{timeLabel(preview.received_at)} · Missing requirements
+        </li>)}</ul>
+        {previews.hasNextPage && <button type="button" disabled={previews.isFetchingNextPage}
+          onClick={() => void previews.fetchNextPage()}>More incomplete alerts</button>}
+      </section>}
+    </>}
   </Panel>;
 }
 
