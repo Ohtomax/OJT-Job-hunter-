@@ -139,7 +139,7 @@ A source without approved access or usable delivery remains disabled. Record the
 
 ### Phase 10 — Freelancer Hunter
 
-- [ ] **F1. Validate project delivery.** Distinguish delivered skill newsletters from on-site alerts. Record coverage separately from fixtures.
+- [x] **F1. Validate project delivery.** Verified the documented distinction between email newsletters matched to skills and alerts shown on the website. Recorded synthetic intake and live coverage separately. A real newsletter through a permitted local rule is still required to verify live coverage. [Delivery findings](CLIENT_HUNTER_PROPOSAL.md#freelancercom-project-discovery)
 - [ ] **F2. Extract projects.** Split a digest. Exclude contests, invalid links and closed listings. Verify repeat project IDs across deliveries.
 - [ ] **F3. Filter projects.** Test [project 40865906](CLIENT_HUNTER_PROPOSAL.md#freelancercom-project-discovery), currency and hourly versus fixed bounds, unknown prices, skills and age.
 - [ ] **F4. Build the three project views.** Show matches, proposal review and recorded bids with outcome and follow-up controls. Opening a link never records a bid.
