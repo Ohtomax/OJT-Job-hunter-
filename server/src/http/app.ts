@@ -28,6 +28,7 @@ import type { ChatgptPlan } from "../integrations/chatgpt-plan.js";
 import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
 import { mountDiscovery } from "../modules/discovery/discovery-router.js";
 import { mountLeads } from "../modules/leads/lead-router.js";
+import { mountDashboard } from "../modules/dashboard/dashboard-router.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
@@ -80,6 +81,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountTracker(candidate, pool);
   mountApplicationExport(candidate, pool);
   if (local) {
+    mountDashboard(candidate, pool, local.discoveryRestoreHold === true);
     mountDiscovery(candidate, pool, local.discoveryRestoreHold === true);
     mountLeads(candidate, pool);
   }
@@ -89,7 +91,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   if (local) {
     app.use("/assets", express.static(join(local.frontend, "assets"), { immutable: true, maxAge: "1y", index: false }));
     app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker",
-      "/automation", "/sources", "/freelancer", "/facebook"],
+      "/dashboard", "/automation", "/sources", "/freelancer", "/facebook"],
       (_request, response, next) => {
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Security-Policy", [

@@ -1,6 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { applicationListKey, readApplications, type Application } from "../../api/applications.ts";
+import { useSearchParams } from "react-router-dom";
+import { applicationDetailQuery, applicationListKey, readApplications, type Application } from "../../api/applications.ts";
 import { ApiError } from "../../api/candidate.ts";
 import { profileQuery } from "../../api/profile.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
@@ -30,8 +31,20 @@ export function TrackerPage() {
   const [order, setOrder] = useState<Order>({ sort: "created_at", direction: "desc" });
   const [cursors, setCursors] = useState([""]);
   const [selected, setSelected] = useState<Application>();
+  const [search, setSearch] = useSearchParams();
+  const linkedId = search.get("application") ?? "";
+  const validLink = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(linkedId);
+  const linked = useQuery({ ...applicationDetailQuery(api, linkedId), enabled: validLink && !selected });
+  const drawer = selected ?? (validLink ? linked.data?.application : undefined);
   const openedFrom = useRef<HTMLButtonElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (drawer || !restoreFocus.current) return;
+    restoreFocus.current = false;
+    if (openedFrom.current?.isConnected) openedFrom.current.focus();
+    else heading.current?.focus();
+  }, [drawer]);
   const cursor = cursors.at(-1) ?? "";
   const requestFilters = { ...filters, ...order };
   const profile = useQuery(profileQuery(api));
@@ -58,11 +71,13 @@ export function TrackerPage() {
   }
 
   function closeDrawer() {
+    restoreFocus.current = true;
     setSelected(undefined);
-    requestAnimationFrame(() => {
-      if (openedFrom.current?.isConnected) openedFrom.current.focus();
-      else heading.current?.focus();
-    });
+    if (linkedId) {
+      const next = new URLSearchParams(search);
+      next.delete("application");
+      setSearch(next, { replace: true });
+    }
   }
 
   const header = (column: SortColumn) => <th scope="col" aria-sort={order.sort === column
@@ -114,6 +129,8 @@ export function TrackerPage() {
         }}>Next page</button>
       </div>
     </div>}
-    {selected && <ApplicationDrawer key={selected.id} row={selected} format={formatter} close={closeDrawer} />}
+    {linkedId && !validLink && <p role="status">This application link is invalid.</p>}
+    {validLink && !drawer && <Feedback error={linked.error} />}
+    {drawer && <ApplicationDrawer key={drawer.id} row={drawer} format={formatter} close={closeDrawer} />}
   </main>;
 }

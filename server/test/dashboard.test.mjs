@@ -1,0 +1,137 @@
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import { test } from "node:test";
+import pg from "pg";
+import { createApp } from "../dist/http/app.js";
+
+test("dashboard reconciles local dates, source attribution, simulation and unique digest cards", {
+  skip: !process.env.OJT_DASHBOARD_FIXTURE_DB || !process.env.OJT_FIXTURE_PG_PORT,
+}, async t => {
+  const config = { host: "127.0.0.1", port: Number(process.env.OJT_FIXTURE_PG_PORT), database: process.env.OJT_DASHBOARD_FIXTURE_DB };
+  const admin = new pg.Pool({ ...config, user: "ojt_fixture" });
+  const pool = new pg.Pool({ ...config, user: "ojt_api_fixture" });
+  const owner = randomUUID(), other = randomUUID(), rule = randomUUID(), cv = randomUUID();
+  const hash = createHash("sha256").update("dashboard fixture").digest();
+  const listener = createServer().listen(0, "127.0.0.1");
+  t.after(() => Promise.all([admin.end(), pool.end(), new Promise(resolve => listener.close(resolve))]));
+  await once(listener, "listening");
+  const origin = `http://127.0.0.1:${listener.address().port}`;
+  listener.on("request", createApp({ pool, webOrigin: origin, rateStore: { retryAfter: async () => 0 },
+    local: { workspaceId: owner, frontend: ".", ready: async () => {}, gmailMode: "fixture" } }));
+  const request = query => fetch(`${origin}/api/v1/dashboard${query}`, { headers: { Origin: origin } });
+  const read = async query => {
+    const response = await request(query);
+    const body = await response.json();
+    assert.equal(response.status, 200, JSON.stringify(body));
+    return body;
+  };
+  await admin.query("insert into app.profiles(user_id,time_zone) values($1,'Asia/Manila'),($2,'Asia/Manila')", [owner, other]);
+  await admin.query("insert into app.local_workspace(workspace_id) values($1)", [owner]);
+  await admin.query("insert into app.rules(user_id,id,name,target_titles,request_digest) values($1,$2,'Dashboard',array['Intern'],$3)",
+    [owner, rule, hash]);
+  await admin.query(`insert into app.cv_versions(user_id,id,original_filename,media_type,object_key,byte_size,sha256,request_digest,
+    parse_state,extracted_text,structured_cv,parser_version) values($1::uuid,$2::uuid,'cv.pdf','application/pdf',
+    concat($1,'/cv/',$2,'/original.pdf'),1,$3,$3,'ready','Fixture','{}','fixture')`, [owner, cv, hash]);
+
+  async function source(module, adapter, simulated = false, subject = owner) {
+    const method = module === "jobs" ? "api" : "alert";
+    return (await admin.query(`insert into app.discovery_sources(user_id,adapter_id,module,platform,method,name,scope,
+      simulated,catalog_revision,reviewed_at,enabled,interval_minutes)
+      values($1,$2,$3,$3,$4,$2,'Dashboard test board',$5,repeat('a',64),now(),true,$6) returning id`,
+    [subject, adapter, module, method, simulated, method === "api" ? 60 : null])).rows[0].id;
+  }
+
+  const board = await source("jobs", "dashboard_board");
+  const second = await source("jobs", "dashboard_second_board");
+  const project = await source("freelancer", "dashboard_projects");
+  const projectsOther = await source("freelancer", "dashboard_more_projects");
+  const facebook = await source("facebook", "dashboard_group", true);
+  const foreign = await source("facebook", "dashboard_other_owner", false, other);
+  const previousDay = "2026-12-14T15:59:59.999999Z";
+  const start = "2026-12-14T16:00:00.000001Z";
+  const end = "2026-12-15T16:00:00Z";
+
+  async function job(title, at, adapters, { submitted = false, observed = false } = {}) {
+    const opportunity = (await admin.query(`insert into app.opportunities(user_id,company_normalized,role_normalized,company,title,
+      first_seen_at,last_seen_at) values($1,'dashboard',lower($2),'Dashboard',$2,$3,$3) returning id`, [owner, title, at])).rows[0].id;
+    const postings = (await admin.query(`insert into app.listing_sources(user_id,opportunity_id,platform,adapter_id,external_key,
+      company,title,description,instructions,content_sha256,first_seen_at,last_seen_at,availability)
+      select $1,$2,'employer',a,$2::uuid::text,'Dashboard',$3,'Fixture','{}',$4,$5,$5,'open'
+      from unnest($6::text[]) a returning id,adapter_id`, [owner, opportunity, title, hash, at, adapters])).rows;
+    if (observed) return;
+    return (await admin.query(`insert into app.applications(user_id,opportunity_id,company_normalized,role_normalized,rule_id,rule_version,
+      cv_version_id,selected_source_id,rule_snapshot,source_snapshot,match_evidence,score_version,match_score,workflow,created_at,applied_at,derived_status)
+      values($1,$2,'dashboard',lower($3),$4,1,$5,$6,'{}','{}','{}','fixture',80,$7,$8,$9,$10) returning id`,
+    [owner, opportunity, title, rule, cv, postings.find(posting => posting.adapter_id === adapters[0]).id,
+      submitted ? "portal_submitted" : "portal_ready", at, submitted ? at : null, submitted ? "applied" : "prospect"])).rows[0].id;
+  }
+
+  async function lead(module, title, sources, state, at = start, subject = owner) {
+    const identity = createHash("sha256").update(title).digest("hex");
+    const { rows: [{ id }] } = await admin.query(`insert into app.leads(user_id,module,identity_key,title,decision,state,
+      first_seen_at,last_seen_at,first_matched_at,action_at,follow_up_at,purge_at)
+      values($1,$2,$3,$4,'matched',$5,$6,$6,$6,$6,now()-interval '1 day',now()+interval '30 days') returning id`,
+    [subject, module, identity, title, state, at]);
+    for (const [index, source] of sources.entries()) {
+      const key = createHash("sha256").update(title + index).digest("hex");
+      await admin.query(`insert into app.lead_origins(user_id,module,lead_id,source_id,external_key,link,link_digest,content_digest,observed_at,created_at)
+        values($1,$2,$3,$4,$5,'https://fixture.example.test/', $6,$6,$7,$7)`, [subject, module, id, source, key, identity, at]);
+    }
+    return id;
+  }
+
+  const application = await job("Qualified", start, ["dashboard_board", "dashboard_second_board"], { submitted: true });
+  await job("Just observed", start, ["dashboard_board"], { observed: true });
+  await job("Yesterday", previousDay, ["dashboard_board"]);
+  await job("Next day", end, ["dashboard_board"]);
+  await job("Fixture", "2026-12-14T16:00:00.000002Z", ["fixture_linkedin"], { submitted: true });
+  const bid = await lead("freelancer", "Web project", [project, project, projectsOther], "bid_submitted");
+  const contact = await lead("facebook", "Client", [facebook], "contacted");
+  await lead("facebook", "Foreign", [foreign], "contacted", start, other);
+  await admin.query(`insert into app.discovery_runs(user_id,source_id,source_revision,run_key,status,finished_at,delivered_at,incomplete_count)
+    values($1,$2,1,'limited','partial',now(),$4,2),($1,$3,1,'empty','completed',now(),null,0)`, [owner, project, second, start]);
+
+  const day = "?date=2026-12-15";
+  const view = await read(day);
+  const currentDay = (await admin.query("select to_char(now() at time zone 'Asia/Manila','YYYY-MM-DD') as date")).rows[0].date;
+  assert.equal((await read("")).date, currentDay);
+  assert.equal(view.time_zone, "Asia/Manila");
+  assert.equal(view.counts.jobs.live.observed, 2);
+  assert.equal(view.counts.jobs.live.matched, 1);
+  assert.equal(view.counts.jobs.live.actions, 1);
+  assert.equal(view.counts.jobs.simulated.actions, 1);
+  assert.equal(view.counts.freelancer.live.matched, 1);
+  assert.equal(view.counts.freelancer.live.actions, 1);
+  assert.equal(view.counts.freelancer.live.incomplete, 2);
+  assert.equal(view.counts.freelancer.live.due, 1);
+  assert.equal(view.counts.facebook.live.actions, 0);
+  assert.equal(view.counts.facebook.simulated.actions, 1);
+  assert.equal(view.items.length, 4);
+  assert.ok(view.items.find(item => item.entity_id === contact)?.simulated);
+  assert.equal(view.items.find(item => item.entity_id === application)?.source_names.length, 2);
+  assert.equal(view.sources.find(item => item.id === project)?.coverage, "limited");
+  assert.equal(view.sources.find(item => item.id === second)?.empty_result, true);
+  assert.ok(!view.sources.some(item => item.id === foreign));
+  assert.equal((await read(`${day}&source_id=${second}`)).counts.jobs.live.observed, 1);
+  assert.equal((await read(`${day}&source_id=${project}`)).items[0].entity_id, bid);
+  assert.equal((await request(`${day}&module=facebook&source_id=${board}`)).status, 422);
+  assert.equal((await request(`${day}&source_id=${foreign}`)).status, 422);
+  assert.equal((await request("?date=2026-02-30")).status, 422);
+  const first = await read(day + "&limit=1");
+  assert.ok(first.next_cursor);
+  assert.deepEqual(first.counts, view.counts);
+  const next = await read(day + "&cursor=" + first.next_cursor);
+  assert.deepEqual([...first.items, ...next.items], view.items);
+  assert.equal((await request(day + "&module=jobs&cursor=" + first.next_cursor)).status, 400);
+  assert.equal((await request(day + "&cursor=malformed")).status, 400);
+
+  await admin.query("update app.profiles set time_zone='UTC' where user_id=$1", [owner]);
+  assert.equal((await request(day + "&cursor=" + first.next_cursor)).status, 400);
+  assert.ok((await read(day)).items.some(item => item.title === "Dashboard · Next day"));
+  assert.ok(!(await read(day)).items.some(item => item.entity_id === application));
+
+  await admin.query("update app.leads set purge_at=now()-interval '1 second' where id=$1", [contact]);
+  assert.equal((await read("?date=2026-12-14")).counts.facebook.simulated.actions, 0);
+});

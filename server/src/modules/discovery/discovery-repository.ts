@@ -24,6 +24,7 @@ type SourceRow = {
   simulated: boolean; enabled: boolean; interval_minutes: number | null; next_check_at: Date | null;
   policy_unavailable: boolean; status: RunStatus | null; reason: string | null; last_attempt_at: Date | null;
   last_success_at: Date | null; last_delivery_at: Date | null; current_success: boolean;
+  empty_result: boolean;
 };
 
 export type PageScope = { module?: Module; sourceId?: string; anchor?: string; limit: number };
@@ -32,10 +33,13 @@ const sourceFields = `s.id,s.version,s.module,s.platform,s.method,s.name,s.scope
     s.next_due_at as next_check_at,
     (s.reviewed_at > statement_timestamp() or coalesce(s.expires_at <= statement_timestamp(),false)) as policy_unavailable,
     latest.status,latest.reason,latest.started_at as last_attempt_at,observed.last_success_at,observed.last_delivery_at,
-    coalesce(observed.current_success,false) as current_success`;
+    coalesce(observed.current_success,false) as current_success,
+    coalesce(latest.empty_result,false) as empty_result`;
 const sourceActivity = `
     left join lateral (
-      select status,reason,started_at from app.discovery_runs r
+      select status,reason,started_at,
+        status='completed' and accepted_count+duplicate_count+incomplete_count+rejected_count=0
+          and s.method in ('api','html','browser') as empty_result from app.discovery_runs r
       where r.user_id=s.user_id and r.source_id=s.id and r.source_revision=s.version
       order by r.started_at desc,r.id desc limit 1
     ) latest on true
@@ -63,6 +67,11 @@ export async function listSources(db: PoolClient, scope: PageScope) {
       select p.name,p.id from app.discovery_sources p where p.id=$2
     )) order by s.name,s.id limit $3`,
   [scope.module ?? null, scope.anchor ?? null, scope.limit])).rows;
+}
+
+export async function dashboardSources(db: PoolClient) {
+  return (await db.query<SourceRow>(`select ${sourceFields} from app.discovery_sources s ${sourceActivity}
+    order by s.module,s.name,s.id`)).rows;
 }
 
 export async function readSource(db: PoolClient, id: string) {
