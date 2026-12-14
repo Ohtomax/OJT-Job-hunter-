@@ -43,7 +43,7 @@ export function TrackerPage() {
   const page = useQuery({ ...firstPageQuery, queryKey: [...listKey, requestFilters, cursor],
     queryFn: ({ signal }) => readApplications(api, requestFilters, cursor, signal) });
   const rows = page.data?.items ?? [];
-  const platforms = Array.from(new Set(["linkedin", "jobstreet", ...rows.flatMap(row => row.platforms)])).sort();
+  const platforms = Array.from(new Set(["linkedin", "jobstreet", "lever", "greenhouse", ...rows.flatMap(row => row.platforms)])).sort();
 
   async function refresh() {
     await cache.invalidateQueries({ queryKey: listKey, refetchType: "none" });

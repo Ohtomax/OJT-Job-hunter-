@@ -9,6 +9,21 @@ import { createDiscoveryWorker } from "../dist/handlers/discovery-job.js";
 
 const filters = { titles: [], locations: [], workModes: [], requiredKeywords: [], excludedKeywords: [] };
 
+test("a workspace pause prevents new discovery scheduling and claims", async () => {
+  let allowed = false;
+  const calls = [];
+  const worker = createDiscoveryWorker({
+    query: async statement => { calls.push(statement); return { rows: [] }; },
+  }, createFixtureFeeds(), undefined, async () => allowed);
+  assert.equal(await worker.schedule(), 0);
+  assert.equal(await worker.runOne(), false);
+  assert.deepEqual(calls, []);
+  allowed = true;
+  await worker.schedule();
+  await worker.runOne();
+  assert.deepEqual(calls, ["select app.schedule_discovery($1) as count", "select * from app.claim_job('discover',90)"]);
+});
+
 test("LinkedIn and JobStreet fixtures preserve methods, attribution, and mandatory instructions", async () => {
   const feeds = createFixtureFeeds();
   assert.deepEqual(feeds.map(feed => feed.platform), ["linkedin", "jobstreet"]);

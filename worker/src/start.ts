@@ -15,6 +15,10 @@ import { createClamScanner } from "./handlers/cv-document.js";
 import { createCvParseJob } from "./handlers/cv-parse-job.js";
 import { createDocumentCheckJob } from "./handlers/document-check-job.js";
 import { createFixtureFeeds } from "./adapters/fixture-feeds.js";
+import { employerSources } from "./adapters/employer-catalog.js";
+import { syncSourceCatalog } from "./adapters/source-registry.js";
+import { alertSources } from "./adapters/alert-catalog.js";
+import { createAlertIntakeWorker } from "./handlers/alert-intake-job.js";
 import { createLicensedFeeds } from "./adapters/licensed-json-feed.js";
 import { createDiscoveryWorker } from "./handlers/discovery-job.js";
 import { createQualificationWorker } from "./handlers/qualification-job.js";
@@ -34,7 +38,7 @@ import { fixtureReply } from "./handlers/reply-evidence.js";
 const environment = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
   DATABASE_CA_FILE: z.string().trim().optional(),
-  WORKER_CAPABILITY: z.enum(["parse_cv", "check_document", "storage_maintenance", "discovery", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
+  WORKER_CAPABILITY: z.enum(["parse_cv", "check_document", "storage_maintenance", "discovery", "alert_intake", "tailoring", "dispatch", "reconcile", "poll_thread", "extract_reply"]).default("parse_cv"),
   INTEGRATION_MODE: z.enum(["fixture", "sandbox", "production"]).default("fixture"),
 }).safeParse(process.env);
 if (!environment.success) {
@@ -92,7 +96,10 @@ try {
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stopping.abort());
   try {
     let perform: () => Promise<boolean>;
-    if (data.WORKER_CAPABILITY === "discovery") {
+    if (data.WORKER_CAPABILITY === "alert_intake") {
+      const path = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1" ? process.env.OJT_ALERT_INTAKE_PATH : undefined;
+      perform = path ? createAlertIntakeWorker(pool, path, alertSources()) : async () => false;
+    } else if (data.WORKER_CAPABILITY === "discovery") {
       let adapters = createFixtureFeeds(local);
       if (local && (process.env.LOCAL_LICENSED_FEEDS || data.INTEGRATION_MODE !== "fixture")) {
         adapters = process.env.LOCAL_LICENSED_FEEDS ? createLicensedFeeds(JSON.parse(process.env.LOCAL_LICENSED_FEEDS)) : [];
@@ -111,12 +118,30 @@ try {
         redis.on("error", () => {});
         await redis.connect();
       }
-      const discovery = createDiscoveryWorker(pool, adapters, redis && createRedisRateStore(redis));
+      if (local) {
+        const registered = employerSources([...adapters.map(adapter => adapter.id), "fixture_linkedin", "fixture_jobstreet"]);
+        await syncSourceCatalog(pool, [...registered, ...alertSources()]);
+        if (process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1") {
+          if (!redis) {
+            const redisUrl = readSettings(z.object({ REDIS_URL: z.string().regex(/^redis:\/\/127\.0\.0\.1:\d+$/) })).REDIS_URL;
+            redis = createClient({ url: redisUrl, disableOfflineQueue: true, socket: { connectTimeout: 2_000 } });
+            redis.on("error", () => {});
+            await redis.connect();
+          }
+          adapters.push(...registered.flatMap(entry => entry.adapter ? [entry.adapter] : []));
+        }
+      }
+      const discovery = createDiscoveryWorker(pool, adapters, redis && createRedisRateStore(redis), async () => {
+        if (!local) return true;
+        const { rows } = await pool.query<{ paused: boolean }>("select app.discovery_reads_paused() as paused");
+        return rows[0]?.paused === false;
+      });
       const qualify = createQualificationWorker(pool);
       let nextSchedule = 0;
       perform = async () => {
         if (Date.now() >= nextSchedule) {
           await discovery.schedule();
+          if (local) await pool.query("select app.schedule_discovered_cv_recheck()");
           nextSchedule = Date.now() + 60_000;
         }
         const discovered = await discovery.runOne();

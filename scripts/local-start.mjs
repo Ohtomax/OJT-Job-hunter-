@@ -69,7 +69,8 @@ async function configuration() {
     }
     modelEndpoint = model.href;
   }
-  return { port, mode, integration, modelEndpoint };
+  return { port, mode, integration, modelEndpoint, restored,
+    alertIntakePath: restored ? undefined : settings.OJT_ALERT_INTAKE_PATH };
 }
 
 function storedKey(reference, create) {
@@ -127,7 +128,7 @@ async function start() {
     if (await hasMarker("erase-pending") || await hasMarker("restore-pending")) {
       throw new Error("Workspace maintenance is incomplete. Finish the erasure procedure before retrying.");
     }
-    const { port, mode, integration, modelEndpoint } = await configuration();
+    const { port, mode, integration, modelEndpoint, restored, alertIntakePath } = await configuration();
     const origin = `http://127.0.0.1:${port}`;
     const credentials = await privateState(stateDir);
     const services = serviceSettings(credentials);
@@ -151,6 +152,7 @@ async function start() {
       const common = {
         PATH: process.env.PATH ?? "", HOME: process.env.HOME ?? "", TMPDIR: process.env.TMPDIR ?? "",
         OJT_LOCAL_WORKSPACE: "1", PORT: String(port), LOCAL_STORAGE_ORIGIN: services.storageOrigin,
+        OJT_DISCOVERY_RESTORE_HOLD: restored ? "1" : "0",
         SUPABASE_PUBLISHABLE_KEY: services.publishableKey, REDIS_URL: "redis://127.0.0.1:56379",
       };
       const { LOCAL_LICENSED_FEEDS, ...provider } = integration;
@@ -176,6 +178,7 @@ async function start() {
         const mail = ["dispatch", "poll_thread", "reconcile"].includes(capability);
         const options = mail ? provider : { INTEGRATION_MODE: provider.INTEGRATION_MODE };
         if (capability === "discovery" && LOCAL_LICENSED_FEEDS) options.LOCAL_LICENSED_FEEDS = LOCAL_LICENSED_FEEDS;
+        if (capability === "alert_intake" && alertIntakePath) options.OJT_ALERT_INTAKE_PATH = alertIntakePath;
         if (modelEndpoint && ["tailoring", "extract_reply"].includes(capability)) options.LOCAL_MODEL_ENDPOINT = modelEndpoint;
         const storage = ["parse_cv", "check_document", "storage_maintenance", "tailoring", "dispatch"].includes(capability)
           ? runtime.storage.worker : undefined;

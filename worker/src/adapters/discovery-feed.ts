@@ -31,8 +31,16 @@ export interface DiscoveryAdapter {
   id: string;
   platform: string;
   budget?: { key: string; perMinute: number };
-  fetchPage(filters: SearchFilters, cursor: string | null): Promise<{ listings: unknown[]; nextCursor: string | null }>;
+  catalogRevision?: string;
+  usesBrowser?: boolean;
+  fetchPage(filters: SearchFilters, cursor: string | null, signal?: AbortSignal, browser?: DiscoveryBrowserControl): Promise<DiscoveryPage>;
 }
+
+export type DiscoveryPage = { listings: unknown[]; nextCursor: string | null };
+export type DiscoveryBrowserControl = {
+  mode: "background" | "visible";
+  attach: (focus: () => Promise<void>) => void;
+};
 
 function safeUrl(text: string | null | undefined): string | null {
   if (!text) return null;
@@ -46,11 +54,13 @@ function safeUrl(text: string | null | undefined): string | null {
   }
 }
 
-export function normalizeListings(platform: string, inputs: unknown[]) {
+export function normalizeDiscoveryBatch(platform: string, inputs: unknown[]) {
   const accepted = new Map<string, object>();
+  let rejected = 0;
+  let duplicates = 0;
   for (const raw of inputs) {
     const parsed = listingInput.safeParse(raw);
-    if (!parsed.success) continue;
+    if (!parsed.success) { rejected += 1; continue; }
     const data = parsed.data;
     const company = normalizePhrase(data.company);
     const role = normalizePhrase(data.title);
@@ -59,7 +69,7 @@ export function normalizeListings(platform: string, inputs: unknown[]) {
     const email = recruiter.success ? recruiter.data : null;
     const portal = safeUrl(data.portal_url) ?? (data.listing_is_apply_page ? listingUrl : null);
     const id = data.listing_id?.trim();
-    if (!company || !role || (!id && !listingUrl)) continue;
+    if (!company || !role || (!id && !listingUrl)) { rejected += 1; continue; }
     const externalKey = id ? `id:${id}` : `url:${hash(listingUrl ?? "")}`;
     const source = {
       platform, external_key: externalKey, listing_url: listingUrl, company: data.company,
@@ -76,9 +86,14 @@ export function normalizeListings(platform: string, inputs: unknown[]) {
       },
       posted_at: data.posted_at ?? null, expires_at: data.expires_at ?? null, availability: data.availability,
     };
-    if (!accepted.has(externalKey)) accepted.set(externalKey, { ...source, content_hash: hash(JSON.stringify(source)) });
+    if (accepted.has(externalKey)) duplicates += 1;
+    else accepted.set(externalKey, { ...source, content_hash: hash(JSON.stringify(source)) });
   }
-  return [...accepted.values()];
+  return { observations: [...accepted.values()], duplicates, rejected };
+}
+
+export function normalizeListings(platform: string, inputs: unknown[]) {
+  return normalizeDiscoveryBatch(platform, inputs).observations;
 }
 
 function hash(input: string): string {

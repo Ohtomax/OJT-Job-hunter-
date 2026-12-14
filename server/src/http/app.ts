@@ -26,11 +26,12 @@ import { admitLocalWorkspace } from "../middleware/local-workspace.js";
 import { mountHealthProbes } from "./health.js";
 import type { ChatgptPlan } from "../integrations/chatgpt-plan.js";
 import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
+import { mountDiscovery } from "../modules/discovery/discovery-router.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate?: CandidateAuthenticator;
-  local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode };
+  local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode; discoveryRestoreHold?: boolean };
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
@@ -77,12 +78,13 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountApplicationDrawer(candidate, pool, cvStorage);
   mountTracker(candidate, pool);
   mountApplicationExport(candidate, pool);
+  if (local) mountDiscovery(candidate, pool, local.discoveryRestoreHold === true);
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);
   if (local) {
     app.use("/assets", express.static(join(local.frontend, "assets"), { immutable: true, maxAge: "1y", index: false }));
-    app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker"],
+    app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker", "/automation", "/sources"],
       (_request, response, next) => {
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Security-Policy", [

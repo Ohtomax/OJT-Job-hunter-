@@ -1,0 +1,81 @@
+import type { Pool } from "pg";
+import { z } from "zod";
+import { readAlertSpool, type AlertDelivery } from "../adapters/alert-spool.js";
+import type { SourceRegistration } from "../adapters/source-registry.js";
+import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
+
+const payload = z.object({
+  source_id: z.uuid(), source_revision: z.int().positive(),
+  receipt: z.string().regex(/^(invalid:)?[a-f\d]{64}$/), adapter_id: z.string(),
+});
+type SourceRow = { id: string; version: string; adapter_id: string };
+type Delivery = { sourceId: string; revision: string; data: AlertDelivery };
+
+export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, root: string, registered: SourceRegistration[]) {
+  const byId = new Map(registered.map(({ policy }) => [policy.id, policy]));
+  let nextCheck = 0;
+  const deliveries = new Map<string, Delivery>();
+  const index = (source: string, key: string) => `${source}:${key}`;
+
+  return async () => {
+    const sources = (await pool.query<SourceRow>("select * from app.active_alert_sources()")).rows;
+    if (!sources.length) {
+      deliveries.clear();
+      return false;
+    }
+    if (nextCheck <= Date.now()) {
+      nextCheck = Date.now() + 60_000;
+      deliveries.clear();
+      for (const source of sources) {
+        const policy = byId.get(source.adapter_id);
+        if (!policy) continue;
+        try {
+          const scan = await readAlertSpool(root, policy);
+          const keys = scan.deliveries.map(delivery => delivery.rejected ? "invalid:" + delivery.fingerprint : delivery.fingerprint);
+          const { rows } = await pool.query<{ acknowledged: string[] }>("select app.queue_alert_receipts($1,$2,$3) as acknowledged",
+            [source.id, source.version, keys]);
+          const acknowledged = new Set(rows[0]?.acknowledged ?? []);
+          for (const [i, data] of scan.deliveries.entries()) {
+            if (acknowledged.has(keys[i])) await data.acknowledge();
+            else deliveries.set(index(source.id, keys[i]), { sourceId: source.id, revision: source.version, data });
+          }
+          if (scan.overflow) console.warn("A local notification intake exceeded its pending delivery limit.");
+        } catch {
+          console.warn("A local notification source could not be read.");
+        }
+      }
+    }
+
+    const { rows } = await pool.query<JobLease & { payload: unknown }>("select * from app.claim_job('ingest_alert',90)");
+    const job = rows[0];
+    if (!job) return false;
+    const run = leaseTransaction(pool, job);
+    const details = payload.safeParse(job.payload);
+    if (!details.success) {
+      await run(db => db.query("select app.finish_job($1,$2,'invalid_alert_job',null)", [job.job_id, job.lease_token]));
+      return true;
+    }
+    const key = index(details.data.source_id, details.data.receipt);
+    const pending = deliveries.get(key);
+    const live = sources.find(source => source.id === details.data.source_id && source.version === String(details.data.source_revision));
+    if (!pending || !live || pending.revision !== live.version || pending.sourceId !== live.id) {
+      await run(db => db.query("select app.finish_job($1,$2,$3,$4)", [job.job_id, job.lease_token,
+        live ? "notification_not_ready" : null, live ? new Date(Date.now() + 65_000) : null]));
+      return true;
+    }
+    const { envelope, rejected, acknowledge } = pending.data;
+    await run(async db => {
+      const { rows } = await db.query<{ saved: boolean }>("select app.commit_alert_receipt($1,$2,$3,$4) as saved",
+        [envelope?.received_at ?? null, envelope ? 1 : 0, rejected ? 1 : 0, rejected ?? "alert_preview_unverified"]);
+      if (!rows[0]?.saved) return;
+      // Delete the handoff only after the receipt transaction commits.
+      return true;
+    }).then(async saved => {
+      if (saved) {
+        await acknowledge();
+        deliveries.delete(key);
+      }
+    });
+    return true;
+  };
+}

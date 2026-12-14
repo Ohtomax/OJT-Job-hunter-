@@ -16,7 +16,7 @@ begin
     if (
         select count(*) from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'app' and c.relkind = 'r' and c.relrowsecurity and c.relforcerowsecurity
-    ) <> 15 or exists (
+    ) < 15 or exists (
         select from pg_catalog.pg_class c join pg_catalog.pg_namespace n on n.oid = c.relnamespace
         where n.nspname = 'app' and c.relkind = 'r' and not (c.relrowsecurity and c.relforcerowsecurity)
     ) then

@@ -1,0 +1,79 @@
+import type { SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
+import { extractCareerListings } from "./static-careers.js";
+import { DiscoveryFeedError } from "./licensed-json-feed.js";
+import { openMacBrowser } from "./mac-browser.js";
+import { createSourceReader } from "./source-http.js";
+import type { SourceReader } from "./employer-board.js";
+
+type BrowserMode = "background" | "visible";
+const mime: Readonly<Record<string, string>> = {
+  document: "text/html", script: "application/javascript", stylesheet: "text/css",
+  fetch: "application/json", xhr: "application/json",
+};
+
+export async function renderCareerPage(policy: SourcePolicy, {
+  mode = "background", read = createSourceReader(), launch = openMacBrowser, signal, onWindow,
+}: {
+  mode?: BrowserMode; read?: SourceReader; launch?: typeof openMacBrowser; signal?: AbortSignal;
+  onWindow?: (focus: () => Promise<void>) => void;
+} = {}) {
+  if (policy.method !== "browser" || !policy.targets.length) throw new DiscoveryFeedError("source_destination_denied", null);
+  const target = policy.targets[0];
+  const endpoint = new URL(target.path, target.origin);
+  const deadline = AbortSignal.timeout(45_000);
+  const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  stop.throwIfAborted();
+  const { browser, close } = await launch(mode);
+  const abort = () => void close().catch(() => {});
+  stop.addEventListener("abort", abort, { once: true });
+  let requests = 0;
+  let documentRequested = false;
+  let pageClosed = false;
+  let sourceError: unknown;
+  try {
+    stop.throwIfAborted();
+    const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+    const page = await context.newPage();
+    page.on("close", () => { pageClosed = true; });
+    if (mode === "visible") onWindow?.(() => page.bringToFront());
+    context.on("page", opened => { if (opened !== page) void opened.close().catch(() => {}); });
+    await context.routeWebSocket("**/*", socket => socket.close({ code: 1008 }));
+    await context.route("**/*", async route => {
+      const request = route.request();
+      const url = new URL(request.url());
+      const type = mime[request.resourceType()];
+      const valid = request.method() === "GET" && !url.search && type
+        && policy.targets.some(target => target.origin === url.origin && target.path === url.pathname);
+      if (!valid || (request.isNavigationRequest() && (documentRequested || url.href !== endpoint.href))
+          || ++requests > 20 || stop.aborted) {
+        await route.abort();
+        return;
+      }
+      if (request.isNavigationRequest()) documentRequested = true;
+      try {
+        const body = await read(policy.targets, url, type, stop);
+        await route.fulfill({ status: 200, contentType: type, body });
+      } catch (error) {
+        sourceError ??= error;
+        await route.abort().catch(() => {});
+      }
+    });
+    await page.goto(endpoint.href, { waitUntil: "domcontentloaded", timeout: 15_000 });
+    if (await page.locator('input[type="password"]').count()) throw new DiscoveryFeedError("browser_login_required", null);
+    await page.locator(".postings-wrapper .posting, .postings-wrapper .no-openings").first()
+      .waitFor({ state: "attached", timeout: 15_000 });
+    const rendered = await page.locator(".postings-wrapper").evaluate(node => node.outerHTML.slice(0, 2_097_153));
+    if (sourceError) throw sourceError;
+    stop.throwIfAborted();
+    return extractCareerListings(policy, rendered);
+  } catch (error) {
+    if (stop.aborted) stop.throwIfAborted();
+    if (sourceError instanceof DiscoveryFeedError) throw sourceError;
+    if (pageClosed || !browser.isConnected()) throw new DiscoveryFeedError("browser_closed", null);
+    if (error instanceof DiscoveryFeedError) throw error;
+    throw new DiscoveryFeedError("browser_layout_unavailable", null);
+  } finally {
+    stop.removeEventListener("abort", abort);
+    await close();
+  }
+}

@@ -35,7 +35,7 @@ Public board endpoints are employer-specific. There is no global query across al
 
 | Method | Use | Failure behavior |
 | --- | --- | --- |
-| Structured JSON | Use Node Fetch with a bounded response stream and Zod validation. Reuse [feed limits and retry handling](../worker/src/adapters/licensed-json-feed.ts) where applicable. Give each provider its own schema. | Invalid envelope or changed structure stops that page. Never interpret an error response as zero jobs. |
+| Structured JSON | Use Node Fetch with a scoped Undici dispatcher that pins an approved resolved address. Bound the response stream and validate it with the provider's Zod schema. Reuse [feed limits and retry handling](../worker/src/adapters/licensed-json-feed.ts). | Invalid envelope or changed structure stops that page. Never interpret an error response as zero jobs. |
 | Static HTML | Fetch once. Use [Cheerio](https://cheerio.js.org/docs/intro/) for structured selectors on the returned markup. Extract one record per listing and validate required fields. | A missing expected list without a recognized empty state signals parser drift. |
 | Dynamic HTML | Use [Playwright](https://playwright.dev/docs/browser-contexts) only for a registered source requiring JavaScript. Wait for a tested list or empty state and extract bounded DOM data. Reuse the static parser with a small rendered fragment if useful. | Missing browser, blocked navigation, login, challenge or selector drift pauses that source. Keep other methods working. |
 | Local notification | Parse only the small, source-specific envelope described below. Prefer plain text. Use offline HTML parsing only when needed. | Reject unsupported messages and count incomplete previews separately. Never follow a link to fill gaps. |

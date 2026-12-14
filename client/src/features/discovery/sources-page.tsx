@@ -1,0 +1,112 @@
+import { useState, type FormEvent } from "react";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { Link } from "react-router-dom";
+import { useWorkspace } from "../../app/workspace.tsx";
+import { profileQuery } from "../../api/profile.ts";
+import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { modules, RunActivity, timeLabel, type Module, type Run } from "./automation-page.tsx";
+
+type Source = {
+  id: string; version: number; name: string; scope: string; module: Module; method: string;
+  simulated: boolean; enabled: boolean; health: string; coverage: string; reason: string | null;
+  interval_minutes: number | null; last_attempt_at: string | null; last_success_at: string | null;
+  last_delivery_at: string | null; next_check_at: string | null;
+};
+type Page<T> = { items: T[]; next_cursor: string | null };
+type SourcePage = Page<Source> & { auto_send_rules: string[] };
+
+function SourceCard({ source, autoSendRules, refresh }: {
+  source: Source; autoSendRules: string[]; refresh: () => Promise<unknown>;
+}) {
+  const api = useWorkspace();
+  const [error, setError] = useState<unknown>();
+  const [pending, setPending] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [confirmEnable, setConfirmEnable] = useState(false);
+  const runs = useQuery({
+    queryKey: ["discovery-runs", api.owner, source.id],
+    enabled: history,
+    queryFn: ({ signal }) => api.json<Page<Run>>(`/discovery/sources/${source.id}/runs`, { signal }),
+  });
+  const warn = source.module === "jobs" && autoSendRules.length > 0;
+
+  async function patch(body: { enabled: boolean } | { interval_minutes: number }) {
+    setPending(true);
+    setError(undefined);
+    try {
+      await api.json(`/discovery/sources/${source.id}`, {
+        method: "PATCH", body: { expected_version: source.version, ...body },
+      });
+      setConfirmEnable(false);
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      await refresh();
+      setPending(false);
+    }
+  }
+
+  function updateInterval(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void patch({ interval_minutes: Number(new FormData(event.currentTarget).get("interval")) });
+  }
+
+  return <Panel title={source.name}>
+    <p>{modules[source.module]} · {source.scope} · {source.method}{source.simulated && " · Simulated"}</p>
+    <p>{source.health} · {source.coverage} coverage{source.reason && <> · {source.reason.replaceAll("_", " ")}</>}</p>
+    <p>Last check {timeLabel(source.last_attempt_at)} · Last success {timeLabel(source.last_success_at)}
+      {source.method === "alert" && <> · Last delivery {timeLabel(source.last_delivery_at)}</>}
+      {source.next_check_at && <> · Next check {timeLabel(source.next_check_at)}</>}</p>
+    {warn && !source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
+      onChange={event => setConfirmEnable(event.currentTarget.checked)} />
+      I understand these Auto-Send rules may act on eligible matches: {autoSendRules.join(", ")}</label>}
+    <button type="button" disabled={pending || (warn && !source.enabled && !confirmEnable)}
+      onClick={() => void patch({ enabled: !source.enabled })}>{source.enabled ? "Pause source" : "Enable source"}</button>
+    {source.interval_minutes !== null && <form key={source.version} onSubmit={updateInterval}>
+      <label>Minutes between scans<input type="number" name="interval" min={60} max={1440} step={1}
+        defaultValue={source.interval_minutes} required /></label>
+      <button type="submit" disabled={pending}>Save interval</button>
+    </form>}
+    <button type="button" aria-expanded={history} onClick={() => setHistory(value => !value)}>
+      {history ? "Hide run history" : "Show run history"}</button>
+    <Feedback error={error} />
+    {history && <><Feedback error={runs.error} />{runs.data && <RunActivity runs={runs.data.items} />}</>}
+  </Panel>;
+}
+
+export function SourcesPage() {
+  const api = useWorkspace();
+  const [module, setModule] = useState("");
+  const profile = useQuery(profileQuery(api));
+  const sources = useInfiniteQuery({
+    queryKey: ["discovery-sources", api.owner, module],
+    initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => {
+      const query = new URLSearchParams();
+      if (module) query.set("module", module);
+      if (pageParam) query.set("cursor", pageParam);
+      return api.json<SourcePage>(`/discovery/sources?${query}`, { signal });
+    },
+    getNextPageParam: data => data.next_cursor ?? undefined,
+  });
+  const rows = sources.data?.pages.flatMap(page => page.items) ?? [];
+  const autoSendRules = sources.data?.pages[0]?.auto_send_rules ?? [];
+
+  return <main>
+    <h1>Sources</h1>
+    <p><Link to="/automation">Automation Center</Link></p>
+    {profile.data && !profile.data.active_cv_version_id && (!module || module === "jobs")
+      && <p>Activate a ready CV to match job listings. <Link to="/profile">Open Profile and CV</Link></p>}
+    <label>Module<select value={module} onChange={event => setModule(event.currentTarget.value)}>
+      <option value="">All modules</option>
+      {Object.entries(modules).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
+    </select></label>
+    <Feedback error={sources.error} />
+    {sources.isLoading && <p>Loading sources…</p>}
+    {sources.isSuccess && !rows.length && <p>No registered sources for this view.</p>}
+    {rows.map(source => <SourceCard key={source.id} source={source} autoSendRules={autoSendRules}
+      refresh={() => sources.refetch()} />)}
+    {sources.hasNextPage && <button type="button" disabled={sources.isFetchingNextPage}
+      onClick={() => void sources.fetchNextPage()}>More sources</button>}
+  </main>;
+}

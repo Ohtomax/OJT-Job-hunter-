@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import type { Pool } from "pg";
 import type { RateStore } from "@ojt-job-hunter/server/redis-rate-store";
 import { z } from "zod";
-import { normalizeListings, registeredAdapter, type DiscoveryAdapter, type SearchFilters } from "../adapters/discovery-feed.js";
+import { normalizeDiscoveryBatch, registeredAdapter, type DiscoveryAdapter, type DiscoveryBrowserControl, type DiscoveryPage, type SearchFilters } from "../adapters/discovery-feed.js";
 import { DiscoveryFeedError } from "../adapters/licensed-json-feed.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 
 const payload = z.object({
   rule_id: z.uuid(), rule_version: z.int().positive(), adapter_id: registeredAdapter,
+  run_id: z.uuid().optional(), cycle: z.int().optional(),
 });
 
 interface DiscoverLease extends JobLease { user_id: string; payload: unknown }
@@ -22,28 +23,40 @@ interface SearchRule {
 
 export function createDiscoveryWorker(
   pool: Pick<Pool, "connect" | "query">, adapters: DiscoveryAdapter[], budgetStore?: RateStore,
+  canRead: () => Promise<boolean> = async () => true,
 ) {
   const byId = new Map(adapters.map(adapter => [adapter.id, adapter]));
+  const registered = adapters.filter(adapter => adapter.catalogRevision).map(adapter => adapter.id);
+  const legacy = adapters.filter(adapter => !adapter.catalogRevision).map(adapter => adapter.id);
+  const pages = new Map<string, { page: DiscoveryPage; expires: number }>();
 
   return {
     async schedule() {
-      const choices = [...byId.keys()];
-      const { rows } = await pool.query<{ count: number }>("select app.schedule_discovery($1) as count", [choices]);
-      return rows[0]?.count ?? 0;
+      if (!await canRead()) return 0;
+      const historical = await pool.query<{ count: number }>("select app.schedule_discovery($1) as count", [legacy]);
+      const next = registered.length
+        ? await pool.query<{ count: number }>("select app.schedule_registered_discovery($1) as count", [registered])
+        : null;
+      return (historical.rows[0]?.count ?? 0) + (next?.rows[0]?.count ?? 0);
     },
     async runOne() {
+      if (!await canRead()) return false;
       const { rows } = await pool.query<DiscoverLease>("select * from app.claim_job('discover',90)");
       const job = rows[0];
       if (!job) return false;
       const run = leaseTransaction(pool, job);
-      const finish = (errorCode: string | null, seconds: number | null) => run(db => db.query(
-        "select app.finish_job($1,$2,$3,case when $4::double precision is null then null else clock_timestamp()+make_interval(secs=>$4) end)",
-        [job.job_id, job.lease_token, errorCode, seconds],
-      ));
+      const data = payload.safeParse(job.payload);
+      const runId = data.success ? data.data.run_id : undefined;
+      const finish = (errorCode: string | null, seconds: number | null) => run(async db => {
+        const next = seconds === null ? null : new Date(Date.now() + seconds * 1_000);
+        if (runId && errorCode) {
+          await db.query("select app.set_registered_discovery_failure($1,$2)", [errorCode, next]);
+        }
+        await db.query("select app.finish_job($1,$2,$3,$4)", [job.job_id, job.lease_token, errorCode, next]);
+      });
       try {
-        const data = payload.safeParse(job.payload);
         const adapter = data.success ? byId.get(data.data.adapter_id) : undefined;
-        if (!data.success || !adapter) {
+        if (!data.success || !adapter || Boolean(adapter.catalogRevision) !== Boolean(runId)) {
           await finish("discovery_adapter_unavailable", null);
           return true;
         }
@@ -60,36 +73,98 @@ export function createDiscoveryWorker(
             titles: rule.target_titles, locations: rule.locations, workModes: rule.work_modes,
             requiredKeywords: rule.required_keywords, excludedKeywords: rule.excluded_keywords,
           };
-          const searchHash = createHash("sha256").update(JSON.stringify(filters)).digest();
+          const searchHash = createHash("sha256").update(JSON.stringify(filters));
+          if (adapter.catalogRevision) searchHash.update(adapter.catalogRevision);
+          const queryDigest = searchHash.digest();
           const checkpoint = (await db.query<{ version: string; cursor_value: string | null }>(
             `select version,cursor_value from app.discovery_cursors
              where user_id=$1 and rule_id=$2 and rule_version=$3 and adapter_id=$4 and query_digest=$5`,
-            [job.user_id, params.rule_id, params.rule_version, adapter.id, searchHash],
+            [job.user_id, params.rule_id, params.rule_version, adapter.id, queryDigest],
           )).rows[0];
-          return { filters, searchHash, version: checkpoint?.version ?? null, cursor: checkpoint?.cursor_value ?? null };
+          return { filters, queryDigest, version: checkpoint?.version ?? null, cursor: checkpoint?.cursor_value ?? null };
         });
         if (!context) {
-          await finish(null, null);
+          await finish(runId ? "rule_changed" : null, null);
           return true;
+        }
+
+        if (runId) {
+          const active = await run(async db => (await db.query<{ active: boolean }>(
+            "select app.begin_registered_discovery_read($1) as active", [adapter.catalogRevision],
+          )).rows[0]?.active === true);
+          if (!active) {
+            await finish("discovery_admission_changed", null);
+            return true;
+          }
         }
 
         if (adapter.budget) {
           if (!budgetStore) throw new DiscoveryFeedError("provider_budget_unavailable", 30);
           const timeout = await budgetStore.retryAfter("discovery_provider", adapter.budget.key, adapter.budget.perMinute, 60_000);
           if (timeout > 0) {
-            await run(db => db.query("select app.defer_discovery_budget($1)", [Math.min(300, timeout)]));
+            if (runId) await finish("provider_budget_deferred", Math.min(300, timeout));
+            else await run(db => db.query("select app.defer_discovery_budget($1)", [Math.min(300, timeout)]));
             return true;
           }
         }
-        const page = await adapter.fetchPage(context.filters, context.cursor);
+        const cancellation = new AbortController();
+        let focus: (() => Promise<void>) | undefined;
+        let browser: DiscoveryBrowserControl | undefined;
+        if (runId && adapter.usesBrowser) {
+          const mode = await run(async db => (await db.query<{ mode: DiscoveryBrowserControl["mode"] | null }>(
+            "select app.prepare_registered_browser() as mode")).rows[0]?.mode);
+          if (!mode) {
+            await finish("discovery_admission_changed", null);
+            return true;
+          }
+          browser = { mode, attach: show => { focus = show; } };
+        }
+        let checking = false;
+        const timer = runId ? setInterval(() => {
+          if (checking || cancellation.signal.aborted) return;
+          checking = true;
+          void run(async db => {
+            const stop = (await db.query<{ stop: boolean }>("select app.registered_discovery_cancelled() as stop")).rows[0]?.stop;
+            const show = !stop && focus && (await db.query<{ show: boolean }>(
+              "select app.consume_registered_browser_focus() as show")).rows[0]?.show;
+            return { stop, show };
+          })
+            .then(async ({ stop, show }) => {
+              if (stop) cancellation.abort();
+              else if (show) await focus?.().catch(() => {});
+            }, () => cancellation.abort())
+            .finally(() => { checking = false; });
+        }, 350) : null;
+        let page: DiscoveryPage;
+        try {
+          const key = JSON.stringify([adapter.id, adapter.catalogRevision, params.cycle, context.queryDigest.toString("hex"), context.cursor]);
+          const previous = runId && !browser ? pages.get(key) : undefined;
+          page = previous && previous.expires > Date.now() ? previous.page
+            : await adapter.fetchPage(context.filters, context.cursor, cancellation.signal, browser);
+          cancellation.signal.throwIfAborted();
+          if (runId && !browser) {
+            pages.set(key, { page, expires: Date.now() + 60_000 });
+            if (pages.size > 8) pages.delete(pages.keys().next().value!);
+          }
+        } finally {
+          if (timer) clearInterval(timer);
+        }
         if (page.nextCursor && page.nextCursor === context.cursor) throw new DiscoveryFeedError("invalid_feed_cursor", null);
-        const observations = normalizeListings(adapter.platform, page.listings);
-        await run(db => db.query(
-          "select app.apply_discovery_page($1,$2,$3,$4::jsonb)",
-          [context.searchHash, context.version, page.nextCursor, JSON.stringify(observations)],
-        ));
+        if (page.listings.length > 100) throw new DiscoveryFeedError("feed_page_too_large", null);
+        const { observations, duplicates, rejected } = normalizeDiscoveryBatch(adapter.platform, page.listings);
+        const args = [context.queryDigest, context.version, page.nextCursor, JSON.stringify(observations)];
+        if (runId) {
+          const saved = await run(async db => (await db.query<{ saved: boolean }>(
+            "select app.apply_registered_discovery_page($1,$2,$3,$4::jsonb,$5,$6) as saved",
+            [...args, duplicates, rejected],
+          )).rows[0]?.saved === true);
+          if (!saved) await finish("discovery_admission_changed", null);
+        } else {
+          await run(db => db.query("select app.apply_discovery_page($1,$2,$3,$4::jsonb)", args));
+        }
       } catch (error) {
         if (error instanceof DiscoveryFeedError) await finish(error.code, error.retrySeconds);
+        else if (error instanceof DOMException && error.name === "AbortError") await finish("discovery_cancelled", null);
         else await finish("discovery_retry", 30);
       }
       return true;

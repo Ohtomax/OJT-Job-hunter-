@@ -26,7 +26,7 @@ export class DiscoveryFeedError extends Error {
   constructor(readonly code: string, readonly retrySeconds: number | null) { super(code); }
 }
 
-function retryAfter(value: string | null): number {
+export function retryAfter(value: string | null): number {
   if (!value) return 60;
   const seconds = /^\d+$/.test(value) ? Number(value) : Math.ceil((Date.parse(value) - Date.now()) / 1000);
   return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : 60;

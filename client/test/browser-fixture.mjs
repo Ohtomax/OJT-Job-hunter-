@@ -8,7 +8,7 @@ import { createServer } from "vite";
 
 export const browserOptions = { skip: !process.env.OJT_FIXTURE_BROWSER, timeout: 60_000 };
 
-export async function startBrowserFixture(test, api, middleware) {
+export async function startBrowserFixture(test, api, middleware, { local = false } = {}) {
   const cacheDir = await mkdtemp(join(tmpdir(), "ojt-vite-test-"));
   let server;
   test.after(async () => {
@@ -21,6 +21,7 @@ export async function startBrowserFixture(test, api, middleware) {
     server: { host: "127.0.0.1", port: 0, hmr: false, watch: null },
     plugins: middleware ? [{ name: "fixture-http", configureServer(vite) { vite.middlewares.use(middleware); } }] : [],
     define: {
+      "import.meta.env.VITE_WORKSPACE_MODE": JSON.stringify(local ? "local" : ""),
       "import.meta.env.VITE_SUPABASE_URL": "window.location.origin",
       "import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY": JSON.stringify("synthetic-test-publishable-key"),
       "import.meta.env.VITE_API_BASE_URL": "window.location.origin + '/api/v1'",

@@ -1,0 +1,74 @@
+# Implementation plan for automated discovery
+
+**15 December 2026 · Pending explicit approval**
+
+This plan covers all 27 open tasks in [TASKS.md](TASKS.md#automated-discovery-roadmap) and reviews the existing 55 checked tasks. Approval of this plan would authorize implementation in dependency order, starting with DISC-01. Provider access, Git commits and pushes retain their separate authorization requirements.
+
+## Baseline audit
+
+The worktree was clean at `d346472`. The two commits ahead of the local `origin/main` reference change Markdown only. The discovery expansion, Freelancer Hunter, Facebook Client Hunter and Automation Center are specified and still open.
+
+| Checked tasks | Implementation and evidence reviewed | Baseline finding |
+| --- | --- | --- |
+| Phase 0, 0.1–0.7 | [Configuration and local scripts](../scripts), [database migrations](../supabase/migrations), [SQL fixtures](../supabase/tests) | Found database ownership, canonical identity, job claims, RLS and private Storage boundaries. Database-backed evidence needs a fresh run. |
+| Phase 1, 1.1–1.8 | [Express route wiring](../server/src/http/app.ts), [middleware](../server/src/middleware), [profile and Gmail modules](../server/src/modules) | Found baseline profile, admission, health and mail integration. Historical sign-in tasks apply to the original runtime. The local launcher serves the single-workspace flow. |
+| Phase 2, 2.1–2.17 | [Application and CV modules](../server/src/modules), [worker handlers](../worker/src/handlers), [domain rules](../packages/domain/src) | Found CV and rule management, synthetic LinkedIn and JobStreet, licensed feed discovery, application review, mail handling, tracker and exports. Fixture adapter, qualification and input validation tests ran. |
+| Phase 3, 3.1–3.8 | [Client routes](../client/src/app/main.tsx), [browser tests](../client/test) | Found profile, approval, rules, portal, tracker and connection views. Browser fixtures exercised review, optional drafting, portal confirmation, tracker editing and export. |
+| DOC-01–DOC-09 | [Document contract](OJT_DOCUMENTS_PROPOSAL.md), [document module](../server/src/modules/documents), [document SQL tests](../supabase/tests/candidate_documents.sql) | Found private library, revision pinning and required review. The replacement-and-approval browser case passed. Storage, scanner and dispatch acceptance rely on the recorded historical run until rerun in a fixture. |
+| LOCAL-01–LOCAL-06 | [Launcher](../scripts/local-start.mjs), [workspace migration](../supabase/migrations/20261210000100_local_workspace.sql), [local acceptance suite](../scripts/local-acceptance.test.mjs) | Found local startup, persistent services and restore handling. The reference run in the operations guide is historical. |
+
+**Checks on this checkout.** Node 24.24.0 and npm 11.21.3. Domain, server, worker and client builds passed, including TypeScript checks. Vite emitted dependency warnings about module directives. Eight selected server and worker cases passed. Five database-dependent cases in that selection skipped. Eight browser cases passed using local Chrome and mocked APIs. The Docker daemon was unreachable and no PostgreSQL fixture was configured, so the full local acceptance suite remains unverified on this checkout. The package manifests expose no lint command.
+
+## Gaps to resolve under the proposed plan
+
+| Gap or risk | Proposed resolution and owning task |
+| --- | --- |
+| The [scheduler](../supabase/migrations/20261205000100_discovery_feed_checkpoints.sql) accepts at most 20 adapters per call, uses hourly rule cycles and has no source revision, run status or workspace pause. | DISC-02 and JOB-01 add bounded due scheduling and bind each job to the run, rule, source revision and cursor. Share provider reads only for equivalent queries and commit each rule's evidence under its own version check. Keep legacy fixture and licensed feed formats. Workspace pause stops new discovery reads, including legacy reads. Per-source disable rejects its in-flight commit. A workspace pause lets an already admitted page finish. |
+| The [licensed adapter](../worker/src/adapters/licensed-json-feed.ts) bounds requests and rejects redirects. Its URL origin check does not verify the resolved destination at connection time. | JOB-01 enforces the approved public destination through connection establishment, plus origin and route checks, request budgets and cancellation. Verify forbidden addresses, mixed DNS answers, redirects and provider throttling with synthetic transports. WEB-02 independently verifies the browser network boundary and keeps the browser adapter disabled if it cannot enforce it. |
+| [CV activation](../supabase/migrations/20261204001200_parse_and_activate_cvs.sql) updates the profile. It does not schedule evaluation of previously observed jobs. | JOB-04 adds bounded re-evaluation keyed by the activated CV and current rules. ALERT-03 feeds this path only when an alert has sufficient evidence. Preserve pinned application versions and never derive a recipient from an alert. |
+| The portal queue supports copying. The contract requires both confined automation and a handoff in the same visible window. | WEB-03 verifies supported form behavior and an explicit release of browser control. Stop before submission, declarations or uploads. If the window cannot be safely handed over, present the copy workflow. Node Playwright stays in the local worker runtime. |
+| Alert delivery, parser availability and verified coverage are separate. The proposed local rule has no working producer or sample deliveries in this repository. | ALERT-01 tests automatic delivery in an isolated local fixture and documents whether the installed client can supply trusted source context. Record F1 and FB-01 by source. A synthetic receipt can verify processing. Only permitted real delivery can verify live coverage. |
+| Removing suppression content can also remove the link used to deduplicate a later delivery. Dashboard counts require stable identities even across repeats. | LEAD-01 records the minimum permitted digests of previously recognized identities, including the canonical-link digest when needed, until expiry. Erase source links and draft content on suppression. Deduplicate digest cards against current retained records, and reflect deletes and expiry in the associated projections. |
+| Phase 4 contains earlier wording that directs a push after each task. The current request requires explicit authorization. | Apply the current Git instructions to all new work. Update the historical wording with verified roadmap progress after approval. |
+
+## Task sequence
+
+| Task | Implementation and acceptance focus |
+| --- | --- |
+| DISC-01 | Register validated source policy and synthetic examples. Test missing or expired rights, conflicting IDs, invalid destinations and restore behavior. |
+| DISC-02 | Add forward migrations for settings, sources and runs. Test ownership, grants, due indexes, stale writes, cancellation, pause persistence and migration of an existing fixture workspace. |
+| DISC-03 | Wire Sources and Automation Center through Express and React. Verify versioned controls, status labels, keyboard use, ownership and the existing Auto-Send warning. |
+| JOB-01 | Extend the PostgreSQL scheduler, lease and budget path. Test fairness beyond 20 sources, cursor replay, connection checks, caps, recovery after sleep and independent failures. |
+| JOB-02 | Add the Lever adapter and reviewed employer entries. Verify pagination, region, IDs and missing metadata with fixtures, then record one permitted read with dispatch off. |
+| JOB-03 | Add the Greenhouse adapter. Verify bounded snapshots over 100 entries, changed snapshots, absolute URLs and unknown posting dates. Record one permitted read independently. |
+| JOB-04 | Connect new observations to existing CV and canonical application rules. Add source filters and attribution. Test duplicate boards, CV activation, eligibility changes, uncertain answers and OJT review. |
+| WEB-01 | Add Cheerio for a reviewed static source. Test known empty markup, parser drift, link safety and extraction limits. |
+| WEB-02 | Add confined Playwright rendering for approved dynamic content. Exercise network restrictions, deadlines, cancellation, missing browser and cleanup using local fixtures. |
+| WEB-03 | Add candidate-initiated assisted review for a tested form. Exercise preview and version changes, unsafe forms, expiry and manual fallback. |
+| WEB-04 | Wire Background, Visible and Show Browser to the active run. Test focus, display failure, deferred mode selection, cleanup and Stop racing with commit on the host desktop. |
+| ALERT-01 | Verify an automatic, scoped local notification handoff and document which source channels provide sufficient text, identity and a safe link. |
+| ALERT-02 | Add the scoped intake job, secure local input validation, atomic receipt and acknowledgement. Test spoofed or unsafe files, replay, expiry, restore and rejected deliveries. |
+| ALERT-03 | Implement LinkedIn and JobStreet job alert parsing. Cover complete, incomplete and generic alerts, later enrichment and existing qualification rules. |
+| LEAD-01 | Add separate lead preferences, records and source references. Enforce owner and module boundaries, versioned review, suppression, deletion and retention. Test against a disposable workspace. |
+| LEAD-02 | Implement evidence-based filters, ranking and local drafts. Test unknown values, filter changes, inference fallback and preservation of user edits. |
+| F1 | Establish Freelancer newsletter feasibility and distinguish verified deliveries from fixture events and in-site alerts. |
+| F2 | Split digests into validated projects. Exclude contests and closed listings and deduplicate repeated IDs. |
+| F3 | Verify skills, age, currency and fixed versus hourly filtering, including project 40865906 as a historical fixture. |
+| F4 | Build recommendations, drafts and bid tracking. Verify editable proposals, recorded actions, outcomes and reminders. |
+| F5 | Replay project receipts after restart and verify one digest card per match. Check the boundary with site access, mail and OJT documents. |
+| FB-01 | Verify group-by-group permitted intake and distinguish absent, insufficient and usable previews. |
+| FB-02 | Exercise English, Filipino and Taglish buyer intent, ambiguous requests, promotions, duplicates and contact instructions. |
+| FB-03 | Deliver group sources, client recommendations, draft review and tracking. Verify retention, suppression, accessibility and operation during an unrelated source outage. |
+| DASH-01 | Add the dashboard and local digest. Verify date boundaries, source filters, unique counts, drill-down, stale status, keyboard navigation and recovery after returning to the page. |
+| QA-01 | Re-run relevant FR-01 through FR-20 acceptance with the complete local application. Verify database isolation, existing workflows and the match freshness and dashboard latency targets. |
+| QA-02 | Publish the verified local setup and per-source readiness. Rehearse pausing and restoring on fixture data. Audit every document under `docs/` and reconcile the task checklist against recorded evidence. |
+
+Follow the phase dependencies in the roadmap. If an external source is unavailable, continue unrelated approved tasks and leave any criterion that depends on unavailable evidence open. Verify employer terms and scope before live reads. Live alert checks require a permitted delivery path that is already available without credential or account changes. Browser form assistance requires separate permission for a real form. Use disposable synthetic data for lifecycle and retention tests.
+
+## Verification and Git
+
+1. Reproduce the gap with a failing acceptance case where applicable. Reuse the existing router, worker, SQL and browser fixtures. Add coverage for new state, boundaries and regression cases.
+2. For each task, compare the diff to its functional requirements, API, schema, trust boundaries and system flow. Run applicable tests, TypeScript checks and affected workspace builds. Run lint when the repo supplies a command. Check `git diff --check` and review the full task diff for unintended changes and sensitive information.
+3. Record exact commands, results, skips, environment and source coverage in the roadmap or the owning documentation. Resolve failures before marking a task complete. Use an isolated, already provisioned fixture for PostgreSQL, Redis, Storage and scanner acceptance. If one is unavailable, report the affected checks as pending.
+4. If authorized, put one verified task in each Conventional Commit. Repeat verification on the staged diff before committing and on the intended revision and branch before pushing. Keep the two existing local commits visible in the Git status report. Obtain explicit authorization before including any commits in a push.
+5. Finish with a full documentation and regression audit, recorded measurements and the final Git status. Hold scope, requirement or architectural changes for approval.

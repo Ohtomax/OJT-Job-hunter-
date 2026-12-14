@@ -11,6 +11,7 @@
     "./token-envelope": "./dist/modules/gmail/token-envelope.js",
     "./cv-orphan-sweep": "./dist/modules/cv/cv-orphan-sweep.js",
     "./redis-rate-store": "./dist/integrations/redis-rate-store.js",
+    "./source-catalog": "./dist/integrations/source-catalog.js",
     "./local-services": "./dist/integrations/local-services.js"
   },
   "scripts": {

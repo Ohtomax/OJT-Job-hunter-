@@ -10,6 +10,8 @@ import { ApprovalPage } from "../features/queues/approval-page.tsx";
 import { PortalPage } from "../features/queues/portal-page.tsx";
 import { RulesPage } from "../features/rules/rules-page.tsx";
 import { TrackerPage } from "../features/tracker/tracker-page.tsx";
+import { AutomationPage } from "../features/discovery/automation-page.tsx";
+import { SourcesPage } from "../features/discovery/sources-page.tsx";
 import { Workspace } from "./workspace.tsx";
 import "./styles.css";
 
@@ -171,6 +173,8 @@ if (authUrl && publicKey && apiBase && import.meta.env.VITE_WORKSPACE_MODE !== "
   root.render(<BrowserRouter><Routes>
     <Route element={<Workspace base="/api/v1" />}>
       {workspaceRoutes}
+      <Route path="/automation" element={<AutomationPage />} />
+      <Route path="/sources" element={<SourcesPage />} />
     </Route>
     <Route path="*" element={<Navigate to="/profile" replace />} />
   </Routes></BrowserRouter>);
