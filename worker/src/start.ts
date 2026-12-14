@@ -98,7 +98,15 @@ try {
     let perform: () => Promise<boolean>;
     if (data.WORKER_CAPABILITY === "alert_intake") {
       const path = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1" ? process.env.OJT_ALERT_INTAKE_PATH : undefined;
-      perform = path ? createAlertIntakeWorker(pool, path, alertSources()) : async () => false;
+      const intake = path ? createAlertIntakeWorker(pool, path, alertSources()) : async () => false;
+      let nextCleanup = 0;
+      perform = async () => {
+        if (local && Date.now() >= nextCleanup) {
+          nextCleanup = Date.now() + 60_000;
+          await pool.query("select app.purge_expired_job_alert_previews(),app.purge_expired_leads()");
+        }
+        return intake();
+      };
     } else if (data.WORKER_CAPABILITY === "discovery") {
       let adapters = createFixtureFeeds(local);
       if (local && (process.env.LOCAL_LICENSED_FEEDS || data.INTEGRATION_MODE !== "fixture")) {

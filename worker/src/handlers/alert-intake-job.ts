@@ -27,7 +27,6 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
     }
     if (nextCheck <= Date.now()) {
       nextCheck = Date.now() + 60_000;
-      await pool.query("select app.purge_expired_job_alert_previews()");
       deliveries.clear();
       for (const source of sources) {
         const policy = byId.get(source.adapter_id);

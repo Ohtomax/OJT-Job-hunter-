@@ -27,6 +27,7 @@ import { mountHealthProbes } from "./health.js";
 import type { ChatgptPlan } from "../integrations/chatgpt-plan.js";
 import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
 import { mountDiscovery } from "../modules/discovery/discovery-router.js";
+import { mountLeads } from "../modules/leads/lead-router.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
@@ -78,7 +79,10 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountApplicationDrawer(candidate, pool, cvStorage);
   mountTracker(candidate, pool);
   mountApplicationExport(candidate, pool);
-  if (local) mountDiscovery(candidate, pool, local.discoveryRestoreHold === true);
+  if (local) {
+    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true);
+    mountLeads(candidate, pool);
+  }
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
   api.use(candidate);
   app.use("/api/v1", api);

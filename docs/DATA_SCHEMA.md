@@ -247,7 +247,7 @@ Index `(service_auth_uid, bucket_id, object_key, operation, expires_at)` and `(e
 
 ## Proposed discovery data
 
-**Pending migration approval.** These additions follow the [column conventions](#column-conventions) and [privilege model](#row-level-security-and-privileges). Every new table is an owned row with forced RLS. Use the mutable convention for settings, previews, leads and their source references. Maintain the existing application identity, approved revisions, dispatch uniqueness and Gmail thread ownership. Existing rows need no invented source, action or match date.
+Automation settings, source and run records, job alert previews and lead records follow the [column conventions](#column-conventions) and [privilege model](#row-level-security-and-privileges). Workspace and module form the lead preferences key. These tables force RLS. The existing application identity, approved revisions, dispatch uniqueness and Gmail thread ownership remain in their original tables. See the roadmap for activation and verification status. [Task evidence](TASKS.md#automated-discovery-roadmap)
 
 | Relation | Key and purpose | Required constraints and indexes |
 | --- | --- | --- |
