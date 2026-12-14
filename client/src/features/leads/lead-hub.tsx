@@ -10,6 +10,7 @@ type TrackingState = "new" | "saved" | "dismissed" | "do_not_contact" | "bid_sub
 type Lead = {
   id: string; version: number; title?: string; state: TrackingState; decision?: string; availability?: string;
   first_matched_at?: string | null; action_at?: string | null; follow_up_at?: string | null;
+  expires_at?: string | null;
   budget?: { currency: string; basis: "fixed" | "hourly" | null; min: string; max: string } | null;
   link?: string | null; excerpt?: string | null; match_reasons?: string[]; review_flags?: string[];
   contact_instruction?: string | null;
@@ -42,6 +43,8 @@ function LeadDetail({ id, module, close }: { id: string; module: Module; close: 
   const [notice, setNotice] = useState("");
   const lead = query.data;
   const buyerAction = module === "freelancer" ? "bid_submitted" : "contacted";
+  const draftLabel = module === "freelancer" ? "Bid proposal"
+    : lead?.contact_instruction === "public_reply" ? "Public comment draft" : "Response draft";
 
   async function change(patch: Record<string, unknown>, remove = false) {
     if (!lead) return;
@@ -84,11 +87,13 @@ function LeadDetail({ id, module, close }: { id: string; module: Module; close: 
       {lead.excerpt && <p>{lead.excerpt}</p>}
       {!!lead.match_reasons?.length && <ul aria-label="Match evidence">{lead.match_reasons.map(reason => <li key={reason}>{reason}</li>)}</ul>}
       {!!lead.review_flags?.length && <p>Review needed · {lead.review_flags.map(value => value.replaceAll("_", " ")).join(", ")}</p>}
+      {lead.contact_instruction === "public_reply" && <p>The requester asks for a public comment.</p>}
+      {lead.contact_instruction === "blocked" && <p>Contact instructions need review before replying.</p>}
       {lead.link && <p><a href={lead.link} target="_blank" rel="noreferrer">{module === "freelancer" ? "Open original project" : "Open original post"}</a></p>}
       {lead.decision === "matched" && !terminal.has(lead.state) && lead.contact_instruction !== "blocked"
         && <form key={lead.version} onSubmit={saveDraft}>
         {lead.draft?.needs_review && <p>The request changed. Review your draft before using it.</p>}
-        <label htmlFor="lead-draft">{module === "freelancer" ? "Bid proposal" : "Response draft"}</label>
+        <label htmlFor="lead-draft">{draftLabel}</label>
         <textarea id="lead-draft" name="draft" rows={5} maxLength={4000} defaultValue={lead.draft?.text ?? ""} />
         <div className="actions">
           <button type="submit" disabled={busy}>Save draft</button>
@@ -146,15 +151,18 @@ export function LeadHub({ module }: { module: Module }) {
     initialPageParam: "", getNextPageParam: page => page.next_cursor ?? undefined,
     queryFn: ({ pageParam, signal }) => {
       const filters = new URLSearchParams({ module, limit: "25" });
-      if (view !== "tracker") filters.set("decision", "matched");
+      if (view === "drafts" || (project && view === "matches")) filters.set("decision", "matched");
       if (search) filters.set("q", search);
       if (pageParam) filters.set("cursor", pageParam);
       return api.json<LeadPage>(`/leads?${filters}`, { signal });
     },
     refetchOnWindowFocus: "always", refetchInterval: 60_000,
   });
-  const rows = query.data?.pages.flatMap(page => page.items).filter(lead => view === "tracker"
-    ? lead.state !== "new" : lead.state === "new" || lead.state === "saved") ?? [];
+  const rows = query.data?.pages.flatMap(page => page.items).filter(lead => {
+    if (view === "tracker") return lead.state !== "new";
+    return (lead.state === "new" || lead.state === "saved") && lead.decision !== "excluded" && lead.availability !== "closed"
+      && (!lead.expires_at || Date.parse(lead.expires_at) > Date.now());
+  }) ?? [];
 
   return <main>
     <h1>{project ? "Freelancer Hunter" : "Facebook Client Hunter"}</h1>
@@ -171,7 +179,8 @@ export function LeadHub({ module }: { module: Module }) {
       {query.isSuccess && !rows.length && <p>No leads in this view.</p>}
       {rows.length > 0 && <ul>{rows.map(lead => <li key={lead.id}>
         <Link to={`?view=${view}&lead=${lead.id}`}>{lead.title ?? "Suppressed lead"}</Link>
-        {" · "}{labels[lead.state]}{lead.title && <> · {formatBudget(lead.budget)}</>}
+        {" · "}{lead.decision === "review" && lead.state === "new" ? "Review needed" : labels[lead.state]}
+        {lead.title && <> · {formatBudget(lead.budget)}</>}
         {lead.follow_up_at && <> · Follow-up {timeLabel(lead.follow_up_at)}</>}
       </li>)}</ul>}
       {query.hasNextPage && <button type="button" disabled={query.isFetchingNextPage}

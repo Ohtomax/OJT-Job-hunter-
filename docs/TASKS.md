@@ -149,7 +149,7 @@ A source without approved access or usable delivery remains disabled. Record the
 
 - [x] **FB-01. Qualify each group source.** Added group-specific notification and direct-link validation. **Evidence** Catalog and fixture tests passed for a generic notification, a usable preview, and rejection of a post from another group. Live groups remain unverified and unconfigured. No group pages were fetched.
 - [x] **FB-02. Detect website requests.** Added local previews, Taglish buyer evidence and contact checks. **Evidence** English and Taglish cases and a PostgreSQL handoff verified a public reply draft, an exact PHP amount with unknown billing basis, and two distinct posts where the repeated normalized excerpt was held for review. Seller, employment and ambiguity fixtures passed. Conflicting contact directions prevented drafting and the network tripwire observed zero group requests.
-- [ ] **FB-03. Build group and client views.** Show group coverage, potential buyers, appropriate draft type, tracked actions and follow-ups. Test suppression, deletion, keyboard controls and independent operation during a Freelancer outage. Confirm no group browsing, Messenger access or automatic messaging.
+- [x] **FB-03. Build group and client views.** Added Group Sources, Potential Clients, Message Drafts and Client Tracker. **Evidence** Chrome verified opening a public-comment draft by keyboard, recording contact manually and suppressing the post and draft. The fixture served only the Facebook module and required no Freelancer requests. Shared browser and lead-workspace cases cover follow-ups and deletion. No group browsing or message transport was added.
 
 ### Phase 12 — Dashboard and acceptance
 

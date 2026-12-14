@@ -177,6 +177,7 @@ if (authUrl && publicKey && apiBase && import.meta.env.VITE_WORKSPACE_MODE !== "
       <Route path="/automation" element={<AutomationPage />} />
       <Route path="/sources" element={<SourcesPage />} />
       <Route path="/freelancer" element={<LeadHub module="freelancer" />} />
+      <Route path="/facebook" element={<LeadHub module="facebook" />} />
     </Route>
     <Route path="*" element={<Navigate to="/profile" replace />} />
   </Routes></BrowserRouter>);

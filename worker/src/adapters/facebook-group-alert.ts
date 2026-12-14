@@ -54,6 +54,7 @@ export function parseFacebookGroupAlert(policy: SourcePolicy, envelope: AlertEnv
   const { preview } = result;
   const excerpt = preview.excerpt.replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "[address omitted]")
     .replace(/(?:\+63\s?)?\b09\d{9}\b/g, "[number omitted]");
+  const title = excerpt.split(/\n|[!?]|\.(?=\s|$)/)[0].trim().slice(0, 100) || "Facebook group request";
   const publicReply = publicOnly.test(excerpt);
   const privateReply = invitePrivate.test(excerpt);
   const contact = privateReply && (publicReply || noPrivate.test(excerpt)) ? "blocked"
@@ -63,7 +64,7 @@ export function parseFacebookGroupAlert(policy: SourcePolicy, envelope: AlertEnv
   return {
     entries: [sealLeadItem({
       identity_key: leadDigest(`facebook:${policy.alert_channel!.group}:${preview.postId}`),
-      stable_id: true, link: preview.link, title: "Facebook group request",
+      stable_id: true, link: preview.link, title,
       excerpt, skills: [], contact_instruction: contact,
       availability: "unknown", posted_at: knownDate(preview.posted), ...advertisedBudget(boundedBudget),
     })],
