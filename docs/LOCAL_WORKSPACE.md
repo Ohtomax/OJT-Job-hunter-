@@ -53,6 +53,17 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 
 During backup, stop the local handoff producer as well as the workers. Keep any temporary intake directory, browser state and raw deliveries out of backup archives. After restore, keep the producer paused and clear expired private data before resuming. Apply the existing restore hold to all proposed adapters. On workspace erasure, include any pending handoff data in the confirmed procedure. The user's original mail and social accounts remain outside the workspace.
 
+### Where the browser appears
+
+After implementation, open `http://127.0.0.1:3000/automation` using the configured port. The [Automation Center](SPECIFICATION.md#automation-center) belongs to the local web app. A visible Playwright session opens in a separate window on the Mac running the worker. You can close the IDE if the launcher is running independently. Closing the terminal hosting the launcher can stop the services.
+
+| What you see | What to check |
+| --- | --- |
+| Progress with no window | API, Cheerio and notification jobs have no window. For Playwright, check the active mode. Selecting Visible affects future launches. |
+| Visible selected but no scan yet | Check the next scheduled browser source and whether the desktop is available. Show Browser can focus an existing visible scan only. |
+| Automation paused but mail is still running | Discovery controls leave previously queued applications and reply polling alone. Use Job Hunter controls for those actions. |
+| A form needs assistance | Start from the reviewed portal draft. If the browser is busy or unavailable, use the existing copy tools. |
+
 ## Backup and restore
 
 Stop the launcher with **Ctrl+C** and wait for its containers to stop. Back up into a new owner-only directory outside the workspace.

@@ -289,7 +289,7 @@ Workers claim jobs with expiring leases and a unique claim token. Fenced commits
 
 ## 9. Proposed automatic discovery
 
-**Pending approval.** Sections 9–12 extend the existing workspace. The [automation engine](AUTOMATION_ENGINE.md) defines trusted sources, acquisition limits and recovery. [FR-12 through FR-19](SPECIFICATION.md#proposed-discovery-requirements) define what the user sees.
+**Pending approval.** Sections 9–13 extend the existing workspace. The [automation engine](AUTOMATION_ENGINE.md) defines trusted sources, acquisition limits and recovery. [FR-12 through FR-20](SPECIFICATION.md#proposed-discovery-requirements) define what the user sees.
 
 ```mermaid
 flowchart TD
@@ -347,3 +347,12 @@ Open the dashboard for the profile's current day, optionally changing date, modu
 | Throttling or offline computer | Defer with a next attempt time. Other sources continue within their budgets. |
 | Two workers process one delivery | One receipt commits, one lead or job per stable identity, one digest card per first match. |
 | Restored backup | Keep all live sources, notification intake, browser sessions and outbound actions paused. Expire retained items, verify owner and check prior delivery evidence before resuming. |
+
+## 13. Automation Center controls
+
+1. Open **Automation Center** from the local dashboard. Read the saved preference and current run status independently. Closing the tab stops UI refreshes only. Reopening it reads the latest committed state.
+2. Select **Visible** or **Background**. Save with the displayed settings version. Show the new preference after success and keep the active run's actual mode visible. On a conflict, reload settings before retrying.
+3. Choose **Show Browser** for a visible scan. Focus only its existing local window. A request arriving after that run ends must never open another window or trigger a new scan. For headless work, offer to change the next launch instead.
+4. Choose **Pause discovery** to prevent new intake. Show **Pausing** while admitted reads finish, then **Paused**. Resume from durable progress without changing individual source settings. Pause survives a restart.
+5. To interrupt just one active scan, choose **Stop run**. Display **Stopping** until cleanup is confirmed. If the run finished first, show its actual result. Preserve prior committed pages and leave other sources, queued applications and assisted sessions alone.
+6. Launch **Assisted** from an eligible portal draft using the [review workflow](#11-assisted-portal-review). Returning to the dashboard or showing a browser window never confirms an application.

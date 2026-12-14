@@ -91,26 +91,26 @@ Write and run failing acceptance tests against the current behavior before each 
 
 **Proposed 15 December 2026.** Documentation is ready for review. Stop before implementation and obtain explicit approval for named tasks or a phase. The first recommended approval is **Phase 5, DISC-01 through DISC-03**. This covers the source catalog, persistence and safe controls against fixtures. The first usable live job search follows in Phase 6. Approval of a task does not grant platform permission, change account settings, authorize an external send or authorize deployment.
 
-The [engine](AUTOMATION_ENGINE.md) owns provider rules, the [product specification](SPECIFICATION.md#proposed-discovery-requirements) defines FR-12 through FR-19, the [schema](DATA_SCHEMA.md#proposed-discovery-data) owns data constraints, and [system flows](SYSTEM_FLOW.md#9-proposed-automatic-discovery) specify replay and recovery. Preserve the existing [document review contract](OJT_DOCUMENTS_PROPOSAL.md). All boxes below remain open until their stated evidence is recorded.
+The [engine](AUTOMATION_ENGINE.md) owns provider rules, the [product specification](SPECIFICATION.md#proposed-discovery-requirements) defines FR-12 through FR-20, the [schema](DATA_SCHEMA.md#proposed-discovery-data) owns data constraints, and [system flows](SYSTEM_FLOW.md#9-proposed-automatic-discovery) specify replay and recovery. Preserve the existing [document review contract](OJT_DOCUMENTS_PROPOSAL.md). All boxes below remain open until their stated evidence is recorded.
 
 | Order | Deliverable | Depends on | Requirements |
 | --- | --- | --- | --- |
-| 5 | Registered sources, health and local controls | Existing local workspace | FR-12, FR-19 |
+| 5 | Registered sources, health and local controls | Existing local workspace | FR-12, FR-19, FR-20 |
 | 6 | Employer board discovery into Job Hunter | 5 | FR-13, FR-19 |
-| 7 | Permitted HTML, browser adapters and assisted forms | 5 and job mapping from 6 | FR-13, FR-18 |
+| 7 | Permitted HTML, browser visibility and assisted forms | 5 and job mapping from 6 | FR-13, FR-18, FR-20 |
 | 8 | Scoped notification intake and job alerts | 5 and existing qualification | FR-13, FR-14 |
 | 9 | Shared project and client records | 5 and intake contract from 8 | FR-15, FR-16, FR-19 |
 | 10 | Freelancer Hunter | 8 and 9 | FR-15 |
 | 11 | Facebook Client Hunter | 8 and 9, independent of Freelancer | FR-16 |
-| 12 | Unified dashboard and release verification | Available modules, with unavailable sources identified | FR-17, FR-19 |
+| 12 | Unified dashboard and release verification | Available modules, with unavailable sources identified | FR-17, FR-19, FR-20 |
 
 A source without approved access or usable delivery remains disabled. Record the reason and continue independent approved tasks. Mark a synthetic integration as fixture-tested only. A live coverage claim requires separate observation of a permitted read or delivery. Do not gate structured job discovery on a browser, Gmail connection, CV upload to a third party or social platform.
 
 ### Phase 5 — Source controls
 
 - [ ] **DISC-01. Define and test the catalog.** Add source policy validation and representative local fixtures for a board, static page, dynamic page and scoped alert. Reject duplicate IDs, incompatible methods, unapproved destinations, missing retention terms and expired permissions. Verify clean startup and restore cannot start new live reads.
-- [ ] **DISC-02. Persist settings and runs.** Add forward migrations for sources and runs, scoped grants, due indexes, revision checks and run counters. Prove stale leases, foreign owners and duplicate cycles cannot commit. Existing applications and dispatches survive migration. Verify concurrent edits and a recovery rehearsal on disposable data.
-- [ ] **DISC-03. Expose Sources.** Deliver the source list, run history, enable, pause and cadence contracts plus the local Sources view. Verify simulated, unverified, empty, partial, throttled and blocked states. Show existing Auto-Send rules before activation. Pausing during a read must prevent a stale commit without altering previously queued applications. Check loopback admission, keyboard access and stale version errors.
+- [ ] **DISC-02. Persist settings and runs.** Add forward migrations for sources, automation settings and runs, scoped grants, due indexes, revision checks, cancellation and run counters. Verify background defaults, pause across restarts and the restore hold. Prove stale leases, foreign owners and duplicate cycles cannot commit. Existing applications and dispatches survive migration. Verify concurrent edits and a recovery rehearsal on disposable data.
+- [ ] **DISC-03. Expose Sources and Automation Center.** Deliver source settings, run history, cadence and the [Automation Center](SPECIFICATION.md#automation-center) against fixtures. Verify pause, resume, stop, mode selection, stale status, keyboard access and owner checks. Test simulated, unverified, empty, partial, throttled and blocked states. Show existing Auto-Send rules before activation. Disabling one source must prevent its stale commits. Workspace pause lets admitted reads finish. Neither alters queued applications.
 
 ### Phase 6 — First automatic job search
 
@@ -124,6 +124,7 @@ A source without approved access or usable delivery remains disabled. Record the
 - [ ] **WEB-01. Add static extraction.** Use bounded Fetch and Cheerio for a reviewed site template. Verify offline parsing, supported empty lists, malformed content, selector changes, unsafe links, oversized markup and no external resource loads. No generic URL submission.
 - [ ] **WEB-02. Add isolated rendering.** Introduce worker-side Playwright only for an approved dynamic source. Verify browser confinement, denied subrequests, context cleanup, missing browser and cancellation on local fixtures. Stop at login, challenge or unexpected navigation. Verify structured reads still work.
 - [ ] **WEB-03. Assist with a supported portal.** Implement the explicit preview, session and cancellation contract. Verify candidate handoff, form version mismatch, unknown data, autosave, declarations, uploads, expiry and manual fallback. Observe zero automatic submissions and zero browser access to OJT files. A live form requires separate permission for filling.
+- [ ] **WEB-04. Connect browser controls.** Exercise headless and visible launches on the host desktop against local fixtures. Verify focus on the correct window, deferred mode changes, display failure, closing a window, racing Stop with commit, stale focus after lease loss and restart cleanup. Assert no duplicate scans, persisted browser data or impact on other work.
 
 ### Phase 8 — Notification intake
 
@@ -152,8 +153,8 @@ A source without approved access or usable delivery remains disabled. Record the
 
 ### Phase 12 — Dashboard and acceptance
 
-- [ ] **DASH-01. Deliver the local dashboard.** Implement the summary API, navigation and in-app digest. Verify Manila day boundaries, time zone changes, source filters, deduplication, deep links, offline reads and resume on focus. Counts for discovered, matched, submitted and contacted items must reconcile to their records. Exclude simulations from live totals.
-- [ ] **QA-01. Run regression and isolation tests.** Cover FR-01 through FR-19, database grants, queue contention, stale leases, restart, recovery, retention, OJT approval, tracker exports, safe errors and restricted network access. Run the local workflow against disposable synthetic services. Measure the [dashboard targets](SPECIFICATION.md#proposed-discovery-api) separately from provider latency.
+- [ ] **DASH-01. Deliver the local dashboard.** Implement the summary API, navigation and in-app digest. Link the Automation Center and verify keyboard navigation, stale status and refresh after the dashboard is reopened. Verify Manila day boundaries, time zone changes, source filters, deduplication, deep links, offline reads and resume on focus. Counts for discovered, matched, submitted and contacted items must reconcile to their records. Exclude simulations from live totals.
+- [ ] **QA-01. Run regression and isolation tests.** Cover FR-01 through FR-20, database grants, queue contention, stale leases, restart, recovery, retention, OJT approval, tracker exports, safe errors and restricted network access. Run the local workflow against disposable synthetic services. Measure the [dashboard targets](SPECIFICATION.md#proposed-discovery-api) separately from provider latency.
 - [ ] **QA-02. Record readiness.** Update the [local guide](LOCAL_WORKSPACE.md#discovery-readiness) with verified steps, measurements and per-source status. Document unavailable methods and remaining gaps. Rehearse disabling the new adapters while retaining access to existing records. No live submission is part of acceptance.
 
 ### Evidence for each approved change

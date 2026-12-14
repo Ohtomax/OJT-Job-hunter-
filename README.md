@@ -20,6 +20,12 @@ OJT Documents stores ten categories of internship forms privately. Choose **Temp
 
 Start with the [development sequence and acceptance criteria](docs/TASKS.md#automated-discovery-roadmap). [Source choices and limits](docs/AUTOMATION_ENGINE.md#source-selection) explain when the worker can use an API, Cheerio, Playwright or a local notification.
 
+### Proposed Automation Center
+
+Open **Dashboard → Automation Center** in the local web app to see active discovery workers, recent activity and each source's last check. Choose **Background** for quiet Playwright scans or **Visible** to watch a separate browser window on your Mac. **Assisted** opens a supported application form for review on request. The IDE can stay closed as long as the launcher keeps running.
+
+The [controls](docs/SPECIFICATION.md#automation-center) distinguish pausing discovery from stopping a single run. Browser visibility applies to Playwright only. API reads, HTML parsing and notification intake appear in activity without opening windows.
+
 ## Local workspace
 
 The local launcher runs one workspace on your PC. Open `http://127.0.0.1:3000` to go straight to the workspace without an app account or password. The API, workers, database and private file storage run on the same PC. Background discovery needs the computer awake and the services running. You can close the browser tab.

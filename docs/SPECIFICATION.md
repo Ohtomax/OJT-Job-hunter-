@@ -56,6 +56,22 @@ The local workspace should surface relevant work after one-time setup. No per-it
 | FR-17 | Dashboard | Show local-day counts and an in-app digest linking to each unique new application, project or lead. Provide module, date and source filters, source health and timestamp of last refresh. Opening a card does not mark it applied, bid or contacted. |
 | FR-18 | Portal assistance | On a supported employer portal, the candidate can request a visible preview and assisted filling of verified, nonsensitive answers. Stop before submission. Keep manual copying and candidate-confirmed submission available on all existing portals. |
 | FR-19 | Reliability and privacy | Persist progress across restarts, enforce source rights, quotas and version checks, isolate failures, show partial results and remove expired intake data. A restored workspace remains offline until recovery is cleared. |
+| FR-20 | Automation Center | Monitor local discovery, choose browser visibility, pause or resume discovery and stop a selected run. Show confirmed state and distinguish an assisted form from an unattended scan. |
+
+### Automation Center
+
+Proposed route `/automation` in the local workspace. Link it from Dashboard and workspace navigation. Show discovery status, active discovery worker count, latest completed scan, the saved browser preference and the actual mode of each active run. Group rows by module and show source, method, current step, start time, last check and next scheduled check. Provide a time-ordered activity list with source names, outcomes and counts. Label simulations. Never include page contents, form values or private message text.
+
+| Choice or action | Expected behavior |
+| --- | --- |
+| **Background** (default) | Start future Playwright scans headless. Keep progress visible in the app. |
+| **Visible** | Start future Playwright scans in a separate browser window on the Mac. Explain that people near the screen may see the public page. |
+| **Show Browser** | Bring an existing visible scan to the front. For a headless scan, offer **Use Visible for future scans** and explain that the current scan will finish in the background. Never restart a scan just to show it. Hide this control for non-browser work. |
+| **Assisted** | From an eligible application, start the visible [portal review](SYSTEM_FLOW.md#11-assisted-portal-review) for that draft only. Always require the candidate to initiate and submit. Preserve the scheduled scan preference. |
+| **Pause discovery** / **Resume discovery** | Pause new discovery work across modules. Show **Pausing** until current reads finish or stop. Resume from committed checkpoints for enabled sources only. Individual source switches stay unchanged. |
+| **Stop run** | Cancel only the selected active discovery run and its remaining pages. Keep committed results and the ordinary next schedule. To prevent later runs, pause the source. |
+
+Show the scope of each action in its label or confirmation. Neither Pause nor Stop changes queued applications, Gmail sending, reply polling or an assisted review. Keep the existing application and session controls available. Refresh visible status every five seconds and on focus. If a refresh fails, show the last update time and mark the view stale. Never show a cancellation as complete before the server confirms it. Controls must support keyboard use and announce state changes without moving focus.
 
 ### Job discovery decisions
 
@@ -181,6 +197,10 @@ These routes are pending approval. Apply the [HTTP contract](#http-contract), in
 
 | Method and route | Input | Success and important errors |
 | --- | --- | --- |
+| `GET /automation` | None | `200` with settings `version`, `browser_mode`, `discovery_paused`, effective status, `as_of`, active worker count, last completed scan time, visible browser availability, active runs and the 20 most recent safe activity summaries. |
+| `PATCH /automation` | `expected_version` and at least one of `browser_mode` (`background` or `visible`), `discovery_paused` (boolean) | `200` updated settings and version. Reject `assisted` as a persistent preference with `422`. A restore hold takes precedence over Resume. |
+| `POST /automation/runs/:id/show` | Selected run ID | `202` focus requested for the same owned visible run. Return `409` if unavailable, headless or finished. Never start a new browser. |
+| `POST /automation/runs/:id/stop` | Selected run ID | `202` cancellation requested, including pending repeats. Return `200` if already cancelled and `409` if otherwise terminal. Never redirect the request to another run. |
 | `GET /discovery/sources` | Optional `module` | `200` list of `DiscoverySource`, sorted by display name then ID |
 | `PATCH /discovery/sources/:id` | `expected_version` and at least one of `enabled`, `interval_minutes` | `200 DiscoverySource`. Return `409` on unavailable activation and `422` on cadence outside bounds or on an alert source. Disabling is always allowed at the current version. |
 | `GET /discovery/sources/:id/runs` | List controls | `200` list of safe run summaries. No payload, path, raw cursor or private transport data. |

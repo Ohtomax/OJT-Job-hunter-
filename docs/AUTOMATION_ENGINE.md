@@ -44,6 +44,15 @@ Public board endpoints are employer-specific. There is no global query across al
 
 **Form assistance.** A supported employer portal requires separate permission for filling. Start only from an explicit action on a reviewed portal draft. Recheck the portal origin, version, fields and consent before displaying any values in the form. Support only tested forms where filling cannot autosave or transmit data before review. Stop at login, unexpected fields, attestations, unknown answers, file prompts or an origin change. Never click Submit. If safe handoff in the same visible context is unavailable, retain the existing copy tools. See [the portal workflow](SYSTEM_FLOW.md#11-assisted-portal-review).
 
+## Browser visibility and controls
+
+The [Automation Center](SPECIFICATION.md#automation-center) runs in the local web app. Launch the Playwright browser on the host desktop. The database and support containers do not need a display. Resolve the saved mode at each new scan's first browser launch and pin it for that run. Playwright sets [headless mode at launch](https://playwright.dev/docs/api/class-browsertype#browser-type-launch). Use a new browser process for a different mode. No dashboard control may replay a navigation, transfer a session or relax network isolation.
+
+- **Visible scans** use a separate temporary window. If the desktop is unavailable, report `display_unavailable` and defer that scan. Do not silently switch to Background. Closing the window cancels that run. If focus is unavailable, show where to find the window. A Show request expires after five seconds or when the owning lease changes.
+- **Assisted review** always requires a visible desktop and a separate explicit action under FR-18. If the single browser slot is busy, report that fact and offer manual copy or a later retry. Do not interrupt an active review to run discovery. The 45-second scan limit applies to automated page reads. The ten-minute assisted session limit remains separate.
+- **Pause** prevents new checks, page reads, retries and alert intake at the next admission boundary. Allow an admitted page or receipt to commit if its source and lease are still valid. Keep unprocessed input subject to ordinary retention. Resume only eligible work. Display a restore hold or disabled source even if the workspace preference permits discovery.
+- **Stop** records cancellation against the run ID. Abort pending network reads, close only the owned scan context and prevent new commits or successor work for that run. If a page committed first, retain it. Suppress automatic retry of that run. Keep the next ordinary schedule. Close any orphaned browser on worker exit and reconcile unfinished cancellation on restart.
+
 ## Notification handoff
 
 First validate whether a narrowly scoped local rule can automatically deliver usable notifications from an already configured client, such as [Apple Mail](https://support.apple.com/guide/mail/automatically-sort-incoming-emails-mlhlp1190/mac). This is a feasibility test. No mailbox integration or permission is assumed.
