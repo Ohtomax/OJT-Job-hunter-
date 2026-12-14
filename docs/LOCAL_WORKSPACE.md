@@ -31,6 +31,28 @@ Use separate local datasets for test and real applications. Finish testing in a 
 
 macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret Service and the `secret-tool` CLI. First enablement creates the active key in the OS credential store. The default worker uses deterministic processing for draft generation and reply classification. If configured, the local model endpoint receives only the evidence admitted by the [versioned contracts](ARCHITECTURE.md#storage-ingestion-and-external-content).
 
+## Discovery readiness
+
+**Today.** The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. A working Gmail connection does not supply listings. The current worker polls only tracked application threads and performs narrowly scoped reconciliation. Running the app does not start a LinkedIn browser, scan Facebook or search Freelancer.
+
+**After the proposed extension.** These are acceptance steps for [future development](TASKS.md#automated-discovery-roadmap). The additional views, adapters and local delivery rule are pending implementation.
+
+1. Keep the computer awake, Docker running and the launcher open. Verify the loopback app is reachable. The browser tab may be closed between visits. An internet connection is needed for live board reads and for providers to deliver new notifications.
+2. In Sources, confirm the mode and select approved employer boards. Set job rules, activate a ready CV and inspect a first successful read. Verify its timestamp, board name and counts. Keep real delivery off while checking discovery.
+3. Set project and client preferences separately. If a permitted local alert handoff is available, enable only the intended sources and confirm actual delivery plus parsing for each. A local reader heartbeat or simulated receipt is insufficient. No ongoing manual searches or filing of individual messages should be needed.
+4. Open Dashboard and compare a match to its direct source, evidence and suggested next step. Verify that a repeated item produces one card. Check that a user can pause a source, retain existing results and still receive matches from another source.
+
+| Symptom | Check |
+| --- | --- |
+| Only example listings | Inspect the simulation indicator and enabled sources. A fixture success proves the local workflow only. |
+| Boards checked but no matches | Compare accepted, incomplete and rejected counts, enabled rules, CV readiness, locations, work mode and threshold. |
+| No group posts or projects | Check last delivery, permitted channel and usable preview counts. A notification bell alone does not verify email delivery. |
+| One source paused | Review the safe error code, source approval, parser status and next retry. Do not bypass a challenge or broaden account access. |
+| Browser unavailable | Keep structured sources running. Use the existing copy workflow for portal applications. |
+| Missed checks after sleep | Verify the next due pass and last completed checkpoint. A service that was asleep cannot report uninterrupted coverage. |
+
+During backup, stop the local handoff producer as well as the workers. Keep any temporary intake directory, browser state and raw deliveries out of backup archives. After restore, keep the producer paused and clear expired private data before resuming. Apply the existing restore hold to all proposed adapters. On workspace erasure, include any pending handoff data in the confirmed procedure. The user's original mail and social accounts remain outside the workspace.
+
 ## Backup and restore
 
 Stop the launcher with **Ctrl+C** and wait for its containers to stop. Back up into a new owner-only directory outside the workspace.

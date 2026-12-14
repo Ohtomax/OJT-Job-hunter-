@@ -286,3 +286,64 @@ The worker runs while the local services are up. On startup it resumes durable p
 | Extract reply actions | Message insert and extraction scheduling commit together. Extraction commits status, evidence and actions together | Reprocess unparsed messages. Invalid model output leaves original messages available for candidate review. |
 
 Workers claim jobs with expiring leases and a unique claim token. Fenced commits prevent a stale worker from overwriting current work. Retryable jobs use bounded exponential backoff and a terminal failure state after their retry budget. Replaying terminal work reuses its logical identity and existing handoff evidence. Metrics expose age of queued work, expired leases, unresolved deliveries, and stale thread synchronization without message bodies, CV text or tokens. [Gmail error and backoff guidance](https://developers.google.com/workspace/gmail/api/guides/handle-errors)
+
+## 9. Proposed automatic discovery
+
+**Pending approval.** Sections 9–12 extend the existing workspace. The [automation engine](AUTOMATION_ENGINE.md) defines trusted sources, acquisition limits and recovery. [FR-12 through FR-19](SPECIFICATION.md#proposed-discovery-requirements) define what the user sees.
+
+```mermaid
+flowchart TD
+    Setup["Choose sources and preferences once"] --> Ready{"Enabled and permitted?"}
+    Ready -->|No| Stop["Show source reason and skip"]
+    Ready -->|Yes| Trigger{"What is due?"}
+    Trigger -->|Employer scan| Read["Read a registered board or career page"]
+    Trigger -->|Delivered alert| Parse["Validate receipt and split items offline"]
+    Read --> Validate["Verify structure, identity, evidence and links"]
+    Parse --> Validate
+    Validate -->|Insufficient| Limited["Record reason and safe job preview if possible"]
+    Validate -->|Job| Role["Merge job source and queue evaluation"]
+    Validate -->|Project or client| Lead["Merge lead and queue separate evaluation"]
+    Role --> Match["Apply job rules and CV evidence"]
+    Match -->|Qualified| Existing["Continue section 3 with pinned evidence"]
+    Lead --> Filter["Check buyer intent and module preferences"]
+    Filter -->|Matched| Proposal["Explain fit and prepare a permitted draft"]
+    Existing --> Digest["Refresh dashboard from committed records"]
+    Proposal --> Digest
+    Limited --> Health["Update source coverage"]
+```
+
+1. The user selects registered employers, configures job rules and optionally enables available notification channels. The dashboard indicates missing prerequisites. A blocked Facebook source does not delay job or project discovery.
+2. For a scheduled pull, reserve the due source and rule revision once. Read the next page outside the database transaction. For an alert, claim a sealed local delivery by source and fingerprint. Check that the source still permits the operation. A source pause prevents new reads. At commit, discard results of stale or cancelled work.
+3. For jobs, use the existing company and role identity and preserve board attribution. An incomplete alert with employer, role and a safe link can appear as a preview. A later complete observation replaces that preview. Alert text cannot introduce an email recipient. Re-evaluate against active rules and CV evidence. Without a ready CV, retain valid observations and show the setup requirement. Schedule evaluation on activation for current eligible observations before reporting coverage as matched.
+4. For projects and group posts, route by the registered source module. Reject an item that attempts to reclassify itself. The entire bounded receipt, its reason counts, resulting records and follow-on work commit together. Remove the local delivery only after commit. Reclaiming an expired lease must reuse the receipt key.
+5. Commit each board page with source changes, dependent jobs and the expected checkpoint. If the worker crashes before commit, replay that page. After commit, a repeated page preserves decisions. Resume from the last committed point after sleep. Do not count incomplete snapshots as successful empty searches.
+
+## 10. Project and client review
+
+1. Normalize each permitted entry and check [lead identity](DATA_SCHEMA.md#proposed-discovery-data). Keep separate records for similar briefs with different stable IDs. Suppress duplicate cards for one project delivered in multiple digests.
+2. Evaluate [module preferences and intent](CLIENT_HUNTER_PROPOSAL.md#preferences-and-ranking). Record explicit reasons and unknowns. Put ambiguous but attributable requests in review. Suppress confirmed seller advertisements, expired projects and disallowed contact. A failed model call leaves deterministic matching available.
+3. A new qualifying item receives a first match time, supporting excerpt and a draft when evidence and contact instructions permit. An edited draft survives reprocessing. Flag material changes for review. Recheck the lead version and source eligibility before publishing the result.
+4. The user may save, edit or dismiss, follow the original link and record a bid or contact. A link click or copy has no external effect on behalf of the app. A confirmed action starts the [outcome and reminder workflow](CLIENT_HUNTER_PROPOSAL.md#tracking-and-privacy). Reminders only appear locally.
+5. Disabling a source stops further acquisition. Historical records remain subject to retention. Deleting an item removes its draft, references and reminder. A pending evaluation for a missing item exits safely. Neither module creates an application, attachment, email job or Messenger request.
+
+## 11. Assisted portal review
+
+This is an optional extension of FR-10. It never changes the meaning of `portal_submitted`.
+
+1. In `portal_ready`, show the original destination, supported fields, values, CV evidence and any unknown answers. Unknown answers remain blank. A portal without a permitted and tested form adapter keeps the manual copy workflow.
+2. The candidate chooses assistance for that exact draft. The API verifies the owner, application version, pinned draft, approved origin and browser availability. Allow one visible local session per application, with a ten-minute maximum. Recheck eligibility before filling. Do not expose draft contents to an arbitrary URL.
+3. Fill only the reviewed fields in a verified, non-autosaving form. Stop on a page change, unexpected question, upload, consent, unsupported field, challenge, login or version mismatch. No worker submits a form or checks a declaration. Keep the draft available for manual completion if assistance fails.
+4. On a safe handoff, relinquish automation to the candidate for final review and submission. A close, expiry, restart or ambiguous result leaves the app in `portal_ready`. The user can then confirm an actual submission using the existing version-checked command. Never retry a possible external action.
+
+## 12. Dashboard and recovery
+
+Open the dashboard for the profile's current day, optionally changing date, module or source. Read totals and paged digest cards from a consistent snapshot. Each card links to its original job, project or client view. Show source names, last success, delivery time, limited coverage, blocked sources and current follow-ups. Keep simulated activity clearly identified and separate from live totals.
+
+| Event | Required result |
+| --- | --- |
+| Job board returns a valid empty list | Display zero for that board, the check time and successful coverage. |
+| Notification reader runs without any deliveries | Keep prior delivery time or show unverified. Do not claim there were no available jobs or clients. |
+| Unsupported markup, expired permission or unsafe URL | Record the source-specific reason, stop unsafe work and retain the last successful view. |
+| Throttling or offline computer | Defer with a next attempt time. Other sources continue within their budgets. |
+| Two workers process one delivery | One receipt commits, one lead or job per stable identity, one digest card per first match. |
+| Restored backup | Keep all live sources, notification intake, browser sessions and outbound actions paused. Expire retained items, verify owner and check prior delivery evidence before resuming. |

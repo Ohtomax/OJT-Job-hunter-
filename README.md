@@ -6,13 +6,25 @@ Each company and role gets one application record per candidate, even when sever
 
 OJT Documents stores ten categories of internship forms privately. Choose **Template** for a blank copy or **Submission document** for a file ready to attach. In **Approval**, check the posting requirement and suggested file, choose a replacement when needed, save the draft, then select **Approve and queue**. Gmail uses the exact files in the approved revision. [OJT document contract](docs/OJT_DOCUMENTS_PROPOSAL.md)
 
+## Automated discovery roadmap
+
+**Proposed on 15 December 2026. Implementation awaits approval.** The goal is one local dashboard that finds opportunities after initial setup, without daily searches, copying links or pasting posts. The first milestone adds source controls and health indicators. The next connects selected employer boards to the existing job tracker.
+
+| Module | Available today | Proposed automation | Candidate action |
+| --- | --- | --- | --- |
+| Job Hunter | Scheduled matching, CV evidence, drafts, tracker, reviewed or eligible automatic email and manual portal queue | Read configured Lever and Greenhouse boards, permitted career pages and usable LinkedIn and JobStreet alerts. Assist with supported forms. | Set rules, review uncertain answers and submit portal forms |
+| Freelancer Hunter | Design only | Extract website projects from delivered newsletters, filter by skills and budget, prepare proposals and track bids | Submit bids on Freelancer and record outcomes |
+| Facebook Client Hunter | Design only | Identify website requests in permitted group notifications, rank English, Filipino and Taglish leads and draft replies | Decide whether to contact, send personal messages and record outcomes |
+
+**The default LinkedIn and JobStreet entries are [test listings](worker/src/adapters/fixture-feeds.ts).** The current worker also accepts a configured [licensed JSON feed](worker/src/adapters/licensed-json-feed.ts). No live platform coverage comes with installation. The proposed employer integrations cover selected companies. Alert coverage depends on what the platform delivers. A missing alert cannot establish that no jobs or clients exist.
+
+Start with the [development sequence and acceptance criteria](docs/TASKS.md#automated-discovery-roadmap). [Source choices and limits](docs/AUTOMATION_ENGINE.md#source-selection) explain when the worker can use an API, Cheerio, Playwright or a local notification.
+
 ## Local workspace
 
-The approved target is one workspace on your PC. Open `http://127.0.0.1:3000` to go straight to the workspace without an app account or password. The API, workers, database, and private file storage run on the same PC. The workspace is available while the local services are running.
+The local launcher runs one workspace on your PC. Open `http://127.0.0.1:3000` to go straight to the workspace without an app account or password. The API, workers, database and private file storage run on the same PC. Background discovery needs the computer awake and the services running. You can close the browser tab.
 
 The browser can use the tracker, document library, draft review, portal queue and exports without a Gmail or ChatGPT connection. Live discovery needs an authorized listing source and internet access. Sending applications and reading tracked replies require an explicitly connected Gmail mailbox. The optional ChatGPT draft suggestion requires a separate ChatGPT connection and confirmation of the excerpts it will send.
-
-The [local conversion](docs/TASKS.md#phase-4--local-workspace-conversion-and-acceptance) is pending implementation. The current application still uses its original app sign-in flow.
 
 ## Specification index
 
@@ -22,6 +34,9 @@ The [local conversion](docs/TASKS.md#phase-4--local-workspace-conversion-and-acc
 | [Product and API specification](docs/SPECIFICATION.md) | Candidate behavior, requests and responses, limits and acceptance cases |
 | [Data schema](docs/DATA_SCHEMA.md) | PostgreSQL keys, workspace ownership, RLS and file storage |
 | [System flows](docs/SYSTEM_FLOW.md) | Candidate workflows, worker retries and Gmail reconciliation |
+| [Automation engine](docs/AUTOMATION_ENGINE.md) | Proposed source registry, acquisition, scheduling, limits and evidence |
+| [Client Hunter proposal](docs/CLIENT_HUNTER_PROPOSAL.md) | Proposed Freelancer and Facebook filters, drafts, bid and client tracking |
+| [Local operations](docs/LOCAL_WORKSPACE.md) | Current setup, recovery and proposed source diagnostics |
 | [Implementation roadmap](docs/TASKS.md) | Task order and acceptance criteria |
 
 Changes to an endpoint, data invariant or workflow must update its owning specification and affected acceptance tasks together, before the behavior ships.

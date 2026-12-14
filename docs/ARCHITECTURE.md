@@ -33,9 +33,41 @@ flowchart LR
 | Workers | Schedule discovery and polling, parse, match, tailor, dispatch, reconcile and extract | Lease jobs in PostgreSQL, bound concurrency per provider and mailbox, and expose delayed or terminal work. Restart at a durable boundary. |
 | Optional providers | Authorized job data, Gmail acceptance and thread contents, confirmed ChatGPT drafting | Keep evidence of provenance and time. Provider outages change retry timing or workflow state. |
 
-## Planned repository layout
+## Proposed opportunity discovery architecture
 
-Each path below describes an implementation boundary for the approved build. The root npm workspace will expose the setup and start commands in the [README](../README.md).
+**Pending approval.** Keep one local workspace, one Express API and one PostgreSQL job queue. Add source controls and a dashboard to the existing SPA. The [automation engine](AUTOMATION_ENGINE.md) owns acquisition policy. The [product specification](SPECIFICATION.md#proposed-discovery-requirements) owns user-visible behavior. Existing Gmail, OJT and tracker functionality remains available independently.
+
+```mermaid
+flowchart LR
+    Boards["Approved employer boards"] --> Read["Fetch or isolated Playwright"]
+    Read --> Parse["Validate JSON or parse HTML with Cheerio"]
+    Alerts["Scoped local alerts"] --> Intake["Offline notification parser"]
+    Parse --> Jobs["Job discovery and qualification"]
+    Intake -->|Job listing| Jobs
+    Intake -->|Project or group request| Leads["Lead filters and draft generation"]
+    Jobs --> Apps["Existing application workflow"]
+    Leads --> Proposals["Projects and client tracker"]
+    Apps --> UI["Local dashboard and digest"]
+    Proposals --> UI
+    Health["Source activity and coverage"] --> UI
+```
+
+| Boundary | Proposed extension | Invariant |
+| --- | --- | --- |
+| React workspace | Add Dashboard, Sources, Freelancer Hunter and Facebook Client Hunter. Group current rule, approval, portal and tracker views under Job Hunter. | Preserve current deep links, candidate context, accessible navigation and query invalidation. |
+| Express modules | Add source settings, activity, lead preferences, lead review and digest projections. Reuse admission, Zod, local transaction scope and version checks. | Only catalog entries can be enabled. The browser cannot supply a remote target or command a worker to click, crawl or send. |
+| Discovery worker | Reuse [DiscoveryAdapter](../worker/src/adapters/discovery-feed.ts) for employer jobs. Keep the current leased page and qualification path. Add scoped receipt intake for delivered notifications. | Source approval, owner enablement and transport availability must all hold. Every method validates fields before persistence. |
+| Browser process | Start only for permitted JavaScript sites or an explicit supported portal session. Pass one bounded operation with a deadline. | No reusable browsing profile, database authority or access to user files. Keep it separate from the UI test browser. |
+| Domain and persistence | Keep job normalization and CV scoring in `packages/domain`. Add pure lead filters, reason codes and state guards. Store job and lead identities separately under the same workspace. | A project without a company, CV or job title is valid. A lead can never create an application, consume an email quota or inherit an OJT file. |
+| Queue and budgets | Extend the existing PostgreSQL job kinds, scheduler, worker capability checks and local launcher together. Redis enforces shared request budgets. | No second queue service. Recheck source revision on commit and fence all worker writes. A broken browser adapter cannot block alerts or API sources. |
+
+The source catalog, local launcher and worker must agree on permitted capabilities. Use small reusable utilities for bounded Fetch, HTML extraction and browser lifetime. Add Cheerio and a compatible worker-side Playwright dependency only in the tasks that exercise them. The [client's Playwright dependency](../client/package.json) currently serves tests. Do not introduce a separate agent runtime or depend on an external AI service for discovery.
+
+The alert reader has access only to the approved local handoff. Keep receipt handling outside Gmail polling, reply extraction and sent-mail reconciliation. Run deterministic selection first. Optional local inference may propose evidence-backed labels and wording. Validate every quote, amount and claim before displaying it. Keep new alert content out of the existing external drafting flow.
+
+## Repository layout
+
+The existing npm workspaces define the extension points below. The [README](../README.md) lists current setup and start commands.
 
 ```text
 client/
@@ -43,6 +75,7 @@ client/
     app/                        routing and query providers
     api/                        same-origin transport and typed contracts
     features/profile/           candidate settings, CV upload and version activation
+    features/documents/         OJT document library and uploads
     features/rules/             rule editor, thresholds, caps and execution mode
     features/connections/       Gmail consent, connection and revocation
     features/tracker/           grid, status editor, export, drawer and checklist
@@ -57,17 +90,15 @@ server/
     integrations/               local Storage, Google OAuth, credential protection and Redis clients
 worker/
   src/
-    scheduler/                  enqueue due work and cap recovery concurrency
+    start.ts                    worker capabilities and scheduling loop
     queue/                      claims, leases, fencing and bounded retries
     handlers/                   discovery, CV parsing, evaluation, drafting, delivery and replies
     adapters/                   feed, Gmail, private inference and file rendering
 packages/
-  contracts/                    public DTOs, enums, validators and error codes
   domain/                       pure rule evaluation, normalization and transition guards
-  persistence/                  typed, parameterized data access and transaction boundaries
 supabase/
   migrations/                   reviewed schema, role grants, RLS and Storage policies
-docs/                           approved design and acceptance criteria
+docs/                           baseline contracts, proposed extensions and acceptance criteria
 ```
 
 Controllers validate and translate HTTP. Services implement business operations. Repositories own parameterized queries and transaction-scoped access. Workers call the same domain guards as HTTP handlers. Shared browser contracts contain public types only. The SPA keeps server state in TanStack Query and local UI state for filters, selection and unsaved edits. Use server pagination and stable sorts for the grid. Load long conversations progressively.

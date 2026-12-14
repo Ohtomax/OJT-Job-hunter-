@@ -4,7 +4,7 @@
 
 Routes below are relative to `/api/v1`, apart from the two absolute health probes. The [HTTP contract](SPECIFICATION.md) owns request and response shapes, [DATA_SCHEMA.md](DATA_SCHEMA.md) owns constraints and privileges, [SYSTEM_FLOW.md](SYSTEM_FLOW.md) owns transition and retry behavior, and [ARCHITECTURE.md](ARCHITECTURE.md) owns the local runtime and trust boundaries. Run acceptance cases with synthetic data or explicitly designated test mailboxes.
 
-Phases 0–3 record prior implementation under the original sign-in design. Phase 4 replaces candidate Auth, hosted service dependencies and the previous hosting plan. Existing feature evidence remains recorded and local release acceptance reruns the applicable cases.
+**Next work.** The [automated discovery roadmap](#automated-discovery-roadmap) starts at DISC-01. No new implementation task is approved or complete. Phases 0–3 record prior implementation under the original sign-in design. Phase 4 records the local conversion and its fixture acceptance. Those results do not verify any new live source.
 
 ## Phase 0 — Setup and database
 
@@ -86,3 +86,76 @@ Write and run failing acceptance tests against the current behavior before each 
 - [x] **LOCAL-04 Make provider connections optional.** Use the loopback Gmail callback and local credential protection. Default to synthetic integration and local evidence processing. **DoD** Fresh startup and the simulated workflow make zero external requests. Test denial, replay, binding, scoped decryption, rotation and disconnect. Without consent, real sends and polling remain blocked. With designated test mode, only an allowlisted recipient is eligible. Check drafts, tracker and review without a ChatGPT connection. **Evidence** The fixture flow completed without a provider connection. Mocked loopback Google consent verified cancellation, cookie binding, single-use state and encryption. Local key tests covered rotation and sandbox recipient limits. Live provider credentials were left to the operator.
 - [x] **LOCAL-05 Package startup, shutdown and recovery.** Add the local launcher, prerequisite guide and local backup and erase procedures. **DoD** One repeatable command checks dependencies, applies local migrations and starts the services without cloud configuration. Readiness reports missing essential dependencies. Restart preserves the workspace and queued work. Rehearse isolated backup/restore with outbound transport disabled, verify private file digests and preserve the reconciliation hold for uncertain sends. Test confirmed erasure against a disposable workspace. If existing data is imported, verify one selected profile and unchanged IDs, paths and dispatch evidence before reconnecting Gmail. **Evidence** The launcher started and stopped the local stack. A disposable backup, confirmed erasure and restore preserved profile preferences, application IDs and states, and a private PDF digest. The restored workspace held outbound integrations in fixture mode.
 - [x] **LOCAL-06 Verify the complete local workflow.** Run the [operational acceptance](SPECIFICATION.md#operational-acceptance-and-release-boundaries) and [OJT scenarios](OJT_DOCUMENTS_PROPOSAL.md#mandatory-acceptance-cases) using local services. **DoD** Playwright and synthetic providers cover date and filter behavior, CV parsing, all ten document categories, a suggested attachment replacement, stale approval, a single approved simulated send, reply extraction, a portal-only application and CSV/XLSX export. Check contention, restart recovery, Storage/ClamAV against local test services and local performance on the stated fixture. Record optional live Gmail and feed verification separately with designated test settings. Any actual provider credentials are configured manually. **Evidence** A fresh fixture workspace passed local Chromium, worker, and database acceptance. All ten categories scanned against local Storage and ClamAV. Replacement approval rejected stale input and preserved the approved bytes. One simulated send produced one reply and checklist. Portal submission and both exports passed. The 10,000-row, 25-reader reference run met every latency target. See the [local operations guide](LOCAL_WORKSPACE.md#reference-run) for measurements.
+
+## Automated discovery roadmap
+
+**Proposed 15 December 2026.** Documentation is ready for review. Stop before implementation and obtain explicit approval for named tasks or a phase. The first recommended approval is **Phase 5, DISC-01 through DISC-03**. This covers the source catalog, persistence and safe controls against fixtures. The first usable live job search follows in Phase 6. Approval of a task does not grant platform permission, change account settings, authorize an external send or authorize deployment.
+
+The [engine](AUTOMATION_ENGINE.md) owns provider rules, the [product specification](SPECIFICATION.md#proposed-discovery-requirements) defines FR-12 through FR-19, the [schema](DATA_SCHEMA.md#proposed-discovery-data) owns data constraints, and [system flows](SYSTEM_FLOW.md#9-proposed-automatic-discovery) specify replay and recovery. Preserve the existing [document review contract](OJT_DOCUMENTS_PROPOSAL.md). All boxes below remain open until their stated evidence is recorded.
+
+| Order | Deliverable | Depends on | Requirements |
+| --- | --- | --- | --- |
+| 5 | Registered sources, health and local controls | Existing local workspace | FR-12, FR-19 |
+| 6 | Employer board discovery into Job Hunter | 5 | FR-13, FR-19 |
+| 7 | Permitted HTML, browser adapters and assisted forms | 5 and job mapping from 6 | FR-13, FR-18 |
+| 8 | Scoped notification intake and job alerts | 5 and existing qualification | FR-13, FR-14 |
+| 9 | Shared project and client records | 5 and intake contract from 8 | FR-15, FR-16, FR-19 |
+| 10 | Freelancer Hunter | 8 and 9 | FR-15 |
+| 11 | Facebook Client Hunter | 8 and 9, independent of Freelancer | FR-16 |
+| 12 | Unified dashboard and release verification | Available modules, with unavailable sources identified | FR-17, FR-19 |
+
+A source without approved access or usable delivery remains disabled. Record the reason and continue independent approved tasks. Mark a synthetic integration as fixture-tested only. A live coverage claim requires separate observation of a permitted read or delivery. Do not gate structured job discovery on a browser, Gmail connection, CV upload to a third party or social platform.
+
+### Phase 5 — Source controls
+
+- [ ] **DISC-01. Define and test the catalog.** Add source policy validation and representative local fixtures for a board, static page, dynamic page and scoped alert. Reject duplicate IDs, incompatible methods, unapproved destinations, missing retention terms and expired permissions. Verify clean startup and restore cannot start new live reads.
+- [ ] **DISC-02. Persist settings and runs.** Add forward migrations for sources and runs, scoped grants, due indexes, revision checks and run counters. Prove stale leases, foreign owners and duplicate cycles cannot commit. Existing applications and dispatches survive migration. Verify concurrent edits and a recovery rehearsal on disposable data.
+- [ ] **DISC-03. Expose Sources.** Deliver the source list, run history, enable, pause and cadence contracts plus the local Sources view. Verify simulated, unverified, empty, partial, throttled and blocked states. Show existing Auto-Send rules before activation. Pausing during a read must prevent a stale commit without altering previously queued applications. Check loopback admission, keyboard access and stale version errors.
+
+### Phase 6 — First automatic job search
+
+- [ ] **JOB-01. Extend the scheduler and request controls.** Reuse the existing queue, cursor and rate store. Prove fair scheduling with more than 20 registered sources, no duplicate run after wake, provider limits, connection-time destination enforcement, bounded pages, retry advice and independent failure. Test existing fixtures and licensed feeds unchanged.
+- [ ] **JOB-02. Implement Lever.** Map a published jobs response into the existing discovery adapter. Test per-employer identity, region, pagination, duplicate pages and missing metadata. With a reviewed employer entry, demonstrate one permitted read without manual listing input. Record scope, counts and time. Keep dispatch off.
+- [ ] **JOB-03. Implement Greenhouse.** Check a reviewed board snapshot, content extraction, absolute link and missing publication time. Verify replay of a snapshot over 100 entries, provider changes and an oversized response. Document permitted live coverage independently of Lever.
+- [ ] **JOB-04. Verify discovery through review.** Supply a reviewed starter list and board selection. Show job source filters and match evidence in the existing workspace. Test an internship across two boards, conflicting instructions, no active CV followed by activation, stale rules, closed roles, unknown answers and required OJT forms. One employer and normalized role yields one application. Verify in synthetic mode that no new source can enable mail.
+
+### Phase 7 — Permitted web automation
+
+- [ ] **WEB-01. Add static extraction.** Use bounded Fetch and Cheerio for a reviewed site template. Verify offline parsing, supported empty lists, malformed content, selector changes, unsafe links, oversized markup and no external resource loads. No generic URL submission.
+- [ ] **WEB-02. Add isolated rendering.** Introduce worker-side Playwright only for an approved dynamic source. Verify browser confinement, denied subrequests, context cleanup, missing browser and cancellation on local fixtures. Stop at login, challenge or unexpected navigation. Verify structured reads still work.
+- [ ] **WEB-03. Assist with a supported portal.** Implement the explicit preview, session and cancellation contract. Verify candidate handoff, form version mismatch, unknown data, autosave, declarations, uploads, expiry and manual fallback. Observe zero automatic submissions and zero browser access to OJT files. A live form requires separate permission for filling.
+
+### Phase 8 — Notification intake
+
+- [ ] **ALERT-01. Validate the delivery path.** Test whether a locally configured, scoped rule can automatically supply the [minimal envelope](AUTOMATION_ENGINE.md#notification-handoff). Record feasibility by source, including missing delivery and insufficient previews. Do not scan an inbox or connect accounts. Retain synthetic coverage if a live pathway is unavailable.
+- [ ] **ALERT-02. Implement receipt handling.** Add the scoped job kind, lease checks, bounded local handoff, cleanup and source binding. Verify spoofed sender, path escape, partial file, oversized digest, duplicate delivery, after-commit crash, expiry, restore hold and no remote loads. A receipt cannot change its own module.
+- [ ] **ALERT-03. Integrate LinkedIn and JobStreet alerts.** Test each template separately. Add preview storage and source detail. A usable full job enters the existing qualification flow. A sparse job remains a preview and a generic alert only increments counts. Verify later enrichment, cross-source deduplication and no alert-derived email recipient.
+
+### Phase 9 — Shared lead workflow
+
+- [ ] **LEAD-01. Add lead storage and routes.** Implement lead preferences, identities, origins, review and deletion under owner-scoped RLS. Test all state transitions, stale versions, suppression, two alerts for one lead, link-to-ID promotion, retention and deletion while work is queued. Verify zero writes to job applications or dispatch.
+- [ ] **LEAD-02. Match, rank and draft.** Implement [preferences and ranking](CLIENT_HUNTER_PROPOSAL.md#preferences-and-ranking) with evidence and local templates. Test optional local inference failure, unsupported claims, missing dates, changed preferences, stale drafts and preserved user edits. Neither a CV nor a job rule is required.
+
+### Phase 10 — Freelancer Hunter
+
+- [ ] **F1. Validate project delivery.** Distinguish delivered skill newsletters from on-site alerts. Record coverage separately from fixtures.
+- [ ] **F2. Extract projects.** Split a digest. Exclude contests, invalid links and closed listings. Verify repeat project IDs across deliveries.
+- [ ] **F3. Filter projects.** Test [project 40865906](CLIENT_HUNTER_PROPOSAL.md#freelancercom-project-discovery), currency and hourly versus fixed bounds, unknown prices, skills and age.
+- [ ] **F4. Build the three project views.** Show matches, proposal review and recorded bids with outcome and follow-up controls. Opening a link never records a bid.
+- [ ] **F5. Verify isolation.** Replay a multi-project digest after restart. Assert one card per match, no automatic site access, no bid submission and no OJT or email side effects.
+
+### Phase 11 — Facebook Client Hunter
+
+- [ ] **FB-01. Qualify each group source.** Verify permitted use, channel attribution and usable delivery. Demonstrate unverified, inadequate and accepted previews separately. Never fetch the underlying group.
+- [ ] **FB-02. Detect website requests.** Run the [English, Filipino and Taglish cases](CLIENT_HUNTER_PROPOSAL.md#facebook-group-requests). Cover seller ads, employment, ambiguous requests, repeated links, cross-posts, contact restrictions and conflicting instructions.
+- [ ] **FB-03. Build group and client views.** Show group coverage, potential buyers, appropriate draft type, tracked actions and follow-ups. Test suppression, deletion, keyboard controls and independent operation during a Freelancer outage. Confirm no group browsing, Messenger access or automatic messaging.
+
+### Phase 12 — Dashboard and acceptance
+
+- [ ] **DASH-01. Deliver the local dashboard.** Implement the summary API, navigation and in-app digest. Verify Manila day boundaries, time zone changes, source filters, deduplication, deep links, offline reads and resume on focus. Counts for discovered, matched, submitted and contacted items must reconcile to their records. Exclude simulations from live totals.
+- [ ] **QA-01. Run regression and isolation tests.** Cover FR-01 through FR-19, database grants, queue contention, stale leases, restart, recovery, retention, OJT approval, tracker exports, safe errors and restricted network access. Run the local workflow against disposable synthetic services. Measure the [dashboard targets](SPECIFICATION.md#proposed-discovery-api) separately from provider latency.
+- [ ] **QA-02. Record readiness.** Update the [local guide](LOCAL_WORKSPACE.md#discovery-readiness) with verified steps, measurements and per-source status. Document unavailable methods and remaining gaps. Rehearse disabling the new adapters while retaining access to existing records. No live submission is part of acceptance.
+
+### Evidence for each approved change
+
+Start with a failing acceptance case for the intended change. Then run the affected tests and production builds, including TypeScript checks. Use the root and workspace test scripts, database isolation tests and browser cases that apply. Run lint when a project lint script exists. Record the commands, inputs, date, measured outcome and any checks that could not run. Compare against the linked contracts before checking off a task. Keep synthetic, authorized live-read and manual review evidence distinct. A scope or architecture change goes back for approval.
