@@ -8,12 +8,14 @@ import pg from "pg";
 import { alertSources } from "../dist/adapters/alert-catalog.js";
 import { fingerprintAlert, readAlertSpool } from "../dist/adapters/alert-spool.js";
 import { createAlertIntakeWorker } from "../dist/handlers/alert-intake-job.js";
+import { createLeadEvaluationWorker } from "../dist/handlers/lead-evaluation-job.js";
 import { syncSourceCatalog } from "../dist/adapters/source-registry.js";
 
 const sources = alertSources();
 const policy = sources[0].policy;
 
-async function setup(context) {
+async function setup(context, policyForDelivery = policy) {
+  const policy = policyForDelivery;
   const root = await mkdtemp(join(await realpath(tmpdir()), "ojt-notification-test-"));
   context.after(() => rm(root, { recursive: true, force: true }));
   const folder = join(root, policy.id);
@@ -53,6 +55,44 @@ test("a scoped handoff accepts atomic deliveries and rejects spoofing, oversized
     ["accepted", "alert_expired", "alert_invalid", "alert_sender_mismatch"]);
   for (const delivery of deliveries) await delivery.acknowledge();
   assert.deepEqual((await readAlertSpool(root, policy)).deliveries, []);
+});
+
+test("a project newsletter survives restart without duplicate matches, site reads or application work", {
+  skip: !process.env.OJT_FREELANCER_FIXTURE_DB || !process.env.OJT_FIXTURE_PG_PORT,
+}, async context => {
+  const { policy: projects } = sources.find(entry => entry.policy.module === "freelancer");
+  const { root, deliver } = await setup(context, projects);
+  const config = { database: process.env.OJT_FREELANCER_FIXTURE_DB, host: "127.0.0.1",
+    port: Number(process.env.OJT_FIXTURE_PG_PORT) };
+  const admin = new pg.Pool({ ...config, user: "ojt_fixture" });
+  const discovery = new pg.Pool({ ...config, user: "ojt_discovery_worker_fixture" });
+  const intake = new pg.Pool({ ...config, user: "ojt_alert_intake_fixture" });
+  const evaluation = new pg.Pool({ ...config, user: "ojt_lead_evaluation_fixture" });
+  context.after(() => Promise.all([admin.end(), discovery.end(), intake.end(), evaluation.end()]));
+  context.mock.method(globalThis, "fetch", () => assert.fail("Lead intake must use the local handoff only."));
+  const owner = randomUUID();
+  await admin.query("insert into app.profiles(user_id) values ($1)", [owner]);
+  await admin.query("insert into app.local_workspace(workspace_id) values ($1)", [owner]);
+  await syncSourceCatalog(discovery, sources);
+  await admin.query("update app.discovery_sources set enabled=true where user_id=$1 and adapter_id=$2", [owner, projects.id]);
+  const content = [401, 402].map(id => `Title: Build a business website
+Description: Need a website with online ordering.
+Link: https://freelancer.example.test/projects/web-design/request-${id}
+Budget: USD 500–1,200 fixed price`).join("\n---\n");
+  await deliver("newsletter1", { content });
+  assert.equal(await createAlertIntakeWorker(intake, root, sources)(), true);
+  const evaluate = createLeadEvaluationWorker(evaluation);
+  assert.equal(await evaluate(), true);
+  assert.equal(await evaluate(), true);
+  await deliver("newsletter2", { content });
+  assert.equal(await createAlertIntakeWorker(intake, root, sources)(), true);
+  assert.equal(await createLeadEvaluationWorker(evaluation)(), false);
+  const { rows } = await admin.query(`select decision,first_matched_at,draft_text from app.leads where user_id=$1`, [owner]);
+  assert.equal(rows.length, 2);
+  assert.ok(rows.every(row => row.decision === "matched" && row.first_matched_at && row.draft_text));
+  assert.equal((await admin.query("select sum(duplicate_count)::int as count from app.discovery_runs where user_id=$1", [owner])).rows[0].count, 2);
+  assert.deepEqual((await admin.query("select kind from app.jobs where user_id=$1 and kind in ('dispatch','evaluate','check_document')",
+    [owner])).rows, []);
 });
 
 test("the worker acknowledges a receipt only after commit and replay leaves one record", {
