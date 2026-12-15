@@ -16,7 +16,7 @@ export function LeadPreferences({ module }: { module: "freelancer" | "facebook" 
   const path = `/lead-preferences/${module}`;
   const queryKey = ["lead-preferences", api.owner, module];
   const query = useQuery({ queryKey, queryFn: ({ signal }) => api.json<Preferences>(path, { signal }) });
-  return <Panel title="Matching preferences">
+  return <Panel title="Matching preferences" icon="rules">
     <Feedback error={query.error} />
     {query.isLoading && <p>Loading preferences…</p>}
     {query.data && <PreferencesForm key={query.data.version} data={query.data}
@@ -55,7 +55,7 @@ function PreferencesForm({ data, save, reload }: {
       setPending(false);
     }
   }
-  return <form onSubmit={submit}>
+  return <form className="lead-preferences" onSubmit={submit}>
     <p>Enter one phrase or skill per line.</p>
     <label>Include phrases<textarea name="include" rows={2} defaultValue={data.include.join("\n")} /></label>
     <label>Exclude phrases<textarea name="exclude" rows={2} defaultValue={data.exclude.join("\n")} /></label>

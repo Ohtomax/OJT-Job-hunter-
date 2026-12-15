@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { ApiError } from "../../api/candidate.ts";
+import { Icon, type IconName } from "./icon.tsx";
 
 export function Feedback({ error, retry }: { error: unknown; retry?: () => void }) {
   if (!error) return null;
@@ -16,6 +17,13 @@ export function FieldError({ error, field }: { error: unknown; field: string }) 
   return messages.length ? <span className="field-error" role="alert">{[...new Set(messages)].join(" ")}</span> : null;
 }
 
-export function Panel({ title, children }: { title: string; children: ReactNode }) {
-  return <section className="panel"><h2>{title}</h2>{children}</section>;
+export function Panel({ title, icon, children }: { title: string; icon?: IconName; children: ReactNode }) {
+  return <section className="panel">
+    <h2>{icon && <span className="panel-icon"><Icon name={icon} /></span>}{title}</h2>
+    {children}
+  </section>;
+}
+
+export function EmptyState({ children, icon = "inbox" }: { children: ReactNode; icon?: IconName }) {
+  return <div className="empty-state" role="status"><Icon name={icon} /><p>{children}</p></div>;
 }

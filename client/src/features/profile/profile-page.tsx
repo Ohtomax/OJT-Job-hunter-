@@ -4,6 +4,8 @@ import { ApiError } from "../../api/candidate.ts";
 import { profileQuery, type Profile } from "../../api/profile.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback, FieldError, Panel } from "../../components/ui/feedback.tsx";
+import { Icon } from "../../components/ui/icon.tsx";
+import { ProfileBanner } from "./profile-banner.tsx";
 
 type CvVersion = {
   id: string; filename: string; status: "uploaded" | "processing" | "ready" | "failed";
@@ -105,42 +107,50 @@ export function ProfilePage() {
   }
 
   const versions = cvs.data?.pages.flatMap(page => page.items) ?? [];
-  return <main className="workspace-main">
-    <h1>Candidate profile</h1>
-    <div className="settings-grid">
-      <Panel title="Profile settings">
+  return <main className="workspace-main profile-page">
+    <ProfileBanner />
+    <div className="settings-grid profile-grid">
+      <Panel title="Profile settings" icon="user">
         {profile.isPending && <p role="status">Loading profile…</p>}
         <Feedback error={profile.error} retry={() => void profile.refetch()} />
         {profile.error && profile.data && <p>Last loaded {new Date(profile.dataUpdatedAt).toLocaleString()}.</p>}
         {profile.data && <form key={profile.data.version} onSubmit={saveProfile}>
-          <label>Full name<input name="full_name" autoComplete="name" required maxLength={120} defaultValue={profile.data.full_name ?? ""} />
+          <label>Full name<span className="input-icon"><Icon name="user" />
+            <input name="full_name" autoComplete="name" required maxLength={120} placeholder="Enter your full name" defaultValue={profile.data.full_name ?? ""} /></span>
             <FieldError error={profileError} field="full_name" /></label>
-          <label>Time zone<input name="time_zone" required defaultValue={profile.data.time_zone} placeholder="Asia/Manila" />
+          <label>Time zone<span className="input-icon"><Icon name="globe" />
+            <input name="time_zone" required defaultValue={profile.data.time_zone} placeholder="Asia/Manila" /></span>
             <FieldError error={profileError} field="time_zone" /></label>
-          <label>Daily email cap<input name="daily_email_cap" required type="number" min={0} max={100} step={1} defaultValue={profile.data.daily_email_cap} />
+          <label>Daily email cap<span className="input-icon"><Icon name="mail" />
+            <input name="daily_email_cap" required type="number" min={0} max={100} step={1} aria-describedby="cap-help" defaultValue={profile.data.daily_email_cap} /></span>
             <FieldError error={profileError} field="daily_email_cap" /></label>
-          <button type="submit" disabled={saving}>{saving ? "Saving…" : "Save profile"}</button>
+          <small id="cap-help">Set to 0 to pause application emails.</small>
+          <button type="submit" disabled={saving}><Icon name="check" />{saving ? "Saving…" : "Save profile"}</button>
         </form>}
         <Feedback error={profileError} />
         {profileNotice && <p role="status">{profileNotice}</p>}
       </Panel>
-      <Panel title="CV versions">
+      <Panel title="CV versions" icon="file">
         <form onSubmit={uploadCv}>
-          <label>CV file<input name="cv" type="file" accept=".pdf,.docx" required disabled={cvPending}
-            onChange={event => { const file = event.target.files?.[0]; setUpload(file ? { file, id: crypto.randomUUID() } : undefined); }} /></label>
-          <small>PDF or DOCX, maximum 10 MiB.</small>
-          <button type="submit" disabled={!upload || cvPending}>Upload CV</button>
+          <label className="cv-picker">
+            <span className="picker-symbol"><Icon name={upload ? "file" : "upload"} /></span>
+            {upload ? <strong>{upload.file.name}</strong> : <span><strong>Choose a file</strong> or drag it here</span>}
+            <small id="cv-help">PDF or DOCX, maximum 10 MiB.</small>
+            <input name="cv" aria-label="CV file" aria-describedby="cv-help" type="file" accept=".pdf,.docx" required disabled={cvPending}
+              onChange={event => { const file = event.target.files?.[0]; setUpload(file ? { file, id: crypto.randomUUID() } : undefined); }} />
+          </label>
+          <button type="submit" disabled={!upload || cvPending}><Icon name="upload" />Upload CV</button>
         </form>
         <Feedback error={cvError} />
         {cvNotice && <p role="status">{cvNotice}</p>}
         {cvs.isPending && <p role="status">Loading CV versions…</p>}
         <Feedback error={cvs.error} retry={() => void cvs.refetch()} />
         {cvs.error && cvs.data && <p>Last loaded {new Date(cvs.dataUpdatedAt).toLocaleString()}.</p>}
-        {cvs.isSuccess && versions.length === 0 && <p>Upload a CV to start matching roles.</p>}
+        {cvs.isSuccess && versions.length === 0 && <p className="cv-empty"><Icon name="documents" />Upload a CV to start matching roles.</p>}
         {versions.length > 0 && <ul className="resource-list" aria-label="CV versions">{versions.map(cv => {
           const active = profile.data ? profile.data.active_cv_version_id === cv.id : cv.is_active;
           return <li key={cv.id}>
-            <div><strong>{cv.filename}</strong><p aria-live="polite">{parseStatus[cv.status]}{active ? " · Active CV" : ""}</p>
+            <div><strong>{cv.filename}</strong><p className={active ? "active-cv" : undefined} aria-live="polite">{parseStatus[cv.status]}{active ? " · Active CV" : ""}</p>
               {cv.status === "failed" && <small>{failureReason[cv.failure_code ?? ""] ?? "Try a new copy of the CV."}</small>}</div>
             {cv.status === "ready" && !active && <button type="button" disabled={cvPending || !profile.data}
               onClick={() => void activate(cv.id)} aria-label={`Use ${cv.filename} as active CV`}>Use this CV</button>}

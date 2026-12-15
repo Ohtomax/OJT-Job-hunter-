@@ -5,7 +5,7 @@ import { applicationDetailQuery, applicationListKey, readApplications, type Appl
 import { ApiError } from "../../api/candidate.ts";
 import { profileQuery } from "../../api/profile.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
-import { Feedback } from "../../components/ui/feedback.tsx";
+import { EmptyState, Feedback } from "../../components/ui/feedback.tsx";
 import { ApplicationDrawer } from "./application-drawer.tsx";
 import { ExportControls } from "./export-controls.tsx";
 import { StatusCell } from "./status-cell.tsx";
@@ -87,7 +87,7 @@ export function TrackerPage() {
   </th>;
 
   return <main className="workspace-main tracker-main">
-    <div className="tracker-heading">
+    <div className="page-heading">
       <h1 ref={heading} tabIndex={-1}>Application tracker</h1>
       <ExportControls filters={requestFilters} />
     </div>
@@ -97,7 +97,7 @@ export function TrackerPage() {
     {cursor && page.error instanceof ApiError && page.error.code === "invalid_cursor" && <button type="button"
       onClick={() => setCursors([""])}>Start at first page</button>}
     {page.error && page.data && <p>Last loaded {formatter.format(new Date(page.dataUpdatedAt))} ({timezone}).</p>}
-    {page.isSuccess && !rows.length && <p role="status">{Object.keys(filters).length ? "No applications match these filters." : "No applications to show yet."}</p>}
+    {page.isSuccess && !rows.length && <EmptyState icon="tracker">{Object.keys(filters).length ? "No applications match these filters." : "No applications to show yet."}</EmptyState>}
     {!!rows.length && <div className="tracker-table-scroll" role="region" aria-label="Applications table" tabIndex={0}>
       <table className="tracker-table" aria-label="Applications">
         <thead><tr>
@@ -119,7 +119,7 @@ export function TrackerPage() {
         </tr>)}</tbody>
       </table>
     </div>}
-    {page.data && <div className="tracker-pagination">
+    {page.data && (rows.length > 0 || !!cursor || page.data.next_cursor) && <div className="tracker-pagination">
       <span aria-live="polite">Page {cursors.length} · {rows.length} {rows.length === 1 ? "application" : "applications"} · {timezone}</span>
       <div className="actions">
         <button type="button" disabled={cursors.length < 2 || page.isFetching} onClick={() => setCursors(previous => previous.slice(0, -1))}>Previous page</button>

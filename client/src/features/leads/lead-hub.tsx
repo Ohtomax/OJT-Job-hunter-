@@ -2,7 +2,8 @@ import { useState, type FormEvent } from "react";
 import { useInfiniteQuery, useQuery, useQueryClient, type InfiniteData } from "@tanstack/react-query";
 import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../app/workspace.tsx";
-import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { EmptyState, Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { Icon } from "../../components/ui/icon.tsx";
 import { timeLabel } from "../discovery/automation-page.tsx";
 import { LeadPreferences } from "./lead-preferences.tsx";
 
@@ -164,28 +165,32 @@ export function LeadHub({ module }: { module: Module }) {
       && (!lead.expires_at || Date.parse(lead.expires_at) > Date.now());
   }) ?? [];
 
-  return <main>
-    <h1>{project ? "Freelancer Hunter" : "Facebook Client Hunter"}</h1>
-    <p><Link to={`/sources?module=${module}`}>{project ? "Project sources" : "Group Sources"}</Link></p>
-    <nav aria-label="Lead views">{Object.entries(tabs).map(([name, label]) =>
+  return <main className="leads">
+    <div className="page-heading">
+      <h1>{project ? "Freelancer Hunter" : "Facebook Client Hunter"}</h1>
+      <Link className="button" to={`/sources?module=${module}`}><Icon name="sources" />{project ? "Project sources" : "Group Sources"}</Link>
+    </div>
+    <nav aria-label="Lead views" className="lead-tabs">{Object.entries(tabs).map(([name, label]) =>
       <Link key={name} to={`?view=${name}`} aria-current={view === name ? "page" : undefined}>{label}</Link>)}</nav>
-    {view === "preferences" ? <LeadPreferences module={module} /> : <Panel title={tabs[view]}>
-      <form onSubmit={event => { event.preventDefault(); setSearch(String(new FormData(event.currentTarget).get("q") ?? "").trim()); }}>
-        <label>Find in received leads<input name="q" type="search" maxLength={120} /></label>
-        <button type="submit">Filter</button>
-      </form>
-      <Feedback error={query.error} retry={() => void query.refetch()} />
-      {query.isLoading && <p>Loading leads…</p>}
-      {query.isSuccess && !rows.length && <p>No leads in this view.</p>}
-      {rows.length > 0 && <ul>{rows.map(lead => <li key={lead.id}>
-        <Link to={`?view=${view}&lead=${lead.id}`}>{lead.title ?? "Suppressed lead"}</Link>
-        {" · "}{lead.decision === "review" && lead.state === "new" ? "Review needed" : labels[lead.state]}
-        {lead.title && <> · {formatBudget(lead.budget)}</>}
-        {lead.follow_up_at && <> · Follow-up {timeLabel(lead.follow_up_at)}</>}
-      </li>)}</ul>}
-      {query.hasNextPage && <button type="button" disabled={query.isFetchingNextPage}
-        onClick={() => void query.fetchNextPage()}>More leads</button>}
-    </Panel>}
-    {selected && <LeadDetail key={selected} id={selected} module={module} close={() => setParams({ view })} />}
+    <div className="lead-layout">
+      {view === "preferences" ? <LeadPreferences module={module} /> : <Panel title={tabs[view]} icon={module}>
+        <form className="lead-filter" onSubmit={event => { event.preventDefault(); setSearch(String(new FormData(event.currentTarget).get("q") ?? "").trim()); }}>
+          <label>Find in received leads<span className="input-icon"><Icon name="search" /><input name="q" type="search" maxLength={120} /></span></label>
+          <button type="submit">Filter</button>
+        </form>
+        <Feedback error={query.error} retry={() => void query.refetch()} />
+        {query.isLoading && <p>Loading leads…</p>}
+        {query.isSuccess && !rows.length && <EmptyState>No leads in this view.</EmptyState>}
+        {rows.length > 0 && <ul className="activity-list">{rows.map(lead => <li key={lead.id}>
+          <Link to={`?view=${view}&lead=${lead.id}`} aria-current={lead.id === selected ? "true" : undefined}>{lead.title ?? "Suppressed lead"}</Link>
+          <small>{lead.decision === "review" && lead.state === "new" ? "Review needed" : labels[lead.state]}
+          {lead.title && <> · {formatBudget(lead.budget)}</>}
+          {lead.follow_up_at && <> · Follow-up {timeLabel(lead.follow_up_at)}</>}</small>
+        </li>)}</ul>}
+        {query.hasNextPage && <button type="button" disabled={query.isFetchingNextPage}
+          onClick={() => void query.fetchNextPage()}>More leads</button>}
+      </Panel>}
+      {selected && <LeadDetail key={selected} id={selected} module={module} close={() => setParams({ view })} />}
+    </div>
   </main>;
 }

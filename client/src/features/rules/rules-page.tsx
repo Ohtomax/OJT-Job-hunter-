@@ -128,8 +128,8 @@ export function RulesPage() {
 
   return <main className="workspace-main">
     <h1>Matching rules</h1>
-    <div className="settings-grid">
-      <Panel title="Saved rules">
+    <div className="settings-grid rules-layout">
+      <Panel title="Saved rules" icon="documents">
         <button type="button" onClick={() => select(null)}>New rule</button>
         {rules.isPending && <p role="status">Loading rules…</p>}
         <Feedback error={rules.error} retry={() => void rules.refetch()} />
@@ -141,7 +141,7 @@ export function RulesPage() {
         </li>)}</ul>}
         {rules.hasNextPage && <button type="button" disabled={rules.isFetching} onClick={() => void rules.fetchNextPage()}>Load more rules</button>}
       </Panel>
-      <Panel title={selection.rule ? "Edit rule" : "New rule"}>
+      <Panel title={selection.rule ? "Edit rule" : "New rule"} icon="rules">
         <Feedback error={profile.error} retry={() => void profile.refetch()} />
         {notice && <p role="status">{notice}</p>}
         <RuleForm key={selection.key} api={api} rule={selection.rule} profileCap={profile.data?.daily_email_cap ?? null}

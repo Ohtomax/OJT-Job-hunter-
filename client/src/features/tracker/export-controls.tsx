@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ApiError } from "../../api/candidate.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback } from "../../components/ui/feedback.tsx";
+import { Icon } from "../../components/ui/icon.tsx";
 
 const contentType = { csv: "text/csv", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
 type Format = keyof typeof contentType;
@@ -50,8 +51,8 @@ export function ExportControls({ filters }: { filters: Record<string, string> })
   const overflow = failure?.error instanceof ApiError && failure.error.code === "export_limit_exceeded";
   return <div className="tracker-export">
     <div className="actions" aria-label="Spreadsheet exports" role="group">
-      <button type="button" disabled={!!pending} onClick={() => void download("csv")}>Export CSV</button>
-      <button type="button" disabled={!!pending} onClick={() => void download("xlsx")}>Export XLSX</button>
+      <button type="button" disabled={!!pending} onClick={() => void download("csv")}><Icon name="download" />Export CSV</button>
+      <button type="button" disabled={!!pending} onClick={() => void download("xlsx")}><Icon name="download" />Export XLSX</button>
     </div>
     {pending && <p role="status">Preparing {pending.toUpperCase()} export…</p>}
     {notice && <p role="status">{notice}</p>}

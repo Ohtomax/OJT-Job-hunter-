@@ -13,6 +13,15 @@ The follow-up test at `673db00` found two failures outside the original isolated
 
 Verify and commit each change separately. Re-run local acceptance, SQL, production builds and the browser suites with synthetic accounts. Keep real mail and private accounts disconnected. For the browser verification, wait for fresh dashboard data after remounting before advancing the test clock. Compare the polling assertion against an independent wall-clock check without changing the application interval.
 
+## Workspace design · 16 December 2026
+
+At a desktop width of 1,390 px, the dashboard uses a 498 px column and the twelve workspace links wrap onto two rows. Dashboard, Sources, Automation Center and both lead views inherit the sign-in form width. The redesign covers the existing React workspace and keeps the [route and interaction requirements](SPECIFICATION.md#dashboard-and-coverage).
+
+1. Group the existing navigation by function in a desktop sidebar. Provide a keyboard-accessible mobile menu with a visible current page, Escape dismissal and focus return. Keep hosted-only and local-only destinations scoped to the appropriate workspace.
+2. Use a light workspace with navy text, cobalt accents, system typography, consistent spacing and locally rendered icons. Give the profile form, CV picker and active version a clear hierarchy. Preserve file limits, activation, confirmations, status messages and form labels.
+3. Give activity totals and the tracker the available width. Keep wide tables scrollable within their own regions. Style source health, discovery controls, queues, lead views, preferences and empty states consistently. Keep live and simulated counts distinct and preserve the existing filters, refresh behavior and deep links.
+4. Check all local routes on desktop and phone layouts. Verify keyboard navigation, menu focus, uploads, errors, dialogs, tab navigation and the existing browser workflows with fixtures. Run the client build, TypeScript, configuration tests and diff checks. Use the existing client and local server policies.
+
 ## Baseline audit
 
 The worktree was clean at `d346472`. The two commits ahead of the local `origin/main` reference change Markdown only. The discovery expansion, Freelancer Hunter, Facebook Client Hunter and Automation Center are specified and still open.

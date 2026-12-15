@@ -3,7 +3,7 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { documentFailureMessage, documentListQuery, documentSize, documentStatus, formCategories,
   type FormCategory } from "../../api/documents.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
-import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { EmptyState, Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { PrivateFileDownload } from "../../components/ui/private-file-download.tsx";
 import { DocumentUploadForm } from "./document-upload-form.tsx";
 
@@ -20,8 +20,8 @@ export function DocumentsPage() {
   return <main className="workspace-main">
     <h1>OJT Documents</h1>
     <div className="settings-grid documents-layout">
-      <Panel title="Upload a document"><DocumentUploadForm /></Panel>
-      <Panel title="Your documents">
+      <Panel title="Upload a document" icon="upload"><DocumentUploadForm /></Panel>
+      <Panel title="Your documents" icon="documents">
         <div className="filter-fields">
           <label>Filter by form<select value={category} onChange={event => setCategory(event.target.value)}>
             <option value="">All forms</option>
@@ -34,7 +34,7 @@ export function DocumentsPage() {
         </div>
         {library.isPending && <p role="status">Loading documents…</p>}
         <Feedback error={library.error} retry={() => void library.refetch()} />
-        {library.isSuccess && !files.length && <p>{category || purpose ? "No documents match these filters." : "Upload your first OJT form."}</p>}
+        {library.isSuccess && !files.length && <EmptyState icon="file">{category || purpose ? "No documents match these filters." : "Upload your first OJT form."}</EmptyState>}
         {!!files.length && <ul className="resource-list" aria-label="OJT document library">{files.map(file => <li key={file.id}>
           <div><strong>{file.filename}</strong><p>{formCategories[file.category]}</p>
             <p>{file.purpose === "template" ? "Template" : file.application_id ? "For one application" : "Submission document"}

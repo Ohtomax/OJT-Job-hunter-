@@ -4,6 +4,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { profileQuery } from "../../api/profile.ts";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { Icon } from "../../components/ui/icon.tsx";
 import { modules, RunActivity, timeLabel, type Module, type Run } from "./automation-page.tsx";
 
 type Source = {
@@ -59,24 +60,33 @@ function SourceCard({ source, autoSendRules, refresh }: {
     void patch({ interval_minutes: Number(new FormData(event.currentTarget).get("interval")) });
   }
 
-  return <Panel title={source.name}>
-    <p>{modules[source.module]} · {source.scope} · {source.method}{source.simulated && " · Simulated"}</p>
-    <p>{source.health} · {source.coverage} coverage{source.reason && <> · {source.reason.replaceAll("_", " ")}</>}</p>
-    <p>Last check {timeLabel(source.last_attempt_at)} · Last success {timeLabel(source.last_success_at)}
-      {source.method === "alert" && <> · Last delivery {timeLabel(source.last_delivery_at)}</>}
-      {source.next_check_at && <> · Next check {timeLabel(source.next_check_at)}</>}</p>
+  return <Panel title={source.name} icon={source.module === "jobs" ? "tracker" : source.module}>
+    <p>{modules[source.module]} · {source.scope} · {source.method}
+      {source.simulated && <span className="simulated">Simulated</span>}</p>
+    <div className="source-line">
+      <span className="health" data-state={source.health}>{source.health.replaceAll("_", " ")}</span>
+      <span>{source.coverage} coverage{source.reason && <> · {source.reason.replaceAll("_", " ")}</>}</span>
+    </div>
+    <dl className="summary-list">
+      <div><dt>Last check</dt><dd>{timeLabel(source.last_attempt_at)}</dd></div>
+      <div><dt>Last success</dt><dd>{timeLabel(source.last_success_at)}</dd></div>
+      {source.method === "alert" && <div><dt>Last delivery</dt><dd>{timeLabel(source.last_delivery_at)}</dd></div>}
+      {source.next_check_at && <div><dt>Next check</dt><dd>{timeLabel(source.next_check_at)}</dd></div>}
+    </dl>
     {warn && !source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
       onChange={event => setConfirmEnable(event.currentTarget.checked)} />
       I understand these Auto-Send rules may act on eligible matches: {autoSendRules.join(", ")}</label>}
-    <button type="button" disabled={pending || (warn && !source.enabled && !confirmEnable)}
-      onClick={() => void patch({ enabled: !source.enabled })}>{source.enabled ? "Pause source" : "Enable source"}</button>
-    {source.interval_minutes !== null && <form key={source.version} onSubmit={updateInterval}>
+    {source.interval_minutes !== null && <form className="interval-form" key={source.version} onSubmit={updateInterval}>
       <label>Minutes between scans<input type="number" name="interval" min={60} max={1440} step={1}
         defaultValue={source.interval_minutes} required /></label>
       <button type="submit" disabled={pending}>Save interval</button>
     </form>}
-    <button type="button" aria-expanded={history} onClick={() => setHistory(value => !value)}>
-      {history ? "Hide run history" : "Show run history"}</button>
+    <div className="actions">
+      <button type="button" className={source.enabled ? undefined : "primary"} disabled={pending || (warn && !source.enabled && !confirmEnable)}
+        onClick={() => void patch({ enabled: !source.enabled })}>{source.enabled ? "Pause source" : "Enable source"}</button>
+      <button type="button" aria-expanded={history} onClick={() => setHistory(value => !value)}>
+        {history ? "Hide run history" : "Show run history"}</button>
+    </div>
     <Feedback error={error} />
     {history && <><Feedback error={runs.error} />{runs.data && <RunActivity runs={runs.data.items} />}</>}
     {source.module === "jobs" && source.method === "alert" && <>
@@ -118,19 +128,23 @@ export function SourcesPage() {
   const autoSendRules = sources.data?.pages[0]?.auto_send_rules ?? [];
 
   return <main>
-    <h1>Sources</h1>
-    <p><Link to="/automation">Automation Center</Link></p>
+    <div className="page-heading">
+      <h1>Sources</h1>
+      <Link className="button" to="/automation"><Icon name="automation" />Automation Center</Link>
+    </div>
     {profile.data && !profile.data.active_cv_version_id && (!module || module === "jobs")
-      && <p>Activate a ready CV to match job listings. <Link to="/profile">Open Profile and CV</Link></p>}
-    <label>Module<select value={module} onChange={event => setModule(event.currentTarget.value)}>
+      && <p className="notice">Activate a ready CV to match job listings. <Link to="/profile">Open Profile and CV</Link></p>}
+    <label className="module-filter">Module<select value={module} onChange={event => setModule(event.currentTarget.value)}>
       <option value="">All modules</option>
       {Object.entries(modules).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
     </select></label>
     <Feedback error={sources.error} />
     {sources.isLoading && <p>Loading sources…</p>}
     {sources.isSuccess && !rows.length && <p>No registered sources for this view.</p>}
-    {rows.map(source => <SourceCard key={source.id} source={source} autoSendRules={autoSendRules}
-      refresh={() => sources.refetch()} />)}
+    <div className="source-grid">
+      {rows.map(source => <SourceCard key={source.id} source={source} autoSendRules={autoSendRules}
+        refresh={() => sources.refetch()} />)}
+    </div>
     {sources.hasNextPage && <button type="button" disabled={sources.isFetchingNextPage}
       onClick={() => void sources.fetchNextPage()}>More sources</button>}
   </main>;

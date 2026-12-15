@@ -3,7 +3,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../api/candidate.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
-import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { EmptyState, Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { Icon } from "../../components/ui/icon.tsx";
 import { modules, type Module } from "../discovery/automation-page.tsx";
 
 const moduleKeys = Object.keys(modules) as Module[];
@@ -18,10 +19,11 @@ type Dashboard = { as_of: string; date: string; time_zone: string; counts: Recor
 
 const actionLabel = { jobs: "Submitted", freelancer: "Bids recorded", facebook: "Contacts recorded" };
 const matchedLabel = { jobs: "New applications", freelancer: "New project matches", facebook: "New client matches" };
+const moduleIcons = { jobs: "tracker", freelancer: "freelancer", facebook: "facebook" } as const;
 
 function CountTable({ counts, selected }: { counts: Dashboard["counts"]; selected: Module[] }) {
   return <div className="tracker-table-scroll" role="region" aria-label="Daily totals" tabIndex={0}>
-    <table className="tracker-table">
+    <table className="tracker-table activity-table">
       <thead><tr><th scope="col">Module</th><th scope="col">Observed</th><th scope="col">New matches</th>
         <th scope="col">Recorded actions</th><th scope="col">Incomplete alerts</th><th scope="col">Current outcomes</th>
         <th scope="col">Follow-ups due</th></tr></thead>
@@ -29,11 +31,15 @@ function CountTable({ counts, selected }: { counts: Dashboard["counts"]; selecte
         kind === "live" || Object.values(counts[module][kind]).some(Boolean)).map(kind => {
         const total = counts[module][kind];
         return <tr key={`${module}-${kind}`}>
-          <th scope="row">{modules[module]}{kind === "simulated" && " (simulated)"}</th>
-          <td>{total.observed}</td><td>{total.matched} <small>{matchedLabel[module].toLowerCase()}</small></td>
-          <td>{total.actions} <small>{actionLabel[module].toLowerCase()}</small></td><td>{total.incomplete}</td>
-          <td>{total.active} active · {total.replied} replied{module !== "jobs" && ` · ${total.won} won`} · {total.lost} closed</td>
-          <td>{total.due}</td>
+          <th scope="row"><span className="module-name"><span className={`panel-icon module-${module}`}><Icon name={moduleIcons[module]} /></span>
+            <span>{modules[module]}{kind === "simulated" && <small className="simulated">Simulated</small>}</span>
+          </span></th>
+          <td><span className="metric-label" aria-hidden="true">Observed</span><strong>{total.observed}</strong></td>
+          <td><strong>{total.matched}</strong><small>{matchedLabel[module].toLowerCase()}</small></td>
+          <td><strong>{total.actions}</strong><small>{actionLabel[module].toLowerCase()}</small></td>
+          <td><span className="metric-label" aria-hidden="true">Incomplete alerts</span><strong>{total.incomplete}</strong></td>
+          <td className="outcomes">{total.active} active · {total.replied} replied<br />{module !== "jobs" && `${total.won} won · `}{total.lost} closed</td>
+          <td><span className="metric-label" aria-hidden="true">Follow-ups due</span><strong>{total.due}</strong></td>
         </tr>;
       }))}</tbody>
     </table>
@@ -82,9 +88,14 @@ export function DashboardPage() {
   const visibleSources = sourceOptions.filter(item => !source || item.id === source);
   const formatter = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: data?.time_zone });
   const format = (value: string) => formatter.format(new Date(value));
-  return <main>
-    <h1>Dashboard</h1>
-    <p><Link to="/automation">Automation Center</Link> · <Link to="/sources">Manage sources</Link></p>
+  return <main className="dashboard">
+    <div className="page-heading">
+      <h1>Dashboard</h1>
+      <div className="actions">
+        <Link className="button" to="/automation"><Icon name="automation" />Automation Center</Link>
+        <Link className="button" to="/sources"><Icon name="sources" />Manage sources</Link>
+      </div>
+    </div>
     <div className="tracker-filters dashboard-filters" role="group" aria-label="Dashboard filters">
       <label>Day <input type="date" value={date || data?.date || ""} onChange={event => {
         setDate(event.target.value); setCursors([""]);
@@ -97,38 +108,45 @@ export function DashboardPage() {
         <option value="">All sources</option>{source && !sourceOptions.some(item => item.id === source) && <option value={source}>Selected source</option>}
         {sourceOptions.map(item => <option key={item.id} value={item.id}>{item.name}{item.simulated ? " (simulated)" : ""}</option>)}
       </select></label>
-      <button type="button" disabled={query.isFetching || offline} onClick={() => void refetch()}>Refresh dashboard</button>
+      <button type="button" className="primary" disabled={query.isFetching || offline} onClick={() => void refetch()}><Icon name="refresh" />Refresh dashboard</button>
     </div>
     <Feedback error={query.error} />
     {query.error instanceof ApiError && query.error.code === "invalid_cursor" && <button type="button" onClick={() => setCursors([""])}>Start at first page</button>}
     {query.isLoading && <p role="status">Loading dashboard…</p>}
     {offline && !data && <p role="status">Offline. A dashboard snapshot will load when the connection returns.</p>}
     {data && <>
-      <p role="status">{offline || query.isRefetchError ? "Showing saved data. " : ""}Last refreshed {format(data.as_of)} ({data.time_zone}).</p>
+      <p className={offline || query.isRefetchError ? "sync-warning" : "snapshot-time"} role="status">
+        {offline || query.isRefetchError ? "Showing saved data. " : ""}Last refreshed {format(data.as_of)} ({data.time_zone}).
+      </p>
       <Panel title={`Activity for ${data.date}`}>
         <CountTable counts={data.counts} selected={module ? [module] : moduleKeys} />
       </Panel>
-      <Panel title="New matches">
-        {data.items.length ? <ul>{data.items.map(card => <li key={`${card.module}-${card.entity_id}`}>
-          <Link to={cardLink(card)}>{card.title}</Link>{card.simulated && " (simulated)"}<br />
-          {modules[card.module]} · {card.state.replaceAll("_", " ")} · {card.source_names.join(", ")} · {format(card.event_at)}
-        </li>)}</ul> : <p>No new matches for this day and source selection.</p>}
-        <div className="actions">
-          <button type="button" disabled={cursors.length < 2 || query.isFetching} onClick={() => setCursors(value => value.slice(0, -1))}>Previous page</button>
-          <button type="button" disabled={!data.next_cursor || query.isFetching} onClick={() => {
-            const next = data.next_cursor;
-            if (next) setCursors(value => [...value, next]);
-          }}>Next page</button>
-        </div>
-      </Panel>
-      <Panel title="Source health">
-        {visibleSources.length ? <ul>{visibleSources.map(item => <li key={item.id}>
-          <strong>{item.name}</strong>{item.simulated && " (simulated)"} · {item.health} · {item.coverage}
-          {item.reason && ` · ${item.reason.replaceAll("_", " ")}`}
-          {item.last_success_at && <> · {item.empty_result ? "0 results" : "Last success"} {format(item.last_success_at)}</>}
-          {item.last_delivery_at && <> · Last delivery {format(item.last_delivery_at)}</>}
-        </li>)}</ul> : <p>No sources are registered for this view.</p>}
-      </Panel>
+      <div className="dashboard-lists">
+        <Panel title="New matches" icon="inbox">
+          {data.items.length ? <ul className="activity-list">{data.items.map(card => <li key={`${card.module}-${card.entity_id}`}>
+            <Link to={cardLink(card)}>{card.title}</Link>{card.simulated && <span className="simulated">Simulated</span>}
+            <small>{modules[card.module]} · {card.state.replaceAll("_", " ")} · {card.source_names.join(", ")} · {format(card.event_at)}</small>
+          </li>)}</ul> : <EmptyState icon="search">No new matches for this day and source selection.</EmptyState>}
+          {(cursors.length > 1 || data.next_cursor) &&
+            <div className="actions">
+              <button type="button" disabled={cursors.length < 2 || query.isFetching} onClick={() => setCursors(value => value.slice(0, -1))}>Previous page</button>
+              <button type="button" disabled={!data.next_cursor || query.isFetching} onClick={() => {
+                const next = data.next_cursor;
+                if (next) setCursors(value => [...value, next]);
+              }}>Next page</button>
+            </div>}
+        </Panel>
+        <Panel title="Source health" icon="sources">
+          {visibleSources.length ? <ul className="activity-list">{visibleSources.map(item => <li key={item.id}>
+            <div className="source-line"><strong>{item.name}</strong>{item.simulated && <span className="simulated">Simulated</span>}
+              <span className="health" data-state={item.health}>{item.health.replaceAll("_", " ")}</span>
+            </div>
+            <small>{item.coverage} coverage{item.reason && ` · ${item.reason.replaceAll("_", " ")}`}
+              {item.last_success_at && <> · {item.empty_result ? "0 results" : "Last success"} {format(item.last_success_at)}</>}
+              {item.last_delivery_at && <> · Last delivery {format(item.last_delivery_at)}</>}</small>
+          </li>)}</ul> : <EmptyState>No sources are registered for this view.</EmptyState>}
+        </Panel>
+      </div>
     </>}
   </main>;
 }

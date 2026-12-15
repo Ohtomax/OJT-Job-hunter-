@@ -63,7 +63,7 @@ export function ConnectionsPage() {
 
   return <main className="workspace-main">
     <h1>Gmail connection</h1>
-    <Panel title="Application mailbox">
+    <Panel title="Application mailbox" icon="mail">
       <p>Gmail access lets OJT Job Hunter send eligible applications and read tracked conversations to surface replies and next steps.</p>
       {connection.isPending && <p role="status">Checking Gmail connection…</p>}
       <Feedback error={connection.error} retry={() => void connection.refetch()} />
