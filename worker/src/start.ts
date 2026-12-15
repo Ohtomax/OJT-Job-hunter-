@@ -106,7 +106,7 @@ try {
       perform = async () => {
         if (local && Date.now() >= nextCleanup) {
           nextCleanup = Date.now() + 60_000;
-          await pool.query("select app.purge_expired_job_alert_previews(),app.purge_expired_leads()");
+          await pool.query("select app.purge_expired_job_alert_previews(),app.purge_expired_leads(),app.purge_expired_discovery_runs()");
         }
         return intake();
       };

@@ -72,4 +72,13 @@ test("dashboard filters, keeps its snapshot offline, refreshes on focus and open
   label = "Board · Committed while away";
   await page.getByRole("link", { name: "Dashboard" }).press("Enter");
   await page.getByRole("link", { name: label }).waitFor();
+
+  await page.clock.install();
+  // Mount after installing the test clock so the query interval is controlled.
+  await page.getByRole("link", { name: "Tracker" }).press("Enter");
+  await page.getByRole("link", { name: "Dashboard" }).press("Enter");
+  await page.getByRole("link", { name: label }).waitFor();
+  label = "Board · Committed with dashboard open";
+  await page.clock.fastForward(46_000);
+  await page.getByRole("link", { name: label }).waitFor();
 });

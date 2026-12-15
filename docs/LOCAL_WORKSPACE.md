@@ -116,6 +116,12 @@ OJT_LOCAL_TEST_ORIGIN=http://127.0.0.1:3000 OJT_LOCAL_TEST_DATABASE=1 \
   node --test --test-concurrency=1 scripts/local-acceptance.test.mjs
 ```
 
+The same suite can host an isolated fixture with `OJT_LOCAL_FIXTURE_DB`, `OJT_FIXTURE_PG_PORT`, `OJT_FIXTURE_REDIS_PORT` and `OJT_FIXTURE_CLAM_CONTAINER`. Use a fresh migrated `qa_` database with the scoped test logins, a disposable Redis instance, and a ready network-isolated ClamAV container named with the `ojt-qa-` prefix. This harness serves the built client and runs the API and normal job handlers against those services. Private file operations use a test Storage actor that checks each database grant. Gmail and provider reads use bundled fixtures. The harness requires no workspace credentials.
+
+### Discovery acceptance measurements
+
+On 15 December 2026 in Manila, the disposable PostgreSQL and Redis run served the first dashboard page over 10,000 applications and 10,000 leads in **186.7 ms p95** across 80 loopback reads, four at a time. After each of 20 synthetic intake commits, the fixture ran the evaluation worker and read the digest in **154.8 ms p95**. That measurement excludes the worker's idle interval, the dashboard's polling interval and provider delivery time. The browser separately confirmed a refresh within 46 seconds while the dashboard stayed open. [Benchmark](../worker/test/dashboard-acceptance.test.mjs)
+
 ### Reference run
 
 The reference PC was an Apple M5 with 16 GB RAM. Docker Desktop had 10 CPUs and approximately 8 GB RAM. The loopback HTTP test ran for 15 minutes after warm-up over 10,000 synthetic applications. Each burst ran 25 simultaneous tracker reads, 25 simultaneous drawer reads, and one status edit, with bursts 20 seconds apart.

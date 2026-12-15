@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
 import { get } from "node:http";
 import { randomUUID } from "node:crypto";
-import { before, test } from "node:test";
+import { after, before, test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright-core";
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { documentCategories } from "@ojt-job-hunter/domain";
 
-const origin = process.env.OJT_LOCAL_TEST_ORIGIN;
-const options = { skip: !origin, timeout: 240_000 };
+const isolatedFixture = !!process.env.OJT_LOCAL_FIXTURE_DB;
+let origin = process.env.OJT_LOCAL_TEST_ORIGIN;
+let fixture;
+const options = { skip: !origin && !isolatedFixture, timeout: 240_000 };
 
 before(async () => {
+  if (isolatedFixture) {
+    assert.equal(origin, undefined, "Select one acceptance environment.");
+    const { startLocalFixture } = await import("./fixtures/local-acceptance-host.mjs");
+    fixture = await startLocalFixture();
+    origin = fixture.origin;
+  }
   if (!origin) return;
   const address = new URL(origin);
   assert.equal(address.origin, origin);
@@ -18,6 +26,8 @@ before(async () => {
   assert.equal(address.hostname, "127.0.0.1");
   assert.equal((await api("/gmail/connection")).mode, "fixture", "Use a disposable fixture workspace.");
 });
+
+after(async () => fixture?.close());
 
 async function eventually(read) {
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -210,8 +220,17 @@ test("local services scan files, review a replacement, dispatch once, extract a 
 });
 
 test("concurrent bootstrap preserves the singleton and SQL denies absent or mismatched scopes", {
-  skip: !origin || process.env.OJT_LOCAL_TEST_DATABASE !== "1",
+  skip: !isolatedFixture && (!origin || process.env.OJT_LOCAL_TEST_DATABASE !== "1"),
 }, async () => {
+  if (fixture) {
+    const initial = await api("/profile");
+    const db = await fixture.api.connect();
+    try {
+      assert.equal(initial.user_id, fixture.workspaceId);
+      await assertWorkspaceScope(db, initial.user_id);
+    } finally { db.release(); }
+    return;
+  }
   const { privateState, provisionWorkspace } = await import("./local-bootstrap.mjs");
   const { serviceSettings } = await import("./local-services.mjs");
   const { default: pg } = await import("pg");
@@ -242,17 +261,22 @@ test("concurrent bootstrap preserves the singleton and SQL denies absent or mism
   const db = new pg.Client({ connectionString: restricted.href });
   await db.connect();
   try {
-    assert.equal((await db.query("select user_id from app.profiles")).rowCount, 0);
-    assert.equal((await db.query("select app.current_workspace() as id")).rows[0].id, initial.user_id);
-    await db.query("begin");
-    await db.query("select set_config('app.user_id', $1, true)", [randomUUID()]);
-    assert.equal((await db.query("select user_id from app.profiles")).rowCount, 0);
-    await db.query("select set_config('app.user_id', $1, true)", [initial.user_id]);
-    assert.equal((await db.query("select user_id from app.profiles")).rowCount, 1);
-    await db.query("commit");
-    assert.equal((await db.query("select user_id from app.profiles")).rowCount, 0);
-    await assert.rejects(db.query("select * from app.local_workspace"), { code: "42501" });
+    await assertWorkspaceScope(db, initial.user_id);
   } finally {
     await db.end();
   }
 });
+
+async function assertWorkspaceScope(db, owner) {
+  assert.equal((await db.query("select user_id from app.profiles")).rowCount, 0);
+  assert.equal((await db.query("select app.current_workspace() as id")).rows[0].id, owner);
+  await db.query("begin");
+  try {
+    await db.query("select set_config('app.user_id', $1, true)", [randomUUID()]);
+    assert.equal((await db.query("select user_id from app.profiles")).rowCount, 0);
+    await db.query("select set_config('app.user_id', $1, true)", [owner]);
+    assert.equal((await db.query("select user_id from app.profiles")).rowCount, 1);
+  } finally { await db.query("rollback"); }
+  assert.equal((await db.query("select user_id from app.profiles")).rowCount, 0);
+  await assert.rejects(db.query("select * from app.local_workspace"), { code: "42501" });
+}
