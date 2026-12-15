@@ -76,6 +76,9 @@ test("dashboard filters, keeps its snapshot offline, refreshes on focus and open
   await page.clock.install();
   // Mount after installing the test clock so the query interval is controlled.
   await page.getByRole("link", { name: "Tracker" }).press("Enter");
+  await page.getByRole("heading", { name: "Application tracker" }).waitFor();
+  // A cached card can render before the remount fetch settles and starts a new interval.
+  label = "Board · Refreshed after remount";
   await page.getByRole("link", { name: "Dashboard" }).press("Enter");
   await page.getByRole("link", { name: label }).waitFor();
   label = "Board · Committed with dashboard open";
