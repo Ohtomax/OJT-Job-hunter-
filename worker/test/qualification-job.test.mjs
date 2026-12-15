@@ -56,6 +56,66 @@ test("score at the threshold retains grounded evidence and keeps C, C++ and C# d
   assert.equal(empty.score, 0);
 });
 
+const webCv = { skills: [{ name: "React", reference: "line 1" }, { name: "TypeScript", reference: "line 2" }],
+  projects: [], experience: [] };
+const scorePosting = (description, candidate = webCv, minimum = 0) =>
+  qualifyOpportunity([{ ...rule, required_keywords: [], min_match_score: minimum }], [{ ...posting, description }], candidate, now);
+
+test("explicit skill lists retain independent references and the same denominator for different CVs", () => {
+  for (const description of [
+    "Required skills: React and TypeScript.",
+    "Required skills:\n- React and TypeScript",
+    "Requirements include React and TypeScript.",
+    "Qualifications: Proficiency in React and TypeScript.",
+    "Requirements: React and TypeScript. Email applications to hiring@example.test.",
+    "Requirements\n* React\n* TypeScript",
+    "Qualifications:\n1. Proficiency in React and TypeScript.",
+    "Ideal Candidate Qualifications:\n* Education: Bachelor’s degree\n* Experience:\n* 2+ years building web apps\n"
+      + "* Technical Skills:\n* Programming Languages:\n* Strong proficiency in React and TypeScript.\n"
+      + "* Working experience with PHP is a strong plus.",
+    "Required\n• Hands-on experience with React and TypeScript.",
+  ]) {
+    const full = scorePosting(description);
+    assert.equal(full.score, 100, description);
+    assert.equal(full.evidence.extraction_version, "cited-requirements-v2");
+    assert.deepEqual(full.evidence.distinct_requirements.map(item => [item.identifier, item.cv_reference]),
+      [["react", "line 1"], ["typescript", "line 2"]]);
+    assert.ok(full.evidence.distinct_requirements.every(item => description.includes(item.excerpt)));
+    const partial = { ...webCv, skills: webCv.skills.slice(0, 1) };
+    assert.equal(scorePosting(description, partial).score, 50);
+    assert.equal(scorePosting(description, partial, 70), null);
+  }
+  const mixed = scorePosting("Required tools: React, TypeScript, and PostgreSQL.\nRequired skills: REACT");
+  assert.equal(mixed.score, 66);
+  assert.equal(mixed.evidence.missing, 1);
+  assert.deepEqual(mixed.evidence.distinct_requirements.map(r => r.identifier), ["react", "typescript", "postgresql"]);
+  const punctuation = scorePosting("Requirements:\n- Node.js, .NET, C++ and C#.");
+  assert.deepEqual(punctuation.evidence.distinct_requirements.map(r => r.identifier), ["node.js", ".net", "c++", "c#"]);
+  const phrases = scorePosting("Required skills:\n- machine learning\n- relational databases");
+  assert.deepEqual(phrases.evidence.distinct_requirements.map(r => r.identifier), ["machine learning", "relational databases"]);
+});
+
+test("optional skills, duties, alternatives and unrelated sections do not become requirements", () => {
+  for (const description of [
+    "Preferred Qualifications:\n* Strong proficiency in React and TypeScript.",
+    "Requirements:\n- React or TypeScript\n- No experience with TypeScript required.",
+    "Qualifications:\n- Experience with React is a plus.\n- Familiarity with TypeScript preferred.",
+    "Requirements:\n- Experience with tools such as React and TypeScript.",
+    "Requirements:\nResponsibilities\n- React and TypeScript",
+    "Required skills:\nNice to have:\n- React and TypeScript",
+    "Requirements:\n- Build and maintain React websites.",
+    "Requirements: Build and maintain React websites.",
+    "Requirements:\n- Experience with React / Svelte, and with designing and consuming APIs.",
+    "Required Tech Skills: Proven experience as a Java Developer with a strong foundation in object-oriented programming.",
+    "Requirements:\n* Technical Skills:\n* Develop and maintain web apps using React.",
+    "Preferred Qualifications:\n* Technical Skills:\n- React",
+    "Requirements:\n- Proficiency in React is not required.",
+    "About the team:\n* Strong proficiency in React and TypeScript.",
+  ]) assert.equal(scorePosting(description).evidence.empty_requirement_set, true, description);
+  const section = scorePosting("Requirements:\n- React\nPreferred Qualifications:\n- Python\nBenefits:\n- Insurance");
+  assert.deepEqual(section.evidence.distinct_requirements.map(r => r.identifier), ["react"]);
+});
+
 test("winning rule and source are deterministic regardless of input order", () => {
   const portal = { ...posting, id: "00000000-0000-4000-8000-000000000001", application_method: "external_portal",
     last_seen_at: "2026-12-04T00:00:00.000200Z" };

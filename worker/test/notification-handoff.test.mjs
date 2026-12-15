@@ -11,6 +11,7 @@ import pg from "pg";
 import { alertSources } from "../dist/adapters/alert-catalog.js";
 import { syncSourceCatalog } from "../dist/adapters/source-registry.js";
 import { createAlertIntakeWorker } from "../dist/handlers/alert-intake-job.js";
+import { createQualificationWorker } from "../dist/handlers/qualification-job.js";
 
 const produce = promisify(execFile);
 const producer = fileURLToPath(new URL("./fixtures/deliver-notifications.mjs", import.meta.url));
@@ -29,6 +30,15 @@ test("an independent notification rule supplies only scoped events and distingui
   const sources = alertSources();
   await admin.query("insert into app.profiles(user_id) values($1)", [owner]);
   await admin.query("insert into app.local_workspace(workspace_id) values($1)", [owner]);
+  const cv = randomUUID();
+  await admin.query(`insert into app.cv_versions(user_id,id,original_filename,media_type,object_key,byte_size,sha256,
+      request_digest,parse_state,extracted_text,structured_cv,parser_version)
+    values ($1::uuid,$2::uuid,'cv.pdf','application/pdf',concat($1,'/cv/',$2,'/original.pdf'),
+      1,$3,$3,'ready','React, TypeScript',$4,'fixture')`, [owner, cv, Buffer.alloc(32, 1),
+    { skills: [{ name: "React", reference: "line 1" }, { name: "TypeScript", reference: "line 2" }] }]);
+  await admin.query("update app.profiles set active_cv_version_id=$2 where user_id=$1", [owner, cv]);
+  await admin.query(`insert into app.rules(user_id,id,name,target_titles,request_digest)
+    values($1,$2,'Default threshold',array['Web intern'],$3)`, [owner, randomUUID(), Buffer.alloc(32, 2)]);
   await syncSourceCatalog(discovery, sources);
   await admin.query("update app.discovery_sources set enabled=true where user_id=$1", [owner]);
 
@@ -59,6 +69,12 @@ test("an independent notification rule supplies only scoped events and distingui
   const saved = (await runs()).filter(run => run.status === "completed");
   assert.deepEqual(saved.map(run => [run.platform, run.accepted_count]),
     [["facebook", 1], ["freelancer", 1], ["jobstreet", 1], ["linkedin", 1]]);
+  const qualify = createQualificationWorker(discovery);
+  assert.equal(await qualify(), true);
+  assert.equal(await qualify(), true);
+  assert.equal(await qualify(), false);
+  const { rows } = await admin.query("select match_score,cv_version_id from app.applications where user_id=$1", [owner]);
+  assert.deepEqual(rows, [{ match_score: 100, cv_version_id: cv }]);
   for (const { policy } of sources) assert.deepEqual(await readdir(join(root, policy.id)), []);
   assert.equal((await admin.query("select id from app.jobs where user_id=$1 and kind='dispatch'", [owner])).rowCount, 0);
 });

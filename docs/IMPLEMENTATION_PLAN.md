@@ -4,6 +4,15 @@
 
 This plan covers the 27 tasks listed in the [discovery roadmap](TASKS.md#automated-discovery-roadmap) and audits the 55 tasks already checked at planning time. The roadmap records implementation and verification. Provider access retains its separate permission requirements.
 
+## Approved regression fixes · 15 December 2026
+
+The follow-up test at `673db00` found two failures outside the original isolated cases. The owner approved both fixes. Keep the existing worker, API, database and delivery boundaries.
+
+1. **MATCH-01** Reproduce the zero score for the Browser test board and the two job alert examples. Update the shared, versioned extractor for explicit lists, short qualification bullets and cited proficiency statements. Verify independent CV references, missing skills, section boundaries, threshold behavior and reviewed portal drafts. Repeat the public board evaluation on the same disposable snapshot. Preserve the 70% default and frozen applications.
+2. **BROWSER-01** Reproduce the confined launch failure with the bundled Chromium on this Mac. Select a supported installed Chrome on macOS when available, respecting an explicit executable selection. Keep the same sandbox, transient profile, mode and fail-closed behavior. Verify default discovery, visible review, cancellation, rejected destinations and the absence of submissions. Document configuration and fallback behavior.
+
+Verify and commit each change separately. Re-run local acceptance, SQL, production builds and the browser suites with synthetic accounts. Keep real mail and private accounts disconnected. For the browser verification, wait for fresh dashboard data after remounting before advancing the test clock. Compare the polling assertion against an independent wall-clock check without changing the application interval.
+
 ## Baseline audit
 
 The worktree was clean at `d346472`. The two commits ahead of the local `origin/main` reference change Markdown only. The discovery expansion, Freelancer Hunter, Facebook Client Hunter and Automation Center are specified and still open.

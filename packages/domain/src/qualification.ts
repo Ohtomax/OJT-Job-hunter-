@@ -54,7 +54,7 @@ interface Requirement {
 
 export const qualificationVersion = "explicit-skill-coverage-v1";
 const normalizationVersion = "nfkc-casefold-whole-phrase-v1";
-const extractionVersion = "cited-requirements-v1";
+const extractionVersion = "cited-requirements-v2";
 
 function normalizeSkill(value: string): string {
   return caseFold(value.normalize("NFKC")).replace(/[^\p{L}\p{M}\p{N}+#.]+/gu, " ")
@@ -63,6 +63,23 @@ function normalizeSkill(value: string): string {
 
 export function mentionsSkill(text: string, skill: string): boolean {
   return containsPhrase(normalizeSkill(text), normalizeSkill(skill));
+}
+
+const skillsHeading = /^(?:required (?:(?:technical|tech) )?(?:skills?|technologies|tools)|must[- ]have skills|technical skills required)(?:\s*:\s*(.*))?$/i;
+const qualificationsHeading = /^(?:(?:(?:minimum|basic|required|ideal candidate|job) )?(?:requirements|qualifications)|required|what you['’]ll need)(?:(?:\s*:\s*| include\s+)(.*))?$/i;
+const optionalOrAmbiguous = /\b(?:no|not|optional|preferred|preferably|desirable|bonus|nice[- ]to[- ]have|a (?:strong )?plus|or|such as|for example|at least one)\b|e\.g\.|\s\/\s/i;
+const skillPrefix = /^(?:(?:strong|solid|working|hands-on|proven) )?(?:proficiency in|proficient (?:in|with)|experience (?:in|with)|knowledge of|familiarity with)\s+(.+)$/i;
+const shortSkill = /^[\p{L}\p{N}.+#-]+(?: [\p{Lu}\d.][\p{L}\p{N}.+#-]*){0,3}$/u;
+
+function skillList(value: string, broadSection = false): string[] {
+  // Keep the original line for evidence. A following sentence can contain unrelated instructions.
+  const clause = value.split(/\.\s+/, 1)[0].replace(/\.$/, "").trim();
+  if (!clause || optionalOrAmbiguous.test(clause)) return [];
+  const statement = skillPrefix.exec(clause)?.[1];
+  const names = (statement ?? clause).split(/[,;|]\s*(?:and\s+)?|\s+and\s+/i).map(part => part.trim()).filter(Boolean);
+  // Broad qualifications sections also contain duties. Only accept concise lists or explicit skill statements.
+  if (names.some(name => name.split(" ").length > 6 || (broadSection && !statement && !shortSkill.test(name)))) return [];
+  return names;
 }
 
 function requirementsFrom(source: MatchSource): Requirement[] {
@@ -83,28 +100,38 @@ function requirementsFrom(source: MatchSource): Requirement[] {
       if (entry.excerpt.trim() && source.description.includes(entry.excerpt)) add(entry.skill, entry.excerpt);
     }
   }
-  let skillsSection = false;
+  let section: "skills" | "qualifications" | undefined;
   for (const raw of source.description.split(/\r?\n/)) {
     const line = raw.trim();
-    const explicit = /^(?:required (?:technical )?(?:skills|technologies|tools)|must-have skills|technical skills required)\s*(?::\s*(.*))?$/i.exec(line);
-    if (explicit) {
-      skillsSection = true;
-      for (const value of (explicit[1] ?? "").split(/[,;|]/)) add(value, line);
+    if (!line) continue;
+    if (line.length > 2_000) {
+      section = undefined;
       continue;
     }
-    const proficiency = /^(?:proficiency in (.+?) (?:is required|is mandatory)|you must be proficient in (.+?))\.?$/i.exec(line);
-    const required = proficiency?.[1] ?? proficiency?.[2];
-    if (required) {
-      for (const value of required.split(/[,;|]|\s+and\s+/i)) add(value, line);
-      skillsSection = false;
+    const bullet = /^(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line);
+    const text = (bullet?.[1] ?? line).replace(/\s+/g, " ");
+    const skills = skillsHeading.exec(text);
+    const qualifications = qualificationsHeading.exec(text);
+    if (skills || qualifications) {
+      section = skills ? "skills" : "qualifications";
+      const inline = skills?.[1] ?? qualifications?.[1] ?? "";
+      for (const name of skillList(inline, section === "qualifications")) add(name, line);
       continue;
     }
-    if (/^(?:preferred|nice.to.have|bonus|responsibilities|about|benefits|education)\b/i.test(line)
-      || /^[\p{L} ]{2,40}:$/u.test(line)) skillsSection = false;
-    const numbered = /^(?:[-*•]|\d+[.)])\s+(.+)$/.exec(line);
-    if (skillsSection && numbered?.[1]) {
-      for (const value of numbered[1].split(/[,;|]/)) add(value, line);
+    // Nested category labels in formatted job boards are not standalone skill requirements.
+    if (section && bullet && /^(?:education|experience|technical skills|programming languages):/i.test(text)) continue;
+    if (/^(?:preferred|nice[- ]to[- ]have|bonus|responsibilities|about|benefits|education|optional|duties)\b/i.test(text)
+      || text.endsWith(":")) {
+      section = undefined;
+      continue;
     }
+    const mandatory = /^(?:proficiency in (.+?) is (?:required|mandatory)|you must be proficient in (.+?))\.?$/i.exec(text);
+    const statement = mandatory?.[1] ?? mandatory?.[2];
+    if (statement) {
+      for (const name of skillList(statement)) add(name, line);
+    } else if (section && (bullet || skillPrefix.test(text))) {
+      for (const name of skillList(text, section === "qualifications")) add(name, line);
+    } else section = undefined;
   }
   return [...requirements.values()];
 }

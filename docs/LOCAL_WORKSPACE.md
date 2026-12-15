@@ -62,6 +62,12 @@ All three public board reads were scoped to the named employer and performed wit
 
 During backup, stop the local handoff producer as well as the workers. Keep any temporary intake directory, browser state and raw deliveries out of backup archives. After restore, keep the producer paused and let retention cleanup finish before resuming. Restore hold blocks live discovery, browser sessions and notification intake. On workspace erasure, include any pending handoff data in the confirmed procedure.
 
+### Matching check
+
+At 21:09 Manila time on 15 December 2026, a separate disposable workspace read 90 Coins.ph listings, nine Career Team Enterprises listings and 73 Lingaro listings. The 172 observations represented 166 distinct employer and role pairs. The test used approval mode with no mailbox and no dispatches.
+
+Replaying the same snapshot with rules covering the observed titles and a synthetic 18-skill CV produced zero matches before the [skill extraction fix](SPECIFICATION.md#explicit-skill-evidence) and one after it at the default 70% threshold. Four listings had explicit requirements the extractor recognized. Seventy-four had no description, including all 73 from the static index. Other descriptions can use wording the extractor does not recognize. A successful read alone gives no assurance that a job can be scored. Existing application scores remain pinned.
+
 ### Notification delivery
 
 Set `OJT_ALERT_INTAKE_PATH` to an absolute, canonical directory outside the repository for a fixture run. The root and each registered source subdirectory are owner-only (`0700`). A scoped producer writes a regular file with mode `0600` and atomically renames it to the SHA-256 hex digest of the JSON array `[source, delivery_id]` followed by `.json`. Each envelope contains `version` (1), `source`, `delivery_id`, `received_at`, `provenance` (`rule`, `authenticated_sender`, `template`), `format` (`text` or `html`) and the permitted `content`. The consumer acknowledges accepted or rejected files after the database receipt commits. Keep this directory outside backups and stop the producer when its source is disabled.
