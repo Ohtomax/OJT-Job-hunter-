@@ -287,9 +287,9 @@ The worker runs while the local services are up. On startup it resumes durable p
 
 Workers claim jobs with expiring leases and a unique claim token. Fenced commits prevent a stale worker from overwriting current work. Retryable jobs use bounded exponential backoff and a terminal failure state after their retry budget. Replaying terminal work reuses its logical identity and existing handoff evidence. Metrics expose age of queued work, expired leases, unresolved deliveries, and stale thread synchronization without message bodies, CV text or tokens. [Gmail error and backoff guidance](https://developers.google.com/workspace/gmail/api/guides/handle-errors)
 
-## 9. Proposed automatic discovery
+## 9. Automatic discovery
 
-**Pending approval.** Sections 9–13 extend the existing workspace. The [automation engine](AUTOMATION_ENGINE.md) defines trusted sources, acquisition limits and recovery. [FR-12 through FR-20](SPECIFICATION.md#proposed-discovery-requirements) define what the user sees.
+Sections 9–13 cover automatic discovery, lead review, assisted portal review, Dashboard and Automation Center. The [automation engine](AUTOMATION_ENGINE.md) defines trusted sources, acquisition limits and recovery. [FR-12 through FR-20](SPECIFICATION.md#discovery-requirements) define what the user sees.
 
 ```mermaid
 flowchart TD
@@ -320,7 +320,7 @@ flowchart TD
 
 ## 10. Project and client review
 
-1. Normalize each permitted entry and check [lead identity](DATA_SCHEMA.md#proposed-discovery-data). Keep separate records for similar briefs with different stable IDs. Suppress duplicate cards for one project delivered in multiple digests.
+1. Normalize each permitted entry and check [lead identity](DATA_SCHEMA.md#discovery-data). Keep separate records for similar briefs with different stable IDs. Suppress duplicate cards for one project delivered in multiple digests.
 2. Evaluate [module preferences and intent](CLIENT_HUNTER_PROPOSAL.md#preferences-and-ranking). Record explicit reasons and unknowns. Put ambiguous but attributable requests in review. Suppress confirmed seller advertisements, expired projects and disallowed contact. A failed model call leaves deterministic matching available.
 3. A new qualifying item receives a first match time, supporting excerpt and a draft when evidence and contact instructions permit. An edited draft survives reprocessing. Flag material changes for review. Recheck the lead version and source eligibility before publishing the result.
 4. The user may save, edit or dismiss, follow the original link and record a bid or contact. A link click or copy has no external effect on behalf of the app. A confirmed action starts the [outcome and reminder workflow](CLIENT_HUNTER_PROPOSAL.md#tracking-and-privacy). Reminders only appear locally.

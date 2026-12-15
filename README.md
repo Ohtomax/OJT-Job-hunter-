@@ -8,21 +8,21 @@ OJT Documents stores ten categories of internship forms privately. Choose **Temp
 
 ## Automated discovery roadmap
 
-**Proposed on 15 December 2026. Implementation awaits approval.** The goal is one local dashboard that finds opportunities after initial setup, without daily searches, copying links or pasting posts. The first milestone adds source controls and health indicators. The next connects selected employer boards to the existing job tracker.
+**Dashboard** brings together job matches, projects, client leads and source activity. Job discovery runs on the Mac while the launcher is running. Enable selected sources, set your rules and activate a CV to start scheduled matching.
 
-| Module | Available today | Proposed automation | Candidate action |
+| Module | Discovery coverage | Review and tracking | Candidate action |
 | --- | --- | --- | --- |
-| Job Hunter | Scheduled matching, CV evidence, drafts, tracker, reviewed or eligible automatic email and manual portal queue | Read configured Lever and Greenhouse boards, permitted career pages and usable LinkedIn and JobStreet alerts. Assist with supported forms. | Set rules, review uncertain answers and submit portal forms |
-| Freelancer Hunter | Design only | Extract website projects from delivered newsletters, filter by skills and budget, prepare proposals and track bids | Submit bids on Freelancer and record outcomes |
-| Facebook Client Hunter | Design only | Identify website requests in permitted group notifications, rank English, Filipino and Taglish leads and draft replies | Decide whether to contact, send personal messages and record outcomes |
+| Job Hunter | Opt-in employer boards on Lever and Greenhouse, one Cheerio career board, and synthetic LinkedIn and JobStreet inputs | CV-backed drafts, reviewed OJT attachments, tracker and copy-ready portal applications | Enable boards, set rules and review applications |
+| Freelancer Hunter | Synthetic newsletter intake | Website project filters, editable proposals and bid tracking | Submit bids and record outcomes |
+| Facebook Client Hunter | Synthetic notification intake for one fixture group | English, Filipino and Taglish website request matching, editable replies and follow-ups | Send permitted replies and record contacts |
 
-**The default LinkedIn and JobStreet entries are [test listings](worker/src/adapters/fixture-feeds.ts).** The current worker also accepts a configured [licensed JSON feed](worker/src/adapters/licensed-json-feed.ts). No live platform coverage comes with installation. The proposed employer integrations cover selected companies. Alert coverage depends on what the platform delivers. A missing alert cannot establish that no jobs or clients exist.
+The default [LinkedIn and JobStreet listings](worker/src/adapters/fixture-feeds.ts) are synthetic. The [per-source readiness table](docs/LOCAL_WORKSPACE.md#discovery-readiness) records the live employer checks and the remaining requirements for live notification delivery. The app also accepts opted-in [licensed JSON feeds](worker/src/adapters/licensed-json-feed.ts).
 
 Start with the [development sequence and acceptance criteria](docs/TASKS.md#automated-discovery-roadmap). [Source choices and limits](docs/AUTOMATION_ENGINE.md#source-selection) explain when the worker can use an API, Cheerio, Playwright or a local notification.
 
-### Proposed Automation Center
+### Automation Center
 
-Open **Dashboard → Automation Center** in the local web app to see active discovery workers, recent activity and each source's last check. Choose **Background** for quiet Playwright scans or **Visible** to watch a separate browser window on your Mac. **Assisted** opens a supported application form for review on request. The IDE can stay closed as long as the launcher keeps running.
+Open **Dashboard → Automation Center** in the local web app to see active discovery workers, recent activity and each source's last check. Choose **Background** for headless Playwright scans or **Visible** to watch a separate browser window on your Mac. **Assisted** opens the Browser test board’s simulated application form on request. The IDE can stay closed as long as the launcher keeps running.
 
 The [controls](docs/SPECIFICATION.md#automation-center) distinguish pausing discovery from stopping a single run. Browser visibility applies to Playwright only. API reads, HTML parsing and notification intake appear in activity without opening windows.
 
@@ -40,9 +40,9 @@ The browser can use the tracker, document library, draft review, portal queue an
 | [Product and API specification](docs/SPECIFICATION.md) | Candidate behavior, requests and responses, limits and acceptance cases |
 | [Data schema](docs/DATA_SCHEMA.md) | PostgreSQL keys, workspace ownership, RLS and file storage |
 | [System flows](docs/SYSTEM_FLOW.md) | Candidate workflows, worker retries and Gmail reconciliation |
-| [Automation engine](docs/AUTOMATION_ENGINE.md) | Proposed source registry, acquisition, scheduling, limits and evidence |
-| [Client Hunter proposal](docs/CLIENT_HUNTER_PROPOSAL.md) | Proposed Freelancer and Facebook filters, drafts, bid and client tracking |
-| [Local operations](docs/LOCAL_WORKSPACE.md) | Current setup, recovery and proposed source diagnostics |
+| [Automation engine](docs/AUTOMATION_ENGINE.md) | Source registry, acquisition, scheduling, limits and evidence |
+| [Client Hunter design](docs/CLIENT_HUNTER_PROPOSAL.md) | Freelancer and Facebook filters, drafts, bid and client tracking |
+| [Local operations](docs/LOCAL_WORKSPACE.md) | Setup, recovery and per-source readiness |
 | [Implementation roadmap](docs/TASKS.md) | Task order and acceptance criteria |
 
 Changes to an endpoint, data invariant or workflow must update its owning specification and affected acceptance tasks together, before the behavior ships.

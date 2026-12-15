@@ -2,7 +2,7 @@
 
 This document defines the observable behavior of the Automated Job & Internship Application Agent + Spreadsheet Tracker. Each installation has one candidate workspace on the PC. The web app and API share `http://127.0.0.1:3000`. A company and role can produce one application per candidate, even when several boards publish it. Review, delivery and recruiter outcome are separate events in the tracker. The [data schema](DATA_SCHEMA.md) defines persistence and the [system flows](SYSTEM_FLOW.md) define transaction and recovery boundaries.
 
-**Scope.** FR-01 through FR-11 describe the existing Job Hunter contract. The [proposed requirements](#proposed-discovery-requirements) and [proposed routes](#proposed-discovery-api) extend this contract after approval. The [roadmap](TASKS.md#automated-discovery-roadmap) tracks implementation and evidence separately from this design.
+**Scope.** FR-01 through FR-11 describe Job Hunter. The [discovery requirements](#discovery-requirements) and [discovery API](#discovery-api) cover the three modules, dashboard and browser controls. The [roadmap](TASKS.md#automated-discovery-roadmap) records implementation and verification.
 
 ## Functional requirements
 
@@ -42,7 +42,7 @@ The workspace and its data stay on the PC. Playwright acceptance uses local serv
 
 **Thread and checklist.** Fetch only the recorded mailbox/thread pairs for normal polling. Retain outbound and inbound messages in chronological order, plain-text body with safe HTML-to-text fallback, and attachment metadata. A missing permission or deleted thread marks synchronization unavailable and preserves the last synchronized view. Deduplicate checklist items by source message and stable normalized action identity. Each item includes a source quote, a kind, a completion flag and any due text. Resolve an explicit deadline in its stated time zone; a date-only unambiguous deadline uses the end of the profile's local day and is labeled accordingly. Preserve ambiguous or unsupported deadlines verbatim with a null instant. `follow_up_due_at` is the earliest dated unfinished action. Its indicator is `overdue` for a past instant, `today` for a later instant on today's local date, `upcoming` for later dates, or `none` when no dated action remains. A user can complete and reopen an item. [Gmail thread retrieval](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.threads/get)
 
-## Proposed discovery requirements
+## Discovery requirements
 
 The local workspace should surface relevant work after one-time setup. No per-item import, manual search, copy or paste is part of discovery. Provider setup, reviewing ambiguous matches and deciding to submit remain separate actions.
 
@@ -60,7 +60,7 @@ The local workspace should surface relevant work after one-time setup. No per-it
 
 ### Automation Center
 
-Proposed route `/automation` in the local workspace. Link it from Dashboard and workspace navigation. Show discovery status, active discovery worker count, latest completed scan, the saved browser preference and the actual mode of each active run. Group rows by module and show source, method, current step, start time, last check and next scheduled check. Provide a time-ordered activity list with source names, outcomes and counts. Label simulations. Never include page contents, form values or private message text.
+Route `/automation` is linked from Dashboard and workspace navigation. Show discovery status, active discovery worker count, latest completed scan, the saved browser preference and the actual mode of each active run. Group rows by module and show source, method, current step, start time, last check and next scheduled check. Provide a time-ordered activity list with source names, outcomes and counts. Label simulations. Never include page contents, form values or private message text.
 
 | Choice or action | Expected behavior |
 | --- | --- |
@@ -191,7 +191,7 @@ The preview expires after five minutes. A current application version and matchi
 
 A reviewer opens `GET /api/v1/applications/238868ba-cdd8-41ee-b74b-0cfbde75a330`. The returned `application.version` is 8, `application.workflow_state` is `needs_review`, and `draft.id` identifies the exact letter, recipient and attachments shown. To approve, the client posts `{ "expected_version": 8, "draft_id": "f711631e-891f-46b5-8e64-03abd3a5e82a" }` to `/api/v1/applications/238868ba-cdd8-41ee-b74b-0cfbde75a330/approve` using that displayed draft ID. A `202` returns the updated `Row` with version 9, workflow `queued`, effective status `prospect` and null `applied_at`. A successful send later changes those last three fields to `sent`, `applied` and the accepted instant. Approving again with version 8 returns `409 version_conflict`.
 
-## Proposed discovery API
+## Discovery API
 
 These routes are pending approval. Apply the [HTTP contract](#http-contract), including local admission, field validation, request limits and owner scope. Lists use `{items,next_cursor}` with the existing 1–100 limit, default 50, and owner and filter bound cursors. Sort newest event first, descending UUID for ties, unless stated otherwise. Every editable resource returns its positive version. A change based on stale data returns `409` without side effects.
 
@@ -219,7 +219,7 @@ These routes are pending approval. Apply the [HTTP contract](#http-contract), in
 - The eligible portal drawer carries `portal_assist` with the exact destination, form version, supported question, saved answer and allowed fixture values. The current adapter is the Browser test board's offline simulated form. Sessions are held in memory, share one browser slot with discovery and expire within ten minutes. The status endpoint returns only phase, expiry and a reason code. Automation Center identifies an active assisted review separately from scheduled runs.
 - The dashboard is available at `/dashboard` in the local workspace. `counts` groups each module into `live` and `simulated` buckets with `observed`, `matched`, `actions`, `incomplete`, `active`, `replied`, `won`, `lost` and `due`. The first four cover the selected local day. Outcomes and due or overdue follow-ups are current as of the snapshot. `items` contains the digest in descending timestamp, module and entity ID order. `sources` lists source health for the selected module and identifies a completed empty board with `empty_result`. The cursor applies to `items` and is bound to the workspace, day, time zone and filters.
 - `module` is `jobs`, `freelancer` or `facebook`. Lead routes allow the latter two. Resource IDs are workspace-scoped UUIDs. Reject mismatched source and module filters. `q` matches a title or excerpt, 1–120 trimmed characters. `due` uses the tracker day rules.
-- `DiscoverySource` includes `id`, `version`, `module`, `platform`, `name`, `scope`, `method`, `simulated`, `enabled`, `health`, `coverage`, nullable `reason`, `interval_minutes`, `last_attempt_at`, `last_success_at`, `last_delivery_at` and `next_check_at`. Health and coverage are independent. Display the [run counters and statuses](DATA_SCHEMA.md#proposed-discovery-data) without exposing configuration internals.
+- `DiscoverySource` includes `id`, `version`, `module`, `platform`, `name`, `scope`, `method`, `simulated`, `enabled`, `health`, `coverage`, nullable `reason`, `interval_minutes`, `last_attempt_at`, `last_success_at`, `last_delivery_at` and `next_check_at`. Health and coverage are independent. Display the [run counters and statuses](DATA_SCHEMA.md#discovery-data) without exposing configuration internals.
 - Lead summaries expose ID, version, module, source IDs, title, budget, priority, decision, state, availability, optional first match, recorded action, posting, expiry and follow-up times. Detail adds a direct link, minimal excerpt, match reasons, skills, contact instruction, review flags and nullable draft with origin. For a suppressed request return only an opaque ID, version, module, state and expiry. See [lead preferences and states](CLIENT_HUNTER_PROPOSAL.md#preferences-and-ranking) for limits. Dashboard cards carry module, entity ID, event time, title, current state and matching source labels. A source-filtered view counts an entity only once even when multiple observations qualify it.
 - Proposed steady-state targets on the local reference setup are p95 at most five minutes from a committed intake to a visible match and p95 at most one second for the first dashboard page with 10,000 applications and 10,000 leads. Measure while services are running. Track provider delivery lag separately. Test keyboard review, copy, dismiss, pause, stale updates, offline recovery and deletion.
 

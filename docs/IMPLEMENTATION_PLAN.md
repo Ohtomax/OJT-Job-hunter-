@@ -1,8 +1,8 @@
 # Implementation plan for automated discovery
 
-**15 December 2026 · Pending explicit approval**
+**15 December 2026 · Approved implementation plan**
 
-This plan covers all 27 open tasks in [TASKS.md](TASKS.md#automated-discovery-roadmap) and reviews the existing 55 checked tasks. Approval of this plan would authorize implementation in dependency order, starting with DISC-01. Provider access, Git commits and pushes retain their separate authorization requirements.
+This plan covers the 27 tasks listed in the [discovery roadmap](TASKS.md#automated-discovery-roadmap) and audits the 55 tasks already checked at planning time. The roadmap records implementation and verification. Provider access retains its separate permission requirements.
 
 ## Baseline audit
 
@@ -17,7 +17,7 @@ The worktree was clean at `d346472`. The two commits ahead of the local `origin/
 | DOC-01–DOC-09 | [Document contract](OJT_DOCUMENTS_PROPOSAL.md), [document module](../server/src/modules/documents), [document SQL tests](../supabase/tests/candidate_documents.sql) | Found private library, revision pinning and required review. The replacement-and-approval browser case passed. Storage, scanner and dispatch acceptance rely on the recorded historical run until rerun in a fixture. |
 | LOCAL-01–LOCAL-06 | [Launcher](../scripts/local-start.mjs), [workspace migration](../supabase/migrations/20261210000100_local_workspace.sql), [local acceptance suite](../scripts/local-acceptance.test.mjs) | Found local startup, persistent services and restore handling. The reference run in the operations guide is historical. |
 
-**Checks on this checkout.** Node 24.24.0 and npm 11.21.3. Domain, server, worker and client builds passed, including TypeScript checks. Vite emitted dependency warnings about module directives. Eight selected server and worker cases passed. Five database-dependent cases in that selection skipped. Eight browser cases passed using local Chrome and mocked APIs. The Docker daemon was unreachable and no PostgreSQL fixture was configured, so the full local acceptance suite remains unverified on this checkout. The package manifests expose no lint command.
+**Baseline checks before implementation.** Node 24.24.0 and npm 11.21.3. Domain, server, worker and client builds passed, including TypeScript checks. Vite emitted dependency warnings about module directives. Eight selected server and worker cases and eight browser cases passed. Five database-dependent cases skipped because Docker was unavailable. The completed regression and disposable acceptance runs are recorded under [QA-01](TASKS.md#phase-12--dashboard-and-acceptance).
 
 ## Gaps to resolve under the proposed plan
 

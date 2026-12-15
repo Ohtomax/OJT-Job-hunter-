@@ -2,9 +2,9 @@
 
 **Status: approved by the project owner on December 7, 2026.** This is the detailed contract for the OJT document extension. The [implementation roadmap](TASKS.md#ojt-document-storage-and-reviewed-attachments) tracks delivery.
 
-## Compatibility with proposed discovery
+## Compatibility with automated discovery
 
-The [three-module proposal](SPECIFICATION.md#proposed-discovery-requirements) preserves this approved contract. Job Hunter alone can select an OJT attachment. New employer sources must pass the same evidence, file and revision checks. Portal assistance must stop at file prompts. A lead, project, notification or browser worker cannot retrieve document bytes, attach a form, authorize a send or bypass approval. Verify those boundaries in [discovery acceptance](TASKS.md#automated-discovery-roadmap).
+The [three-module discovery contract](SPECIFICATION.md#discovery-requirements) preserves reviewed attachments. Job Hunter alone can select an OJT attachment. New employer sources pass the same evidence, file and revision checks. Portal assistance stops at file prompts. Lead, notification and browser processes have no access to document bytes or authority to attach a form or send an application. [Verification evidence](TASKS.md#automated-discovery-roadmap)
 
 ## Confirmed requirement
 

@@ -33,14 +33,23 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 
 ## Discovery readiness
 
-**Today.** The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. A working Gmail connection does not supply listings. The current worker polls only tracked application threads and performs narrowly scoped reconciliation. Running the app does not start a LinkedIn browser, scan Facebook or search Freelancer.
+The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. Gmail reads tracked application threads and supports narrowly scoped reconciliation. **Sources** shows the configured discovery scope, **Automation Center** shows recent work, and **Dashboard** links to saved records.
 
-**Discovery in the local app.** Sources and Automation Center are available. The optional starter boards are Coins.ph, Career Team Enterprises and Lingaro Group. Enabling a board permits scoped reads while the local worker runs. The Browser test board and notification channels are simulated. Follow the roadmap for remaining adapters and acceptance. [Development roadmap](TASKS.md#automated-discovery-roadmap)
+| Source and method | Verified scope |
+| --- | --- |
+| Coins.ph · Lever | A public board read returned 94 listings at 02:59 Manila time on 15 December 2026. |
+| Career Team Enterprises · Greenhouse | A public board read returned nine listings at 03:01 Manila time on 15 December 2026. |
+| Lingaro Group · Cheerio | A public career index returned 72 listings at 03:04 Manila time on 15 December 2026. The index supplied no full descriptions. |
+| Browser test board · Playwright | The simulated board and portal form were verified on macOS. Live dynamic boards and live form filling are unavailable. |
+| LinkedIn, JobStreet, Freelancer and Facebook notifications | The bundled handoff accepts only synthetic events. Live delivery requires an approved rule and a verified sample for each channel or group. |
+| Licensed JSON | Available when configured with an authorized feed. Coverage follows that provider's license, catalog and limits. |
+
+All three public board reads were scoped to the named employer and performed with dispatch off. Coverage can change when a board or its policy changes. Direct Freelancer and Facebook collection, private LinkedIn and JobStreet browsing, bid automation and personal Messenger automation are unavailable. [Source policy and coverage evidence](TASKS.md#automated-discovery-roadmap)
 
 1. Keep the computer awake, Docker running and the launcher open. Verify the loopback app is reachable. The browser tab may be closed between visits. An internet connection is needed for live board reads and for providers to deliver new notifications.
-2. In Sources, confirm the mode and select approved employer boards. Set job rules, activate a ready CV and inspect a first successful read. Verify its timestamp, board name and counts. Keep real delivery off while checking discovery.
-3. Set project and client preferences separately. If a permitted local alert handoff is available, enable only the intended sources and confirm actual delivery plus parsing for each. A local reader heartbeat or simulated receipt is insufficient. No ongoing manual searches or filing of individual messages should be needed.
-4. Open Dashboard and compare a match to its direct source, evidence and suggested next step. Verify that a repeated item produces one card. Check that a user can pause a source, retain existing results and still receive matches from another source.
+2. In **Sources**, enable the employer boards you want checked. Set job rules, activate a ready CV and inspect the first successful read. Check its timestamp, board name and counts. Keep Gmail in fixture mode while checking discovery.
+3. Set Freelancer and Facebook preferences separately. Use the synthetic channels to verify matching, drafts and tracking. Live intake becomes available only after a permitted local rule supplies authenticated source context, a direct link and a usable preview.
+4. Open **Dashboard** and follow a match to its application or lead. Use **Sources** to disable a single adapter, or pause discovery in **Automation Center**. In the disposable rehearsal, disabling the board and Freelancer channel preserved a previously submitted portal record, a matched project and completed source history. The Facebook fixture still accepted a lead. Reopening the app under restore hold blocked re-enablement and preserved the same reads. [Recovery rehearsal](../worker/test/discovery-recovery.test.mjs)
 
 | Symptom | Check |
 | --- | --- |
@@ -51,7 +60,7 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 | Browser unavailable | Keep structured sources running. Use the existing copy workflow for portal applications. |
 | Missed checks after sleep | Verify the next due pass and last completed checkpoint. A service that was asleep cannot report uninterrupted coverage. |
 
-During backup, stop the local handoff producer as well as the workers. Keep any temporary intake directory, browser state and raw deliveries out of backup archives. After restore, keep the producer paused and clear expired private data before resuming. Apply the existing restore hold to all proposed adapters. On workspace erasure, include any pending handoff data in the confirmed procedure. The user's original mail and social accounts remain outside the workspace.
+During backup, stop the local handoff producer as well as the workers. Keep any temporary intake directory, browser state and raw deliveries out of backup archives. After restore, keep the producer paused and let retention cleanup finish before resuming. Restore hold blocks live discovery, browser sessions and notification intake. On workspace erasure, include any pending handoff data in the confirmed procedure.
 
 ### Notification delivery
 

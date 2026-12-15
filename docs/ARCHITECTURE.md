@@ -33,9 +33,9 @@ flowchart LR
 | Workers | Schedule discovery and polling, parse, match, tailor, dispatch, reconcile and extract | Lease jobs in PostgreSQL, bound concurrency per provider and mailbox, and expose delayed or terminal work. Restart at a durable boundary. |
 | Optional providers | Authorized job data, Gmail acceptance and thread contents, confirmed ChatGPT drafting | Keep evidence of provenance and time. Provider outages change retry timing or workflow state. |
 
-## Proposed opportunity discovery architecture
+## Opportunity discovery architecture
 
-**Pending approval.** Keep one local workspace, one Express API and one PostgreSQL job queue. Add source controls and a dashboard to the existing SPA. The [automation engine](AUTOMATION_ENGINE.md) owns acquisition policy. The [product specification](SPECIFICATION.md#proposed-discovery-requirements) owns user-visible behavior. Existing Gmail, OJT and tracker functionality remains available independently.
+Discovery shares the local workspace, Express API and PostgreSQL job queue. The SPA provides source controls and a dashboard. The [automation engine](AUTOMATION_ENGINE.md) defines acquisition policy. The [product specification](SPECIFICATION.md#discovery-requirements) defines user-visible behavior. Gmail, OJT documents and the tracker are available independently.
 
 ```mermaid
 flowchart LR
@@ -52,9 +52,9 @@ flowchart LR
     Health["Source activity and coverage"] --> UI
 ```
 
-| Boundary | Proposed extension | Invariant |
+| Boundary | Responsibility | Invariant |
 | --- | --- | --- |
-| React workspace | Add Dashboard, Sources, Freelancer Hunter and Facebook Client Hunter. Group current rule, approval, portal and tracker views under Job Hunter. | Preserve current deep links, candidate context, accessible navigation and query invalidation. |
+| React workspace | Provide Dashboard, Sources, Freelancer Hunter and Facebook Client Hunter alongside the existing rules, approval, portal and tracker views. | Preserve deep links, candidate context, accessible navigation and query invalidation. |
 | [Automation Center](SPECIFICATION.md#automation-center) | React reads activity and requests controls through the loopback API. The scheduler owns admission. The local worker owns the browser window and acts only on commands for its current run. | The SPA never connects to a browser debugging port or receives browser handles. The IDE has no runtime role. |
 | Express modules | Add source settings, activity, lead preferences, lead review and digest projections. Reuse admission, Zod, local transaction scope and version checks. | Only catalog entries can be enabled. The browser cannot supply a remote target or command a worker to click, crawl or send. |
 | Discovery worker | Reuse [DiscoveryAdapter](../worker/src/adapters/discovery-feed.ts) for employer jobs. Keep the current leased page and qualification path. Add scoped receipt intake for delivered notifications. | Source approval, owner enablement and transport availability must all hold. Every method validates fields before persistence. |

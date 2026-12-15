@@ -1,6 +1,6 @@
 # Freelancer Hunter and Facebook Client Hunter
 
-**Proposed for approval, 15 December 2026.** Both modules use the [local workspace](../client/src/app/workspace.tsx) and [automatic intake](AUTOMATION_ENGINE.md#notification-handoff). They can run independently of one another and of the Job Hunter CV, rules and Gmail connection. The [roadmap](TASKS.md#automated-discovery-roadmap) owns the task checklist. No integration is enabled by this document.
+Both modules use the [local workspace](../client/src/app/workspace.tsx) and [automatic intake](AUTOMATION_ENGINE.md#notification-handoff). Their preferences and tracking are independent of each other and of the Job Hunter CV, rules and Gmail connection. The bundled delivery channels are synthetic. [Per-source readiness](LOCAL_WORKSPACE.md#notification-delivery)
 
 ## User experience
 
@@ -60,4 +60,4 @@ Keep independent versioned preferences per module. Start with website builds, la
 
 The candidate alone records an action. The server timestamps the first such transition. A link click, generated draft or copy action never counts as contact. Follow-up reminders are optional and local to the dashboard after a recorded action. Clear them on terminal states. Limit a draft to 4,000 characters. Disable drafts and reminders for blocked requests. No automatic messages, bids, email, follow-ups or OJT attachments.
 
-Merge exact platform identities. Flag similar text across distinct posts for review. Honor a do-not-contact decision for that stable request even after re-delivery. Do not infer that two people are the same across groups. Deletion erases the record and its draft. Explain before deletion that removing the last suppression record can allow a future distinct delivery to surface again. See [retention and identity](DATA_SCHEMA.md#proposed-discovery-data) and the [review API](SPECIFICATION.md#proposed-discovery-api).
+Merge exact platform identities. Flag similar text across distinct posts for review. Honor a do-not-contact decision for that stable request even after re-delivery. Do not infer that two people are the same across groups. Deletion erases the record and its draft. Explain before deletion that removing the last suppression record can allow a future distinct delivery to surface again. See [retention and identity](DATA_SCHEMA.md#discovery-data) and the [review API](SPECIFICATION.md#discovery-api).
