@@ -19,6 +19,7 @@ Create an ignored root `.env.local` file only when you need overrides. Keep its 
 | Setting | Purpose |
 | --- | --- |
 | `OJT_PORT` | Browser port. Defaults to `3000`. |
+| `OJT_DISCOVERY_BROWSER_PATH` | Optional absolute path to the browser executable for confined scans and assisted review. An invalid path stops browser work. |
 | `OJT_GMAIL_MODE` | Defaults to `fixture` for simulation. Use `sandbox` for a designated mailbox and allowlist, or `live` to permit real delivery after explicit Google consent. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client for the designated mailbox. Register `http://127.0.0.1:3000/api/v1/gmail/callback` with Google, substituting the configured browser port if needed. |
 | `TEST_RECIPIENT_ALLOWLIST` | Comma-separated recipient email addresses for Gmail sandbox mode. |
@@ -83,7 +84,9 @@ Across the four fixtures, absent and unrelated deliveries produced zero receipts
 
 ### Where the browser appears
 
-Open `http://127.0.0.1:3000/automation` using the configured port. A visible Playwright session opens in a separate window on the Mac running the worker. The Browser test board needs Playwright Chromium and a working macOS sandbox. You can close the IDE if the launcher is running independently. Closing the terminal hosting the launcher can stop the services. [Automation Center contract](SPECIFICATION.md#automation-center)
+Open `http://127.0.0.1:3000/automation` using the configured port. A visible Playwright session opens a separate temporary profile on the Mac running the worker. The Browser test board requires a working macOS sandbox. With no override, the worker looks for `/Applications/Google Chrome.app/Contents/MacOS/Google Chrome` first. If Chrome is absent, it uses Playwright Chromium. The bundled Chromium failed to launch inside the sandbox on the reference Mac. On that machine, installed Chrome worked for both modes and assisted review.
+
+You can close the IDE if the launcher is running independently. Closing the terminal hosting the launcher can stop the services. [Automation Center contract](SPECIFICATION.md#automation-center)
 
 | What you see | What to check |
 | --- | --- |
@@ -132,6 +135,17 @@ OJT_LOCAL_TEST_ORIGIN=http://127.0.0.1:3000 OJT_LOCAL_TEST_DATABASE=1 \
 ```
 
 The same suite can host an isolated fixture with `OJT_LOCAL_FIXTURE_DB`, `OJT_FIXTURE_PG_PORT`, `OJT_FIXTURE_REDIS_PORT` and `OJT_FIXTURE_CLAM_CONTAINER`. Use a fresh migrated `qa_` database with the scoped test logins, a disposable Redis instance, and a ready network-isolated ClamAV container named with the `ojt-qa-` prefix. This harness serves the built client and runs the API and normal job handlers against those services. Private file operations use a test Storage actor that checks each database grant. Gmail and provider reads use bundled fixtures. The harness requires no workspace credentials.
+
+### Regression run
+
+On 15 December 2026 in Manila, **132 tests passed, none failed and one was skipped**. The run covered five configuration tests, 41 server tests, 67 worker tests, 16 client tests and three local acceptance tests. The hosted Supabase sign-in test requires a separate account environment and was skipped. Combined Node coverage reached 7,020 of 8,261 compiled lines (85.0%) across the shared domain, server and worker. This excludes client code.
+
+- Ran `npm test` and `npm test --workspace client`. Ran `node --test --test-concurrency=1 --test-timeout=150000 --experimental-test-coverage` separately for each server and worker test file and `scripts/local-acceptance.test.mjs` with isolated fixture settings. Used installed Chrome for confined tests with `OJT_DISCOVERY_BROWSER_PATH` unset. The default browser reached the portal queue with a 100% match. An invalid override stopped the launch. Visible review saved the answer and cancellation ended the session without submission.
+- Applied 47 migrations on disposable PostgreSQL, exercised ten SQL suites at their applicable schema versions and verified forced row-level security on all 25 application tables. Used Redis, network-isolated ClamAV and a grant-checking Storage substitute. All ten OJT document categories, stale approval rejection, a single simulated send, reply processing, portal confirmation and both export formats passed.
+- Checked 19 views at 390 and 1,440 pixels. Synthetic Freelancer and Facebook leads retained edited drafts, recorded actions, follow-up times and outcomes. No personal accounts, live messages, real submissions, backup, restore or erasure were exercised. See the [separate public board check](#matching-check).
+- Built the server, worker and client with `npm run build --workspace <workspace>`, including the shared domain and local client settings. Ran `npm run typecheck --workspace server` and `./node_modules/.bin/tsc --noEmit -p <workspace>` for the other three workspaces. All passed. No workspace defines a lint script.
+
+The [dashboard benchmark](../worker/test/dashboard-acceptance.test.mjs) measured 71.9 ms p95 for 80 reads and 75.5 ms p95 from receipt to digest for 20 synthetic deliveries with the worker run before polling. A separate 15-minute run repeated the [reference workload](#reference-run) against 10,000 applications. Tracker, drawer and edit p95 were 418.2 ms, 376.0 ms and 489.3 ms respectively. The slowest of three exports per format took 120.4 ms for CSV and 357.3 ms for XLSX.
 
 ### Discovery acceptance measurements
 

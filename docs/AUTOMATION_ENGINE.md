@@ -46,6 +46,8 @@ Public board endpoints are employer-specific. There is no global query across al
 
 ## Browser visibility and controls
 
+On macOS, honor a configured `OJT_DISCOVERY_BROWSER_PATH` for both discovery and assisted review. Otherwise prefer the installed Google Chrome executable under `/Applications`. Use Playwright's Chromium when that installation is absent. Resolve the executable before launching any browser. An invalid override or a failed sandbox launch stops the run. Never retry outside confinement, switch the requested mode or attach to an existing profile.
+
 The [Automation Center](SPECIFICATION.md#automation-center) runs in the local web app. Launch the Playwright browser on the host desktop. The database and support containers do not need a display. Resolve the saved mode at each new scan's first browser launch and pin it for that run. Playwright sets [headless mode at launch](https://playwright.dev/docs/api/class-browsertype#browser-type-launch). Use a new browser process for a different mode. No dashboard control may replay a navigation, transfer a session or relax network isolation.
 
 - **Visible scans** use a separate temporary window. If the desktop is unavailable, report `display_unavailable` and defer that scan. Do not silently switch to Background. Closing the window cancels that run. If focus is unavailable, show where to find the window. A Show request expires after five seconds or when the owning lease changes.

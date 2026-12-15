@@ -6,6 +6,7 @@ import { chromium } from "playwright-core";
 import { DiscoveryFeedError } from "./licensed-json-feed.js";
 
 const sandboxExecutable = "/usr/bin/sandbox-exec";
+const installedChrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 const repoRoot = fileURLToPath(new URL("../../../", import.meta.url));
 let browserSlotInUse = false;
 
@@ -26,7 +27,18 @@ export function macBrowserPolicy(paths: { temporaryRoot: string; installation: s
 `;
 }
 
-export async function openMacBrowser(mode: "background" | "visible", executable = chromium.executablePath()) {
+async function resolveBrowserBinary(executable?: string) {
+  if (executable !== undefined) return realpath(executable);
+  // Select once before launch. A sandbox or display failure must stop this run.
+  try {
+    return await realpath(installedChrome);
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "ENOENT")) throw error;
+    return realpath(chromium.executablePath());
+  }
+}
+
+export async function openMacBrowser(mode: "background" | "visible", executable?: string) {
   if (process.platform !== "darwin") throw new DiscoveryFeedError("browser_confinement_unavailable", null);
   if (browserSlotInUse) throw new DiscoveryFeedError("browser_busy", 60);
   browserSlotInUse = true;
@@ -34,7 +46,7 @@ export async function openMacBrowser(mode: "background" | "visible", executable 
   try {
     const temporaryRoot = await realpath(tmpdir());
     await access(sandboxExecutable);
-    const binary = await realpath(executable);
+    const binary = await resolveBrowserBinary(executable);
     const bundle = binary.match(/^(.+?\.app)\/Contents\/MacOS\/[^/]+$/)?.[1];
     if (!bundle && !binary.endsWith("/chrome-headless-shell")) throw new Error("Unsupported Chromium installation.");
     sessionDir = await mkdtemp(join(temporaryRoot, "ojt-browser-"));

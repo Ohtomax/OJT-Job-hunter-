@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { promisify } from "node:util";
 import { execFile } from "node:child_process";
 import { test } from "node:test";
+import { portalFixture, qualifyOpportunity } from "@ojt-job-hunter/domain";
 import { renderCareerPage } from "../dist/adapters/browser-discovery.js";
+import { normalizeListings } from "../dist/adapters/discovery-feed.js";
+import { employerSources } from "../dist/adapters/employer-catalog.js";
 import { macBrowserPolicy, openMacBrowser } from "../dist/adapters/mac-browser.js";
 
 const executable = process.env.OJT_FIXTURE_BROWSER;
@@ -42,6 +45,31 @@ test("the macOS profile denies workspace reads and direct network independently 
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test("the default confined browser turns the registered board into a cited portal match", {
+  skip: process.platform !== "darwin" || !executable || !!process.env.OJT_DISCOVERY_BROWSER_PATH,
+  timeout: 30_000,
+}, async () => {
+  await assert.rejects(openMacBrowser("background", "/missing-browser-for-fixture"),
+    error => error.code === "browser_confinement_unavailable");
+  const { adapter } = employerSources().find(entry => entry.policy.id === portalFixture.adapter);
+  const page = await adapter.fetchPage({}, null, undefined, {
+    mode: "background", attach: () => assert.fail("A background scan cannot expose a window."),
+  });
+  const [listing] = normalizeListings(adapter.platform, page.listings);
+  assert.equal(listing.portal_url, portalFixture.url);
+  assert.equal(listing.application_method, "external_portal");
+  assert.equal(listing.recruiter_email, null);
+  const match = qualifyOpportunity([{
+    enabled: true, target_titles: ["Frontend Intern"], locations: [], work_modes: [],
+    required_keywords: [], excluded_keywords: [], min_match_score: 70,
+  }], [{ ...listing, is_current: true }], {
+    skills: [{ name: "React", reference: "line 1" }, { name: "TypeScript", reference: "line 2" }],
+    projects: [], experience: [],
+  }, new Date());
+  assert.equal(match?.score, 100);
+  assert.deepEqual(match.evidence.distinct_requirements.map(skill => skill.cv_reference), ["line 1", "line 2"]);
 });
 
 test("sandboxed Playwright renders catalog JavaScript and blocks unapproved assets and cancelled work", {
