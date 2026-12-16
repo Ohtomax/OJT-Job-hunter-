@@ -364,3 +364,7 @@ The owner enables a registered project index or adds and enables a permitted gro
 ### Automatic opportunity analysis
 
 The owner connects ChatGPT, chooses a module, approves skill labels and a request limit, and explicitly starts analysis. Existing and incoming eligible page matches are analyzed in order. The API shows status while no new work is available. A valid result adds fit, evidence, risks and a suggested proposal or response. The owner can use it in the editor and save a revision. Disabling analysis stops new calls and discards pending results. No client contact or application action follows.
+
+### AI job search and application
+
+Select a rule and sharing scope → preview public criteria → authorize a bounded run → search approved job domains → show cited leads → cross-check enabled employer boards and licensed feeds → apply the existing CV and rule gates → analyze verified matches with approved evidence → prepare a versioned application. Keep the latest manual edits. A portal waits for candidate submission. Direct applications require review unless both the rule and run explicitly allow automatic delivery and all independent checks pass. The worker alone dispatches. Show review reasons, actual submissions and replies using the existing tracker. Stopping a search stops future AI requests and discards pending results. It cannot recall mail or cancel a separately queued dispatch.

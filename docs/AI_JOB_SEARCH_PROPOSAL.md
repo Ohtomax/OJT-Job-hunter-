@@ -1,6 +1,6 @@
 # AI web search and applications for Job Hunter
 
-**17 December 2026 · Proposed extension, awaiting approval**
+**17 December 2026 · Approved for implementation**
 
 ## What the owner would see
 
@@ -8,7 +8,7 @@ Describe the work once, review the interpreted search and start a run. For examp
 
 Keep existing freelance discovery independent. Never convert a Facebook request or a Freelancer project into a job application. Leave full-time roles, OJT and real delivery off unless separately enabled by the owner. This proposal does not activate any source or send anything.
 
-## Current behavior and changes requiring approval
+## Approved changes to current behavior
 
 The [current workflow](SYSTEM_FLOW.md#3-discover-match-and-tailor) checks configured employer boards and feeds. The starter catalog includes Coins.ph, Career Team Enterprises and Lingaro Group. LinkedIn and JobStreet examples use simulated data. The existing ChatGPT connection matches excerpts for an individually confirmed letter. The new behavior adds scheduled web search, automatic analysis and cover letter generation under bounded, per-run consent. It keeps the existing matching rules, review requirements, delivery controls and confirmed application history.
 
@@ -50,7 +50,7 @@ The following are test scenarios for a remote contract rule with an 80% threshol
 
 ## Implementation tasks and acceptance gates
 
-- [ ] **JOB-AI-01** Verify the local service baseline and document the approved changes to the specification, architecture, data schema, flow and task list. Preserve existing workspace storage. Test in isolation if the owner's services remain unavailable.
+- [x] **JOB-AI-01** Verify the local service baseline and document the approved changes to the specification, architecture, data schema, flow and task list. Preserve existing workspace storage. Test in isolation if the owner's services remain unavailable.
 - [ ] **JOB-AI-02** Add the brief, preview, active rule binding, explicit permissions, run limits and search status. Test inaccurate expansion, missing CV, exclusions, pause, restart and disconnection.
 - [ ] **JOB-AI-03** Add scoped web search, citation validation, deduplication and verified-source handoff. Test out-of-scope URLs, source drift, fabricated results, rate limits and an employer outside the starter list. Verify each live source separately before claiming coverage.
 - [ ] **JOB-AI-04** Add evidence-based fit analysis, letter generation and safe routing through existing application review, email and portal flows. Test malicious listings, unsupported claims, stale versions, duplicates, daily limits, OJT holds, portal-only roles and uncertain sends.

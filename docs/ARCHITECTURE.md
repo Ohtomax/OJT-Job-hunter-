@@ -166,3 +166,7 @@ The [page scan extension](SPECIFICATION.md#approved-local-project-and-group-page
 ### Local ChatGPT opportunity analysis
 
 The local Express process owns both the optional ChatGPT plan connection and per-module consent. A single serialized loop selects one eligible page match, releases the database before inference, then rechecks consent and eligibility before writing a validated analysis. The signed-in plan is never passed to a worker. Inactive modules make no requests. Origin checks and candidate transactions apply to the controls. Model output is untrusted plain text with no tool, navigation, mail, submission or tracker authority.
+
+### AI Job Hunter
+
+[Job search](AI_JOB_SEARCH_PROPOSAL.md) runs in the local API beside the ChatGPT connection. Serialize provider requests per workspace, release DB transactions during inference, and expire in-memory authorization on disconnection or restart. The web tool sees only approved public criteria and a fixed domain filter. The private analysis path has no tools. Accept search evidence only from a completed search and provider citations. The API never crawls a model URL. Independently registered sources still enter the existing worker and qualification pipeline. A web hit may link to a matching verified record. Only qualified current applications can enter analysis and draft generation. Enforce an application hold before ordinary tailoring can queue a managed email. Use existing document, delivery and tracker controls.

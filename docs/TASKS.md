@@ -181,3 +181,13 @@ Start with a failing acceptance case for the intended change. Then run the affec
 - [x] **AI-01** Add opt-in ChatGPT opportunity analysis, skill-fit ranking and personalized proposals or replies to the two freelance modules. Keep contact manual. [Requirements](SPECIFICATION.md#chatgpt-plus-opportunity-analysis--17-december-2026) · [Plan](IMPLEMENTATION_PLAN.md#approved-ai-analysis-for-freelance-opportunities--17-december-2026)
 
 **Verification on 17 December 2026.** All 55 selected tests passed without skips. `npm test` ran 5 configuration tests. `node --test` ran 12 API cases, 19 worker cases and 19 Playwright browser cases with isolated local fixtures. The full migration chain and both discovery control and retention SQL suites passed on disposable PostgreSQL. Tests covered both page adapters, workspace isolation, explicit permission, pause and suppression, redaction, evidence, ranking and pagination, request caps, disconnection and reconnection, invalid output, provider errors, stale results, unsaved edits, mobile layout and unchanged application approval. Server, shared domain, worker and local client builds and TypeScript checks passed. No lint command is configured. The provider was simulated. The owner's account, live AI quality and actual group coverage remain unverified. [Activation guide](LOCAL_WORKSPACE.md#chatgpt-plus-for-freelance-opportunities)
+
+### Approved AI Job Hunter · 17 December 2026
+
+[Scope and acceptance criteria](AI_JOB_SEARCH_PROPOSAL.md) · [Plan](IMPLEMENTATION_PLAN.md#approved-ai-job-hunter--17-december-2026)
+
+- [x] **JOB-AI-01** Audit local services and update specifications. Local readiness returned 503. Docker showed no existing containers or volumes. Left the personal workspace untouched. Applied the migration chain to isolated PostgreSQL 17. Domain, API, worker and local client builds, API typecheck, five config tests and 20 application, qualification, drafting and dispatch checks passed.
+- [ ] **JOB-AI-02** Interpret the search brief, pin a rule and CV, and enforce consent and run controls.
+- [ ] **JOB-AI-03** Search approved domains and reconcile cited leads against verified data.
+- [ ] **JOB-AI-04** Analyze matched jobs and prepare safe drafts for email or portals.
+- [ ] **JOB-AI-05** Surface activity on the dashboard and verify the full workflow.

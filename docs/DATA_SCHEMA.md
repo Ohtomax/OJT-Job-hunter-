@@ -321,3 +321,7 @@ Allow only the two reviewed page shapes alongside existing alert and fixture sou
 ### Lead analysis
 
 `app.leads.ai_review` is a nullable JSON object limited to 16 KiB. It contains findings, a quote, ranked fit, overlapping skills, a draft suggestion, the approved skills digest and analysis time. Only the scoped `app.save_lead_analysis` routine saves a result for a still-current version returned by `app.lead_for_analysis`. Clear it on content or reply-channel changes, closure, loss of match, review flags, dismissal or suppression. Deletion and expiry follow the lead. Never store the ChatGPT session or a copy of the outbound request here. Omit the digest from API results.
+
+### AI Job Hunter
+
+Keep brief interpretation, selected excerpts, counters, search links and timers bounded in the local API session. Persist only validated fit evidence against its application and an owner-scoped guard for the selected rule revision. The guard directs new automatic email candidates through review even when the AI service is offline. A changed rule revision requires a new selection. Store no session material or raw provider replies. Use the existing application, source, draft, profile and rule versions, transaction-scoped candidate identity and row-level security. No synthetic or unverifiable listing can start a live application. Search results alone never create applications, draft files or dispatch jobs.
