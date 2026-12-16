@@ -6,6 +6,7 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { EmptyState, Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { Icon } from "../../components/ui/icon.tsx";
 import { modules, type Module } from "../discovery/automation-page.tsx";
+import { JobSearchSummary } from "../job-ai/job-search.tsx";
 
 const moduleKeys = Object.keys(modules) as Module[];
 type Counts = { observed: number; matched: number; actions: number; incomplete: number;
@@ -121,6 +122,7 @@ export function DashboardPage() {
       <Panel title={`Activity for ${data.date}`}>
         <CountTable counts={data.counts} selected={module ? [module] : moduleKeys} />
       </Panel>
+      {(!module || module === "jobs") && !source && !date && <JobSearchSummary />}
       <div className="dashboard-lists">
         <Panel title="New matches" icon="inbox">
           {data.items.length ? <ul className="activity-list">{data.items.map(card => <li key={`${card.module}-${card.entity_id}`}>

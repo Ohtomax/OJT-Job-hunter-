@@ -87,6 +87,12 @@ The existing [discovery worker](../worker/src/handlers/discovery-job.ts) uses a 
 
 The [ChatGPT analysis session](SPECIFICATION.md#chatgpt-plus-opportunity-analysis--17-december-2026) runs in the local API after intake and evaluation. It selects new or saved matches from enabled page sources only. Check the current preference version, origin content digest, review flags and discovery pause before analysis and again before saving. Skip unchanged results for the same approved skill set. Alternate active modules and process one request at a time with five seconds between attempts and fifteen seconds after an empty check. Stop the module at its request cap, on a provider error or after 50 skips. Shared usage limits and disconnection stop both modules. Never enqueue delivery.
 
+## Opt-in AI job search
+
+The local API runs [AI job search](AI_JOB_SEARCH_PROPOSAL.md) independently of board schedules. Search once immediately, then at most hourly within the approved allowance. Keep at most 20 citations per response and 100 distinct leads per run. Check for eligible drafts after the search and between scheduled searches. Stop after the final search and matching backlog, at the analysis limit or on a provider failure. A new run requires fresh consent. Keep the last successful search visible if a later request fails.
+
+Match only recent, current records from enabled, reviewed job sources or unexpired authorized feeds. Reject simulated results and alert-only evidence for automatic delivery. Retain the versioned application and document gates before dispatch. Stopping AI work leaves separately configured board scans and queued mail alone.
+
 ## Verification boundary
 
 Run fixture tests without external requests. Cover JSON, static HTML, rendered HTML, alerts, unsupported portals, empty states, redirects, private destinations, parser drift, cancellation, stale leases, duplicate pages, receipt replay and policy expiry. Test browser confinement with synthetic pages and a transport that records blocked requests. A live read requires an eligible source and an approved task. Record its scope, time, outcome and counts separately. A passing parser test alone cannot establish live coverage.

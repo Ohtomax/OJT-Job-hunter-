@@ -16,6 +16,8 @@ test("dashboard filters, keeps its snapshot offline, refreshes on focus and open
   let label = card.title;
   const { page } = await startBrowserFixture(context, ({ path, reply, url, request }) => {
     assert.equal(request.method(), "GET");
+    if (path === "/job-ai") return reply({ state: "complete", searchLimit: 1, searched: 1, limit: 10, analyzed: 1,
+      results: { checked: card.event_at, hits: [{}, {}], partial: true, drafted: 1, queued: 0, skipped: 0 } });
     if (path === "/dashboard") {
       if (failing) return reply({ error: { message: "Dashboard service unavailable." } }, 503);
       return reply({ date: url.searchParams.get("date") ?? "2026-12-15", as_of: card.event_at, time_zone: "Asia/Manila",
@@ -33,9 +35,19 @@ test("dashboard filters, keeps its snapshot offline, refreshes on focus and open
   await page.goto("/dashboard");
   await page.getByRole("heading", { name: "Activity for 2026-12-15" }).waitFor();
   await page.getByText(/0 results/).waitFor();
+  await page.getByText(/2 web leads in the latest run/).waitFor();
+  await page.getByText(/Partial coverage/).waitFor();
+  assert.equal(await page.getByRole("link", { name: "View search and results" }).getAttribute("href"), "/job-search");
+  assert.equal(await page.getByRole("definition").filter({ hasText: /^0$/ }).count(), 1);
+  await page.setViewportSize({ width: 375, height: 800 });
+  await page.getByRole("button", { name: "Open navigation" }).waitFor();
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("navigation", { name: "Workspace" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Automation Center" }).count(), 2);
   await page.getByLabel("Day").fill("2026-12-14");
   await page.getByRole("heading", { name: "Activity for 2026-12-14" }).waitFor();
+  assert.equal(await page.getByText(/2 web leads in the latest run/).count(), 0);
   const selectedModule = page.waitForResponse(response => new URL(response.url()).searchParams.get("module") === "jobs");
   await page.getByLabel("Module").selectOption("jobs");
   await selectedModule;

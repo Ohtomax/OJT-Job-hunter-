@@ -6,8 +6,10 @@ export async function readApplicationDrawer(db: PoolClient, user: string, id: st
   const application = await readApplicationRow(db, user, id);
   const [details] = (await db.query<{
     current_draft_id: string | null; sources: unknown[]; sent: unknown; sync_status: string;
-    last_sync_at: Date | null; prior_applications: unknown[];
+    last_sync_at: Date | null; prior_applications: unknown[]; analysis: unknown;
   }>(`select a.current_draft_id,
+      (select f.assessment from app.job_ai_findings f where f.user_id=a.user_id
+        and f.application_id=a.id and f.draft_id=a.current_draft_id) as analysis,
       (select coalesce(jsonb_agg(jsonb_build_object('id', l.id, 'platform', l.platform, 'listing_url', l.listing_url,
         'method', l.application_method, 'title', l.title, 'company', l.company, 'description', l.description,
         'location', l.location, 'work_mode', l.work_mode, 'recruiter_email', l.recruiter_email, 'portal_url', l.portal_url,

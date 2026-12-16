@@ -122,6 +122,19 @@ export function ApplicationDrawer({ row, format, close }: { row: Application; fo
       {thread.error && detail && <p>Last loaded <Time value={new Date(thread.dataUpdatedAt).toISOString()} format={format} />.</p>}
       {detail && <>
         <p className="field-guidance">{workflowLabel[detail.application.workflow_state]} · {outcomeLabel[detail.application.status]}</p>
+        {detail.analysis && <Content title="ChatGPT assessment">
+          <strong>{detail.application.match_score}% skill match · {detail.analysis.fit === "recommend" ? "Recommended" : "Review fit"}</strong>
+          <p>{detail.analysis.summary}</p>
+          <p><strong>Gaps and uncertainties</strong> {detail.analysis.gaps}</p>
+          <dl className="message-meta">
+            <dt>Location</dt><dd>{detail.analysis.location ?? "Unconfirmed"}</dd>
+            <dt>Compensation</dt><dd>{detail.analysis.compensation ?? "Unconfirmed"}</dd>
+            <dt>Dates</dt><dd>{detail.analysis.dates ?? "Unconfirmed"}</dd>
+          </dl>
+          <h4>Requirements and résumé evidence</h4>
+          <ul className="activity-list">{detail.analysis.matches.map((match, index) =>
+            <li key={index}>{match.requirement}<small>{match.cv_evidence}</small></li>)}</ul>
+        </Content>}
         {detail.sent ? <SentContent id={row.id} sent={detail.sent} format={format} /> : detail.draft && <Content title="Current draft">
           {detail.draft.recipient && <p>Draft recipient <strong>{detail.draft.recipient}</strong></p>}
           {detail.draft.subject && <p>Draft subject <strong>{detail.draft.subject}</strong></p>}

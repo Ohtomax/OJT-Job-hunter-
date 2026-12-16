@@ -5,6 +5,17 @@
 }
 .dashboard-lists, .automation-lists, .discovery-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .dashboard-lists, .automation-lists { margin-top: 1.35rem; }
+.job-summary { margin-top: 1.35rem; }
+.job-summary .page-heading { margin-bottom: 0.85rem; }
+.job-summary h2 { margin: 0; }
+.job-search p, .job-summary p { font-size: 0.9rem; }
+.job-search form p, .job-search form dl { margin: 0; }
+.job-results, .job-evidence { display: grid; gap: 1.35rem; min-width: 0; }
+.job-results, .job-search .panel { overflow-wrap: anywhere; }
+.job-evidence { max-height: 16rem; overflow-y: auto; gap: 0.7rem; }
+.job-evidence .choice { cursor: pointer; align-items: baseline; }
+.job-metrics { margin: 1rem 0; padding: 1rem; background: var(--accent-light); border-radius: 0.75rem; }
+.job-metrics dd { font-variant-numeric: tabular-nums; font-size: 1.15rem; }
 .dashboard-filters { grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1.45fr) auto; gap: 0.85rem; align-items: end; display: grid; }
 .dashboard-filters button { min-height: 2.8rem; }
 .snapshot-time { font-size: 0.84rem; color: var(--muted); }

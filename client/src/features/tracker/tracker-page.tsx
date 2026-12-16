@@ -17,7 +17,8 @@ const columnLabel = { company: "Company", role: "Role", match_score: "Match scor
 type SortColumn = keyof typeof columnLabel;
 type Order = { sort: SortColumn; direction: "asc" | "desc" };
 
-const holds: Record<string, string> = { daily_cap: "Waiting for daily capacity", gmail_reauth: "Gmail reconnect required",
+const holds: Record<string, string> = { ai_review: "Waiting for AI checks or manual review",
+  daily_cap: "Waiting for daily capacity", gmail_reauth: "Gmail reconnect required",
   delivery_unknown: "Delivery confirmation pending", sealed_payload_changed: "Earlier email attempt rejected" };
 
 function DateValue({ value, formatter }: { value: string | null; formatter: Intl.DateTimeFormat }) {

@@ -9,6 +9,7 @@ export type Handler = {
   search: (run: SearchRun, valid: () => boolean) => Promise<void>;
   analyze: (run: SearchRun, valid: () => boolean, charge: () => void) => Promise<boolean>;
   results: () => unknown;
+  recent: () => Promise<unknown[]>;
 };
 
 export function jobController(session: Session, handler: Handler) {
@@ -103,6 +104,7 @@ export function mountJobAi(router: Router, session: Session, handler: Handler) {
   router.post("/chatgpt/connect", (_req, _res, next) => { controller.stop("disconnected"); next(); });
   router.delete("/chatgpt/connection", (_req, _res, next) => { controller.stop("disconnected"); next(); });
   router.get("/job-ai/options", async (_req, res) => { res.json(await session.options()); });
+  router.get("/job-ai/recent", async (_req, res) => { res.json({ items: await handler.recent() }); });
   router.post("/job-ai/preview", async (req, res) => { res.json(await session.preview(req.body)); });
   router.get("/job-ai", (_req, res) => { res.json(controller.status()); });
   router.post("/job-ai", async (req, res) => { res.json(await controller.start(req.body)); });

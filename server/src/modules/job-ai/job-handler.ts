@@ -39,6 +39,12 @@ export function createJobHandler(pool: Pick<Pool,"connect">, owner: string, plan
   let drafted = 0, skipped = 0, queued = 0;
   return {
     results: () => ({ ...results, drafted, skipped, queued }),
+    recent: () => tx(identity, async db => (await db.query(`select a.id,o.title,o.company,a.match_score,
+      a.workflow,a.hold_reason,a.applied_at,f.assessment->>'fit' as fit
+      from app.job_ai_findings f join app.applications a on a.user_id=f.user_id and a.id=f.application_id
+        and a.current_draft_id=f.draft_id
+      join app.opportunities o on o.user_id=a.user_id and o.id=a.opportunity_id
+      where f.user_id=app.current_workspace() order by f.created_at desc,a.id limit 20`)).rows),
     async bind(run) {
       await tx(identity, async db => {
         const bound = await db.query(`insert into app.job_ai_guards(user_id,rule_id,rule_version,run_id)

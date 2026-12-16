@@ -6,7 +6,7 @@ This document defines the observable behavior of the Automated Job & Internship 
 
 ## Functional requirements
 
-The workspace stores its data on the PC. Playwright acceptance uses local services and synthetic providers by default. Live feeds and Gmail are optional and use the internet when enabled. ChatGPT requires an explicit connection. Application drafting requires per-request confirmation. Freelance analysis requires explicit consent for each bounded run.
+The workspace stores its data on the PC. Playwright acceptance uses local services and synthetic providers by default. Live feeds and Gmail are optional and use the internet when enabled. ChatGPT requires an explicit connection. Individual draft suggestions require per-request confirmation. AI job search and freelance analysis require explicit consent for each bounded run.
 
 | ID | Module | Behavior and acceptance condition |
 | --- | --- | --- |
@@ -266,3 +266,5 @@ The only modules are `freelancer` and `facebook`. POST accepts exactly `{ consen
 The [approved workflow](AI_JOB_SEARCH_PROPOSAL.md) adds a local opt-in mode. Preserve individual cover letter confirmation outside this mode. Select an enabled rule and a ready CV. Preview the interpreted brief, explicit filters, skills, engagement, geographic and work-mode constraints. Search terms can expand discovery only. Require positive evidence for the selected engagement and keep permanent roles and internships opt-in. Never mutate existing rules or change the default threshold.
 
 Local routes under `/api/v1/job-ai` provide setup via GET `/options`, interpretation via POST `/preview`, GET status, POST start, PATCH pause or resume and DELETE stop. Use exact owner, CV, rule version, preview and separate consent for sharing public criteria, analyzing selected evidence and optional direct delivery. Bound searches to 1–24 per run, analyses to 1–50, with immediate or hourly search. No auto-resume after restart. Show coverage, citations and gaps even if a board scan or web search is unavailable. Keep generated and edited applications distinct. Record actions only through FR-07 or FR-10.
+
+The local `/job-search` page and unfiltered current-day dashboard show run status, usage, drafts, queued mail and the last successful web check. The search page lists up to 100 unique citations and GET `/job-ai/recent` returns up to 20 assessed applications with the current draft, score, fit, workflow, hold and submission time. Tracker detail returns `analysis` only for the assessed revision. Web leads alone never increase application counts. The [local guide](LOCAL_WORKSPACE.md#ai-job-search) describes initial setup and recovery.

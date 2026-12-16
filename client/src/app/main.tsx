@@ -14,6 +14,7 @@ import { AutomationPage } from "../features/discovery/automation-page.tsx";
 import { SourcesPage } from "../features/discovery/sources-page.tsx";
 import { LeadHub } from "../features/leads/lead-hub.tsx";
 import { DashboardPage } from "../features/dashboard/dashboard-page.tsx";
+import { JobSearch } from "../features/job-ai/job-search.tsx";
 import { Workspace } from "./workspace.tsx";
 import "./styles.css";
 
@@ -175,6 +176,7 @@ if (authUrl && publicKey && apiBase && import.meta.env.VITE_WORKSPACE_MODE !== "
   root.render(<BrowserRouter><Routes>
     <Route element={<Workspace base="/api/v1" />}>
       {workspaceRoutes}
+      <Route path="/job-search" element={<JobSearch />} />
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/automation" element={<AutomationPage />} />
       <Route path="/sources" element={<SourcesPage />} />

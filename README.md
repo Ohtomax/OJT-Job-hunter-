@@ -30,7 +30,9 @@ The [controls](docs/SPECIFICATION.md#automation-center) distinguish pausing disc
 
 The local launcher runs one workspace on your PC. Open `http://127.0.0.1:3000` to go straight to the workspace without an app account or password. The API, workers, database and private file storage run on the same PC. Background discovery needs the computer awake and the services running. You can close the browser tab.
 
-The browser can use the tracker, document library, draft review, portal queue and exports without a Gmail or ChatGPT connection. Live discovery needs an authorized listing source and internet access. Sending applications and reading tracked replies require an explicitly connected Gmail mailbox. ChatGPT cover letter suggestions require confirmation of each application's excerpts.
+The browser can use the tracker, document library, draft review, portal queue and exports without a Gmail or ChatGPT connection. Live discovery needs an authorized listing source and internet access. Sending applications and reading tracked replies require an explicitly connected Gmail mailbox. Individual ChatGPT cover letter suggestions require confirmation of each application's excerpts.
+
+For [AI job search](docs/LOCAL_WORKSPACE.md#ai-job-search), start the local workspace with ChatGPT enabled and open **Job Hunter → AI job search**. Preview your public criteria and select résumé evidence for a single search or a bounded hourly run. Web links stay separate from independently verified jobs. Review applications by default. Automatic email requires a separate opt-in, and portal submission stays manual.
 
 For [automatic freelance analysis](docs/LOCAL_WORKSPACE.md#chatgpt-plus-for-freelance-opportunities), start with `CHATGPT_PLUS_LOCAL=1 npm run local:start`. Connect ChatGPT and choose the skills and request cap in each hunter you want to use. ChatGPT assesses eligible public page matches and suggests a proposal or reply. You decide whether to use, save or send it.
 

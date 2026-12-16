@@ -1,9 +1,11 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
+import { httpsLink, type Workflow } from "../../api/applications.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { ChatgptControls } from "../../components/ui/chatgpt-controls.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { workflowLabel } from "../tracker/tracker-labels.ts";
 
 type Rule = { id: string; name: string; version: number; mode: string; min_match_score: number; daily_email_cap: number };
 type Options = { rules: Rule[]; cv: string | null; evidence: string[]; paused: boolean; live: boolean };
@@ -12,8 +14,21 @@ type Preview = { id: string; rule: Rule; criteria: { engagement: string; titles:
 const labels = { disabled: "Setup required", restore_hold: "Paused after restore", disconnected: "Connect to start",
   ready: "Ready", paused: "Paused", running: "Running", failed: "Stopped after an error", stopped: "Stopped",
   analysis_limit: "Analysis limit reached", complete: "Run complete" };
-export type SearchStatus = { state: keyof typeof labels; failure?: string; active?: string; searched: number; analyzed: number;
-  searchLimit: number; limit: number; next: string | null };
+const failures: Record<string, string> = {
+  chatgpt_usage_limit: "Shared ChatGPT usage limit reached. Start a new search when usage is available.",
+  chatgpt_disconnected: "The connection ended. Reconnect and review the search again.",
+  search_changed: "Your rule, résumé or connection changed. Review your search again.",
+  evidence_changed: "A posting or application changed. Check the latest version in Tracker.",
+  missing_citations: "The search returned no usable posting links. Coverage is unconfirmed.",
+  search_unavailable: "Web search was unavailable for this connection. Configured board scans run separately.",
+  provider_unavailable: "The run stopped unexpectedly. Check the connection and review your applications.",
+};
+type Hit = { url: string; title: string; application?: string };
+type Recent = { id: string; title: string; company: string; match_score: number; workflow: Workflow;
+  hold_reason: string | null; applied_at: string | null; fit: "recommend" | "review" };
+type SearchStatus = { state: keyof typeof labels; failure?: string; active?: string; searched: number; analyzed: number;
+  searchLimit: number; limit: number; next: string | null; results: { hits: Hit[]; checked: string | null;
+    partial: boolean; drafted: number; skipped: number; queued: number } };
 type Command = (method: "POST" | "PATCH" | "DELETE", body?: object) => Promise<void>;
 
 function Setup({ options, start, disabled }: { options: Options; start: Command; disabled: boolean }) {
@@ -25,10 +40,13 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   const [selected, setSelected] = useState("");
   const [brief, setBrief] = useState("");
   const [engagement, setEngagement] = useState("contract");
+  const [evidenceCount, setEvidenceCount] = useState(0);
   const rule = options.rules.find(item => item.id === selected) ?? options.rules[0];
   async function interpret(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
+    setEvidenceCount(0);
+    setHourly(false);
     setError(undefined);
     try {
       setPreview(await api.json<Preview>("/job-ai/preview", { method: "POST", body: {
@@ -46,7 +64,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   }
   if (!options.cv || !options.evidence.length) return <p><Link to="/profile">Activate a résumé</Link> with usable skills or project evidence first.</p>;
   if (options.paused) return <p>Resume discovery in <Link to="/automation">Automation Center</Link> to start.</p>;
-  if (!rule) return <p>Create and enable a matching rule below. For a focused search, try an 80% skill threshold.</p>;
+  if (!rule) return <p><Link to="/rules">Create and enable a matching rule</Link>. For a focused search, try an 80% skill threshold.</p>;
   if (!preview) return <form onSubmit={event => void interpret(event)}>
     <label>Matching rule<select value={rule.id} disabled={busy} onChange={event => setSelected(event.target.value)}>
       {options.rules.map(item => <option key={item.id} value={item.id}>{item.name} · {item.min_match_score}%</option>)}
@@ -64,16 +82,19 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
     <Feedback error={error} />
   </form>;
   const criteria = preview.criteria;
-  return <form onSubmit={begin}>
+  return <form key={preview.id} onSubmit={begin}>
     <h3>{preview.rule.name} · {criteria.engagement}</h3>
     <p>Search terms can broaden discovery. Your saved rule and {preview.rule.min_match_score}% minimum still apply.</p>
-    <dl>{[["Role titles", criteria.titles], ["Required", criteria.requirements], ["Excluded", criteria.exclusions],
+    <dl className="summary-list">{[["Role titles", criteria.titles], ["Required", criteria.requirements], ["Excluded", criteria.exclusions],
       ["Locations", criteria.locations], ["Work arrangements", criteria.modes]].map(([label, values]) =>
-      <div key={String(label)}><dt>{label}</dt><dd>{Array.isArray(values) && values.length ? values.join(" · ") : "Any"}</dd></div>)}</dl>
+      <div key={String(label)}><dt>{label}</dt><dd>{Array.isArray(values) && values.length ? values.join(" · ") : "No restriction"}</dd></div>)}</dl>
     <fieldset><legend>Private résumé evidence</legend>
-      <p>Choose 1–30 excerpts for analysis and drafting. They stay out of web searches.</p>
-      {options.evidence.map((text, index) => <label className="choice" key={text}>
-        <input type="checkbox" name="evidence" value={index} />{text}</label>)}
+      <p>Choose 1–30 excerpts for analysis and drafting. They stay out of web searches. {evidenceCount} selected.</p>
+      <div className="job-evidence">{options.evidence.map((text, index) => <label className="choice" key={text}>
+        <input type="checkbox" name="evidence" value={index} onChange={event => {
+          const delta = event.target.checked ? 1 : -1;
+          setEvidenceCount(count => count + delta);
+        }} />{text}</label>)}</div>
     </fieldset>
     <label className="choice"><input type="checkbox" checked={hourly} onChange={event => setHourly(event.target.checked)} />Repeat hourly</label>
     {hourly && <label>Maximum searches<input name="searches" type="number" defaultValue="3" min="1" max="24" required /></label>}
@@ -86,18 +107,95 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
         Allow automatic email applications for verified matches in this run, up to {preview.rule.daily_email_cap} per day within my profile cap.</label>}
     </>}
     <p>Leave sending off for manual review. Portal applications always require your submission.</p>
-    <div className="actions"><button disabled={disabled} className="primary">Start AI search</button>
+    <div className="actions"><button disabled={disabled || evidenceCount < 1 || evidenceCount > 30} className="primary">Start AI search</button>
       <button type="button" disabled={disabled} onClick={() => setPreview(undefined)}>Edit brief</button></div>
   </form>;
+}
+
+function useSearchStatus() {
+  const api = useWorkspace();
+  return useQuery({ queryKey: ["job-ai", api.owner], retry: false,
+    queryFn: ({ signal }) => api.json<SearchStatus>("/job-ai", { signal }),
+    refetchInterval: query => query.state.data?.state === "running" ? 5000 : 30_000 });
+}
+
+function RunSummary({ data }: { data: SearchStatus }) {
+  const { results, state } = data;
+  return <>
+    <div className="source-line" role="status">
+      <span className="health" data-state={state === "failed" ? "error" : state}>{labels[state]}</span>
+      {state === "running" && data.active && (data.active === "search" ? "Searching the web" : "Checking verified matches")}
+    </div>
+    {data.failure && <p className="sync-warning">{failures[data.failure] ?? failures.provider_unavailable}</p>}
+    {data.searchLimit > 0 && <>
+      <dl className="summary-list job-metrics">
+        <div><dt>Search requests</dt><dd>{data.searched} / {data.searchLimit}</dd></div>
+        <div><dt>Analyses</dt><dd>{data.analyzed} / {data.limit}</dd></div>
+        <div><dt>Drafts saved</dt><dd>{results.drafted}</dd></div>
+        <div><dt>Emails queued</dt><dd>{results.queued}</dd></div>
+      </dl>
+      <p className="field-guidance">{results.checked
+        ? "Last successful search " + new Date(results.checked).toLocaleString() + (results.partial ? " · Partial coverage" : "")
+        : "No successful web search yet."}
+        {data.next && " · Next search " + new Date(data.next).toLocaleString()}</p>
+    </>}
+  </>;
+}
+
+export function JobSearchSummary() {
+  const status = useSearchStatus();
+  return <section className="panel job-summary">
+    <div className="page-heading">
+      <h2>AI job search</h2><Link to="/job-search">View search and results</Link>
+    </div>
+    {status.error ? <p>Search status unavailable.</p> : status.data?.state && <RunSummary data={status.data} />}
+    {status.data?.results?.checked && <p className="field-guidance">
+      {status.data.results.hits.length} web leads in the latest run. Only verified applications enter the daily totals.</p>}
+  </section>;
+}
+
+function Results({ data }: { data?: SearchStatus }) {
+  const api = useWorkspace();
+  const results = data?.results;
+  const recent = useQuery({ queryKey: ["job-ai-recent", api.owner, results?.drafted], retry: false,
+    queryFn: ({ signal }) => api.json<{ items: Recent[] }>("/job-ai/recent", { signal }), refetchInterval: 30_000 });
+  return <div className="job-results">
+    <Panel title="Web leads" icon="search">
+      <p>Search covers public Lever and Greenhouse listings. A link needs an independent match from your
+        {" "}<Link to="/sources?module=jobs">configured job sources</Link> before it can become an application.</p>
+      <p className="field-guidance">LinkedIn and JobStreet require approved feeds or alerts. This search never opens your accounts.</p>
+      {results?.checked && (results.hits.length ? <ul className="activity-list">{results.hits.map(hit => {
+        const href = httpsLink(hit.url);
+        if (!href || !["https://jobs.lever.co", "https://job-boards.greenhouse.io"].includes(new URL(href).origin)) return null;
+        return <li key={href}>
+          <a href={href} target="_blank" rel="noopener noreferrer">{hit.title}</a>
+          <small>{new URL(href).hostname} · {hit.application
+            ? <Link to={"/tracker?application=" + hit.application}>View verified match</Link> : "Awaiting verification"}</small>
+        </li>;
+      })}</ul> : <p>No matching web leads in this run.</p>)}
+    </Panel>
+    <Panel title="Recent assessments" icon="tracker">
+      <p>Up to 20 current drafts from verified sources across runs. Open a role for evidence and gaps.</p>
+      {!!results?.skipped && <p className="field-guidance">{results.skipped} skipped this run due to search criteria or insufficient evidence.</p>}
+      <Feedback error={recent.error} />
+      {recent.data && (recent.data.items.length ? <ul className="activity-list">{recent.data.items.map(item =>
+        <li key={item.id}>
+          <Link to={"/tracker?application=" + item.id}>{item.title} · {item.company}</Link>
+          <small>{item.match_score}% skill match · {item.fit === "recommend" ? "Recommended" : "Review fit"} · {workflowLabel[item.workflow]}</small>
+          {item.hold_reason && <small>{item.hold_reason.replaceAll("_", " ")}</small>}
+          {item.applied_at && <small>Applied {new Date(item.applied_at).toLocaleString()}</small>}
+          {item.workflow === "portal_ready" && <Link to="/portal">Complete portal submission</Link>}
+          {item.workflow === "needs_review" && <Link to="/approval">Review application</Link>}
+        </li>)}</ul> : <p className="field-guidance">No assessed drafts yet.</p>)}
+    </Panel>
+  </div>;
 }
 
 export function JobSearch() {
   const api = useWorkspace();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>();
-  const status = useQuery({ queryKey: ["job-ai", api.owner], retry: false,
-    queryFn: ({ signal }) => api.json<SearchStatus>("/job-ai", { signal }),
-    refetchInterval: query => query.state.data?.state === "running" ? 5000 : 30_000 });
+  const status = useSearchStatus();
   const data = status.data;
   const running = data?.state === "running" || data?.state === "paused";
   const enabled = !!data && !["disabled", "restore_hold"].includes(data.state);
@@ -111,13 +209,18 @@ export function JobSearch() {
     catch (cause) { setError(cause); }
     finally { await status.refetch(); setPending(false); }
   };
-  return <Panel title="AI job search" icon="rules">
+  return <main className="job-search">
+    <div className="page-heading">
+      <h1>AI job search</h1>
+      <div className="actions"><Link className="button" to="/rules">Matching rules</Link>
+        <Link className="button" to="/sources?module=jobs">Job sources</Link></div>
+    </div>
+    <div className="automation-lists">
+    <Panel title={running ? "Current search" : "Search setup"} icon="rules">
     <Feedback error={error ?? status.error ?? options.error} />
-    <p role="status">{data ? labels[data.state] : "Checking…"} {data?.active && (data.active === "search" ? "· Searching the web" : "· Checking verified matches")}</p>
+    {data && <RunSummary data={data} />}
     {data?.state === "disabled" && <p>Start your local app with <code>CHATGPT_PLUS_LOCAL=1</code> to enable ChatGPT.</p>}
     {enabled && <div className="actions"><ChatgptControls disabled={pending} onChange={() => void status.refetch()} /></div>}
-    {data && data.searchLimit > 0 && <p>{data.searched} of {data.searchLimit} search requests · {data.analyzed} of {data.limit} analysis requests
-      {data.next && " · Next search " + new Date(data.next).toLocaleString()}</p>}
     {running && <>
       <div className="actions"><button disabled={pending} onClick={() => void change("PATCH", { paused: data.state === "running" })}>
         {data.state === "paused" ? "Resume search" : "Pause search"}</button>
@@ -126,5 +229,8 @@ export function JobSearch() {
     </>}
     {enabled && !running && data?.state !== "disconnected" && options.data &&
       <Setup key={options.data.cv + JSON.stringify(options.data.rules)} options={options.data} start={change} disabled={pending} />}
-  </Panel>;
+    </Panel>
+    <Results data={data} />
+    </div>
+  </main>;
 }

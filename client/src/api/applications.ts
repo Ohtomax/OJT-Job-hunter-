@@ -40,6 +40,8 @@ export type ApplicationAction = {
   source_quote: string; due_text: string | null; due_at: string | null; done: boolean;
 };
 export type ApplicationDetail = {
+  analysis?: { fit: "recommend" | "review"; summary: string; gaps: string; location: string | null;
+    compensation: string | null; dates: string | null; matches: { requirement: string; cv_evidence: string }[] } | null;
   application: Application; draft: ApplicationDraft | null; sources: ApplicationSource[];
   prior_applications: { id: string; company: string; role: string; applied_at: string }[];
   sent: SentApplication | null; messages: ThreadMessage[]; next_message_cursor: string | null;
