@@ -30,13 +30,17 @@ import { mountDiscovery } from "../modules/discovery/discovery-router.js";
 import { createLeadAnalysis, mountLeadAnalysis } from "../modules/leads/lead-ai-router.js";
 import { mountLeads } from "../modules/leads/lead-router.js";
 import { mountDashboard } from "../modules/dashboard/dashboard-router.js";
+import { createSearchSession } from "../modules/job-ai/search-session.js";
+import { searchOptions } from "../modules/job-ai/options.js";
+import { createJobHandler } from "../modules/job-ai/job-handler.js";
+import { mountJobAi } from "../modules/job-ai/job-ai-router.js";
 import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate?: CandidateAuthenticator;
   local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode;
-    discoveryRestoreHold?: boolean; portalAssist?: ReturnType<typeof createPortalAssist> };
+    discoveryRestoreHold?: boolean; licensedFeeds?: { id: string; until?: string }[]; portalAssist?: ReturnType<typeof createPortalAssist> };
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
@@ -79,7 +83,13 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountDocuments(candidate, pool, cvStorage);
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
-  if (local) mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
+  if (local) {
+    mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
+    const transaction = createCandidateTransaction(pool);
+    const jobs = createSearchSession(local.workspaceId, chatgptPlan, () => transaction({ userId: local.workspaceId },
+      db => searchOptions(db, local.gmailMode === "live")), local.discoveryRestoreHold);
+    mountJobAi(candidate, jobs, createJobHandler(pool, local.workspaceId, chatgptPlan, local.licensedFeeds ?? [], cvStorage));
+  }
   mountChatgptDraft(candidate, pool, chatgptPlan);
   mountApplicationDrawer(candidate, pool, cvStorage, !!local && !local.discoveryRestoreHold);
   mountTracker(candidate, pool);

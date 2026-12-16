@@ -173,6 +173,8 @@ async function start() {
         children.push({ child, done });
       };
       spawnService("API", "server/dist/http/local-start.js", {
+        ...(LOCAL_LICENSED_FEEDS && { OJT_PUBLIC_FEED_IDS: JSON.stringify(
+          JSON.parse(LOCAL_LICENSED_FEEDS).adapters.map(({ id, authorization_until }) => ({ id, until: authorization_until }))) }),
         ...common, ...provider, ...runtime.storage.api, DATABASE_URL: runtime.runtimeUrl.api,
         ...(browserPath && { OJT_DISCOVERY_BROWSER_PATH: browserPath }),
       });

@@ -7,6 +7,7 @@ type Method = "direct_email" | "external_portal" | null;
 export type Answer = { question: string; answer: string | null };
 export type Citation = { claim: string; cv_reference: string; posting_excerpt: string };
 export type ReviewSource = PostingInstructions & {
+  version: string;
   id: string; content_hash: string; company: string; application_method: Method; portal_url: string | null; listing_url: string | null;
   conflicts?: [string, string][]; candidate_selected_source?: boolean;
   instructions: PostingInstructions["instructions"] & { questions?: { question: string }[] };

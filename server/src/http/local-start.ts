@@ -20,6 +20,7 @@ async function start() {
     REDIS_URL: z.url().refine(value => /^redis:\/\/127\.0\.0\.1:\d+$/.test(value)),
     PORT: z.coerce.number().int().min(1).max(65535),
     CHATGPT_PLUS_LOCAL: z.enum(["0", "1"]).default("0"),
+    OJT_PUBLIC_FEED_IDS: z.string().default("[]"),
     OJT_DISCOVERY_RESTORE_HOLD: z.enum(["0", "1"]).default("0"),
   }).parse(process.env);
   const frontend = fileURLToPath(new URL("../../../client/dist", import.meta.url));
@@ -59,6 +60,8 @@ async function start() {
     const app = createApp({
       pool, webOrigin, cvStorage, rateStore: createRedisRateStore(redis),
       local: { workspaceId, frontend, ready, gmailMode: gmail?.mode ?? "fixture",
+        licensedFeeds: z.array(z.strictObject({ id: z.string().min(1).max(100), until: z.iso.datetime({ offset: true }).optional() }))
+          .max(20).parse(JSON.parse(settings.OJT_PUBLIC_FEED_IDS)),
         discoveryRestoreHold: settings.OJT_DISCOVERY_RESTORE_HOLD === "1", portalAssist },
       googleConsent: gmail && {
         service: createConsentService(pool, createGoogleMailAuth({

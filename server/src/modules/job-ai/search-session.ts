@@ -108,7 +108,7 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
         engagement, titles: merged(rule.target_titles, parsed.data.titles),
         requirements: merged(rule.required_keywords, parsed.data.requirements),
         exclusions: merged(rule.excluded_keywords, parsed.data.exclusions),
-        locations: merged(rule.locations, parsed.data.locations), modes: parsed.data.modes,
+        locations: parsed.data.locations.length ? parsed.data.locations : merged(rule.locations, []), modes: parsed.data.modes,
       };
       if (criteria.requirements.some(term => criteria.exclusions.some(v => v.toLowerCase() === term.toLowerCase()))
           || (rule.work_modes.length && criteria.modes.some(mode => !rule.work_modes.includes(mode)))) throw invalid();

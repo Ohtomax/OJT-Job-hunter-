@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import { applicationFileLimits } from "@ojt-job-hunter/domain";
 import { HttpError } from "../../http/errors.js";
 import type { CandidateStorage, CandidateStorageActor } from "../../integrations/candidate-storage.js";
@@ -35,7 +35,8 @@ export function createApplicationReview(pool: Pick<Pool, "connect">, storage?: C
   }
 
   return {
-    async edit(candidate: CandidateIdentity, id: string, change: DraftPatch) {
+    async edit(candidate: CandidateIdentity, id: string, change: DraftPatch,
+      finalize?: (db: PoolClient, draft: string, sourceHash: string) => Promise<void>) {
       const version = change.expected_version;
       const context = await run(candidate, db => readReviewContext(db, id, version, "edit", { source: change.selected_source_id }));
       const packet = prepareReviewEdit(context, change);
@@ -66,6 +67,7 @@ export function createApplicationReview(pool: Pick<Pool, "connect">, storage?: C
         const { rows } = await db.query<{ result: string }>("select app.save_candidate_draft($1,$2,$3,$4,$5,$6,$7,$8,$9) as result",
           [id, version, context.source.id, draft, context.full_name, context.source.content_hash, packet, sha256, size]);
         assertReviewResult(rows[0]?.result);
+        if (finalize) await finalize(db, draft, context.source.content_hash);
         return { application: await readApplicationRow(db, candidate.userId, id),
           draft: await readApplicationDraft(db, candidate.userId, id, draft) };
       });

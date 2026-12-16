@@ -189,9 +189,11 @@ Start with a failing acceptance case for the intended change. Then run the affec
 - [x] **JOB-AI-01** Audit local services and update specifications. Local readiness returned 503. Docker showed no existing containers or volumes. Left the personal workspace untouched. Applied the migration chain to isolated PostgreSQL 17. Domain, API, worker and local client builds, API typecheck, five config tests and 20 application, qualification, drafting and dispatch checks passed.
 - [x] **JOB-AI-02** Interpret the search brief, pin a rule and CV, and enforce consent and run controls.
 - [x] **JOB-AI-03** Search approved domains and reconcile cited leads against verified data.
-- [ ] **JOB-AI-04** Analyze matched jobs and prepare safe drafts for email or portals.
+- [x] **JOB-AI-04** Analyze matched jobs and prepare safe drafts for email or portals.
 - [ ] **JOB-AI-05** Surface activity on the dashboard and verify the full workflow.
 
 **JOB-AI-02 evidence.** Five consent, concurrency and drafting tests passed with simulated providers. Both local client and server builds and type checks passed. The controls are wired to the application in the discovery and assessment steps.
 
 **JOB-AI-03 evidence.** Eleven server checks passed, including the isolated database migration, exact citation reconciliation, new employers, disabled or expired evidence, missing citations, streamed search output and unchanged private drafting requests. No live web search capability has been assumed.
+
+**JOB-AI-04 evidence.** All 38 selected tests passed on the isolated configuration, API and worker suites. The database held new auto-send matches before analysis. A simulated mailbox produced one queued job and zero dispatches. Portal, flagged, edited, unsupported and unsafe cases stayed out of the queue. Existing document, cap, qualification and delivery checks passed. API, worker and local client builds and API type checks passed.

@@ -48,7 +48,7 @@ function previewInput(context: ReviewContext) {
   return { role, company, requirements, cv_evidence: cvEvidence };
 }
 
-function suggestion(text: string, input: ReturnType<typeof previewInput>, context: ReviewContext) {
+export function suggestion(text: string, input: ReturnType<typeof previewInput>, context: ReviewContext) {
   const invalid = new HttpError(502, "chatgpt_result_invalid", "ChatGPT did not return a usable suggestion. You can try again or edit the letter yourself.");
   let data: unknown;
   try { data = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/giu, "")); } catch { throw invalid; }
