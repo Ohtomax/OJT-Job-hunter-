@@ -187,7 +187,9 @@ Start with a failing acceptance case for the intended change. Then run the affec
 [Scope and acceptance criteria](AI_JOB_SEARCH_PROPOSAL.md) · [Plan](IMPLEMENTATION_PLAN.md#approved-ai-job-hunter--17-december-2026)
 
 - [x] **JOB-AI-01** Audit local services and update specifications. Local readiness returned 503. Docker showed no existing containers or volumes. Left the personal workspace untouched. Applied the migration chain to isolated PostgreSQL 17. Domain, API, worker and local client builds, API typecheck, five config tests and 20 application, qualification, drafting and dispatch checks passed.
-- [ ] **JOB-AI-02** Interpret the search brief, pin a rule and CV, and enforce consent and run controls.
+- [x] **JOB-AI-02** Interpret the search brief, pin a rule and CV, and enforce consent and run controls.
 - [ ] **JOB-AI-03** Search approved domains and reconcile cited leads against verified data.
 - [ ] **JOB-AI-04** Analyze matched jobs and prepare safe drafts for email or portals.
 - [ ] **JOB-AI-05** Surface activity on the dashboard and verify the full workflow.
+
+**JOB-AI-02 evidence.** Five consent, concurrency and drafting tests passed with simulated providers. Both local client and server builds and type checks passed. The controls are wired to the application in the discovery and assessment steps.

@@ -51,7 +51,7 @@ The following are test scenarios for a remote contract rule with an 80% threshol
 ## Implementation tasks and acceptance gates
 
 - [x] **JOB-AI-01** Verify the local service baseline and document the approved changes to the specification, architecture, data schema, flow and task list. Preserve existing workspace storage. Test in isolation if the owner's services remain unavailable.
-- [ ] **JOB-AI-02** Add the brief, preview, active rule binding, explicit permissions, run limits and search status. Test inaccurate expansion, missing CV, exclusions, pause, restart and disconnection.
+- [x] **JOB-AI-02** Add the brief, preview, active rule binding, explicit permissions, run limits and search status. Test inaccurate expansion, missing CV, exclusions, pause, restart and disconnection.
 - [ ] **JOB-AI-03** Add scoped web search, citation validation, deduplication and verified-source handoff. Test out-of-scope URLs, source drift, fabricated results, rate limits and an employer outside the starter list. Verify each live source separately before claiming coverage.
 - [ ] **JOB-AI-04** Add evidence-based fit analysis, letter generation and safe routing through existing application review, email and portal flows. Test malicious listings, unsupported claims, stale versions, duplicates, daily limits, OJT holds, portal-only roles and uncertain sends.
 - [ ] **JOB-AI-05** Verify dashboard counts and status on desktop and mobile. Run isolated end-to-end tests, SQL checks, type checks and builds. Audit the diff and documentation for each task. Use simulated delivery only. Record live dependencies and unverified capabilities separately.

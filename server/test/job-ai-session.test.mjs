@@ -1,0 +1,91 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { createSearchSession, cvExcerpts } from "../dist/modules/job-ai/search-session.js";
+import { jobController } from "../dist/modules/job-ai/job-ai-router.js";
+
+function setup() {
+  const rule = { id: randomUUID(), version: 1, name: "Private label", mode: "approval_queue", target_titles: ["Web Developer"],
+    required_keywords: ["React"], excluded_keywords: ["Senior"], locations: ["Philippines"], work_modes: ["remote"] };
+  const options = { rules: [rule], cv: randomUUID(), evidence: ["My CV lists React"], paused: false, live: false };
+  const input = { rule: rule.id, version: 1, cv: options.cv, brief: "Remote web contracts", engagement: "contract", consent: true };
+  const result = { titles: ["Frontend engineer"], requirements: [], exclusions: [], locations: [], modes: ["remote"] };
+  const plan = { connected: () => true, generate: async (_, __, data) => {
+    assert.deepEqual(data, { brief: input.brief, engagement: input.engagement });
+    return JSON.stringify(result);
+  }};
+  const session = createSearchSession(randomUUID(), plan, async () => options);
+  const settings = { sharing: true, evidence: [0], searches: 1, hourly: false, analyses: 2, sending: false };
+  const calls = [];
+  const handler = { bind: async () => {}, results: () => [], search: async () => calls.push("search"),
+    analyze: async (run, valid, charge) => { charge(); calls.push("analysis"); return true; } };
+  const controller = jobController(session, handler);
+  return { session, controller, input, settings, result, rule, options, plan, calls, handler };
+}
+
+test("brief interpretation only sees public input, preserves gates and binds selected CV excerpts", async () => {
+  const { session, controller, input, settings, result } = setup();
+  assert.deepEqual(cvExcerpts({ skills: [{ name: "React" }, { name: "example@test.com" }] }, null), ["My CV lists React"]);
+  await assert.rejects(session.preview({ ...input, consent: false }));
+  await assert.rejects(session.preview({ ...input, brief: "contact me at name@example.test" }));
+  result.modes = ["onsite"];
+  await assert.rejects(session.preview(input));
+  result.modes = [];
+  const preview = await session.preview(input);
+  assert.deepEqual(preview.criteria.titles, ["Web Developer","Frontend engineer"]);
+  assert.deepEqual(preview.criteria.requirements, ["React"]);
+  assert.deepEqual(preview.criteria.modes, ["remote"]);
+  assert.equal(preview.evidence, undefined);
+  const body = { ...settings, preview: preview.id };
+  for (const bad of [{ sharing: false }, { sending: true }, { searches: 2 }, { searches: 0 }, { analyses: 51 }, { evidence: [5] }]) {
+    await assert.rejects(controller.start({ ...body, ...bad }));
+  }
+  await controller.start(body);
+  assert.deepEqual(session.active().evidence, ["My CV lists React"]);
+  controller.stop();
+  await assert.rejects(controller.start(body));
+});
+
+test("pause, stop, caps, disconnection, restart and stale rule prevent further work", async () => {
+  const { session, controller, input, settings, options, plan, calls, rule } = setup();
+  const start = async () => controller.start({ ...settings, preview: (await session.preview(input)).id });
+  options.paused = true;
+  await assert.rejects(start);
+  options.paused = false;
+  const cv = options.cv;
+  options.cv = null;
+  await assert.rejects(start);
+  options.cv = cv;
+  await start();
+  controller.pause({ paused: true });
+  await controller.tick();
+  assert.deepEqual(calls, []);
+  controller.pause({ paused: false });
+  await controller.tick();
+  await controller.tick();
+  await controller.tick();
+  assert.deepEqual(calls, ["search", "analysis", "analysis"]);
+  assert.equal(controller.status().state, "analysis_limit");
+  await start();
+  plan.connected = () => false;
+  assert.equal(controller.status().state, "disconnected");
+  plan.connected = () => true;
+  assert.equal(controller.status().state, "ready");
+  await start();
+  rule.version++;
+  await controller.tick();
+  assert.equal(controller.status().failure, "search_changed");
+  assert.equal(setup().session.active(), undefined);
+});
+
+test("late results lose authorization even across pause and resume", async () => {
+  const { session, controller, input, settings, handler } = setup();
+  let current;
+  handler.search = async (_, valid) => { current = valid; };
+  await controller.start({ ...settings, preview: (await session.preview(input)).id });
+  await controller.tick();
+  controller.pause({ paused: true });
+  controller.pause({ paused: false });
+  assert.equal(current(), false);
+  controller.stop();
+});
