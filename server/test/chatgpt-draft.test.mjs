@@ -36,6 +36,16 @@ test("ChatGPT loopback verifies state, PKCE, identity and scope before using the
         { visibility: "hidden", slug: "unsupported" }, { visibility: "list", slug: "fixture-model" },
       ] });
       assert.equal(url, "https://api.openai.com/v1/responses");
+      if (streamMode === "search") {
+        const body = JSON.parse(init.body);
+        assert.equal(body.tool_choice, "required");
+        assert.deepEqual(body.tools, [{ type: "web_search", filters: {
+          allowed_domains: ["jobs.lever.co", "job-boards.greenhouse.io", "boards.greenhouse.io"],
+        } }]);
+        const items = [{ type: "web_search_call", status: "completed", action: { type: "search" } }];
+        return new Response("data: " + JSON.stringify({ type: "response.completed", response: { output: items } }) + "\n\n",
+          { headers: { "Content-Type": "text/event-stream" } });
+      }
       assert.deepEqual(JSON.parse(init.body), { model: "fixture-model", store: false, stream: true,
         instructions: "fixture", input: [{ role: "user", content: '{"role":"Intern"}' }] });
       if (streamMode === "quota") return new Response(null, { status: 429 });
@@ -83,6 +93,8 @@ test("ChatGPT loopback verifies state, PKCE, identity and scope before using the
   assert.equal(connection.connected("candidate"), true);
   assert.equal(connection.connected("other"), false);
   assert.equal(await connection.generate("candidate", "fixture", { role: "Intern" }), output);
+  streamMode = "search";
+  assert.equal((await connection.search("candidate", "public search", { roles: ["developer"] })).items[0].status, "completed");
   streamMode = "truncated";
   await assert.rejects(connection.generate("candidate", "fixture", { role: "Intern" }), { status: 502 });
   streamMode = "quota";

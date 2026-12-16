@@ -67,7 +67,7 @@ async function readOutput(response: Response) {
           if (!event || typeof event.type !== "string") throw invalidResult();
           if (event.type === "response.output_text.delta" && typeof event.delta === "string") output += event.delta;
           if (output.length > 12_000 || ["response.failed", "response.incomplete", "error"].includes(event.type)) throw invalidResult();
-          if (event.type === "response.completed") return output;
+          if (event.type === "response.completed") return { text: output, items: event.response?.output as unknown };
         }
         boundary = /\r?\n\r?\n/u.exec(buffer);
       }
@@ -181,7 +181,7 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
     }
   }
 
-  async function generate(owner: string, instructions: string, input: unknown) {
+  async function respond(owner: string, instructions: string, input: unknown, web = false) {
     const session = sessionFor(owner);
     if (!session) throw disconnected();
     if (generating.has(owner)) throw new HttpError(409, "chatgpt_generation_pending", "Wait for the current ChatGPT suggestion to finish.");
@@ -207,6 +207,9 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
       if (!session.model) throw unavailable();
       const response = await checked("/responses", { method: "POST", body: JSON.stringify({ model: session.model,
         store: false, stream: true, instructions, input: [{ role: "user", content: JSON.stringify(input) }],
+        ...(web ? { tool_choice: "required", tools: [{ type: "web_search", filters: {
+          allowed_domains: ["jobs.lever.co", "job-boards.greenhouse.io", "boards.greenhouse.io"],
+        } }] } : {}),
       }) });
       return await readOutput(response);
     } catch (error) {
@@ -214,7 +217,13 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
     } finally { generating.delete(owner); }
   }
 
-  return { connect, disconnect, generate, connected: (owner: string) => !!sessionFor(owner),
+  async function generate(owner: string, instructions: string, input: unknown) {
+    return (await respond(owner, instructions, input)).text;
+  }
+  async function search(owner: string, instructions: string, input: unknown) {
+    return respond(owner, instructions, input, true);
+  }
+  return { connect, disconnect, generate, search, connected: (owner: string) => !!sessionFor(owner),
     connecting: (owner: string) => pending.has(owner) };
 }
 
