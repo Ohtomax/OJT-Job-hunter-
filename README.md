@@ -13,8 +13,8 @@ OJT Documents stores ten categories of internship forms privately. Choose **Temp
 | Module | Discovery coverage | Review and tracking | Candidate action |
 | --- | --- | --- | --- |
 | Job Hunter | Opt-in employer boards on Lever and Greenhouse, one Cheerio career board, and synthetic LinkedIn and JobStreet inputs | CV-backed drafts, reviewed OJT attachments, tracker and copy-ready portal applications | Enable boards, set rules and review applications |
-| Freelancer Hunter | Synthetic newsletter intake | Website project filters, editable proposals and bid tracking | Submit bids and record outcomes |
-| Facebook Client Hunter | Synthetic notification intake for one fixture group | English, Filipino and Taglish website request matching, editable replies and follow-ups | Send permitted replies and record contacts |
+| Freelancer Hunter | [Opt-in web development scans](docs/LOCAL_WORKSPACE.md#freelance-page-setup) and synthetic newsletters | Website project filters, editable proposals and bid tracking | Submit bids and record outcomes |
+| Facebook Client Hunter | [Authorized public group pages](docs/LOCAL_WORKSPACE.md#freelance-page-setup) (live coverage unverified) and simulated notices | English, Filipino and Taglish website request matching, editable replies and follow-ups | Send permitted replies and record contacts |
 
 The default [LinkedIn and JobStreet listings](worker/src/adapters/fixture-feeds.ts) are synthetic. The [per-source readiness table](docs/LOCAL_WORKSPACE.md#discovery-readiness) records the live employer checks and the remaining requirements for live notification delivery. The app also accepts opted-in [licensed JSON feeds](worker/src/adapters/licensed-json-feed.ts).
 

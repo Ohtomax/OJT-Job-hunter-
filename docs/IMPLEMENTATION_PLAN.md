@@ -90,3 +90,9 @@ Follow the phase dependencies in the roadmap. If an external source is unavailab
 3. Record exact commands, results, skips, environment and source coverage in the roadmap or the owning documentation. Resolve failures before marking a task complete. Use an isolated, already provisioned fixture for PostgreSQL, Redis, Storage and scanner acceptance. If one is unavailable, report the affected checks as pending.
 4. If authorized, put one verified task in each Conventional Commit. Repeat verification on the staged diff before committing and on the intended revision and branch before pushing. Keep the two existing local commits visible in the Git status report. Obtain explicit authorization before including any commits in a push.
 5. Finish with a full documentation and regression audit, recorded measurements and the final Git status. Hold scope, requirement or architectural changes for approval.
+
+## Approved page scanning · 17 December 2026
+
+1. Extend the catalog with two tightly scoped local page policies and bounded parsers. Exercise real markup shapes with isolated tests before a permitted public read.
+2. Schedule page reads through the intake queue with scoped database policies, independent of job rules and mail. Reuse the browser lock, request filtering, cancellation, lead persistence, evaluation, draft and tracker logic.
+3. Add local group registration, source feedback and setup instructions. Verify URL restrictions, duplicate handling, pause, failure, lease and recovery behavior in a disposable workspace. Audit client, API and worker checks. Record unverified pages separately.

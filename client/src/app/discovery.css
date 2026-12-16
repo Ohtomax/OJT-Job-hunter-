@@ -95,3 +95,8 @@
   .dashboard-filters > :nth-child(n+3) { grid-column: 1 / -1; }
   .dashboard .actions .button { padding-inline: 0.7rem; }
 }
+
+.group-registration { margin-bottom: 1.2rem; }
+.group-registration form { display: grid; gap: 0.9rem; max-width: 46rem; }
+.group-registration button { justify-self: start; }
+.source-grid .panel :is(h2, p) { overflow-wrap: anywhere; }

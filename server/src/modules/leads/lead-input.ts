@@ -34,7 +34,9 @@ export const filtersSchema = z.strictObject(filterFields).refine(value => {
 });
 export type LeadFilters = z.infer<typeof filtersSchema>;
 export const defaultLeadFilters: LeadFilters = {
-  include: ["website", "landing page", "redesign", "online store", "booking system", "web developer", "web development"],
+  include: ["website", "landing page", "redesign", "online store", "booking system", "web developer", "web development",
+    "online shop", "web site", "wordpress site", "business site", "company site", "ecommerce site", "e-commerce site",
+    "ecommerce store", "e-commerce store"],
   exclude: [], skills: [], budgets: [], max_age_days: null,
 };
 

@@ -43,6 +43,10 @@ function textCards(body: string): ProjectCard[] {
 export function parseFreelancerNewsletter(policy: SourcePolicy, envelope: AlertEnvelope, now = Date.now()) {
   if (policy.module !== "freelancer") throw new DiscoveryFeedError("alert_template_unsupported", null);
   const cards = envelope.format === "html" ? htmlCards(envelope.content) : textCards(envelope.content);
+  return projectLeads(policy, cards, now);
+}
+
+export function projectLeads(policy: SourcePolicy, cards: ProjectCard[], now = Date.now()) {
   if (cards.length > 100) throw new DiscoveryFeedError("alert_item_limit", null);
   const entries = [];
   let incomplete = cards.length ? 0 : 1;

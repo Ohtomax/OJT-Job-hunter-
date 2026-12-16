@@ -1,6 +1,6 @@
 # Freelancer Hunter and Facebook Client Hunter
 
-Both modules use the [local workspace](../client/src/app/workspace.tsx) and [automatic intake](AUTOMATION_ENGINE.md#notification-handoff). Their preferences and tracking are independent of each other and of the Job Hunter CV, rules and Gmail connection. The bundled delivery channels are synthetic. [Per-source readiness](LOCAL_WORKSPACE.md#notification-delivery)
+Both modules use the [local workspace](../client/src/app/workspace.tsx) and [automatic intake](AUTOMATION_ENGINE.md#notification-handoff). Their preferences and tracking are independent of each other and of the Job Hunter CV, rules and Gmail connection. The bundled notification channels are synthetic. The [local page scanners](LOCAL_WORKSPACE.md#freelance-page-setup) run independently of mail. [Per-source readiness](LOCAL_WORKSPACE.md#notification-delivery)
 
 ## User experience
 
@@ -13,9 +13,11 @@ After one-time setup, the user sees new opportunities and drafts without browsin
 
 ## Freelancer.com project discovery
 
-Start with [skill-matched newsletters](https://www.freelancer.com/support/freelancer/Project/how-to-find-projects). [Saved search alerts](https://www.freelancer.com/support/freelancer/project/saving-my-project-searches) may appear in the site's notification bell. Do not assume these are emailed. Direct automated site and API access require separate review under [section 33](https://www.freelancer.com/about/terms) and the [API terms](https://www.freelancer.com/about/apiterms). Neither is part of this integration.
+With written permission, enable the [web development category](https://www.freelancer.com/jobs/web-development/) for scheduled first-page scans. Identify projects by an explicit ID when available and otherwise by their canonical URL. Never use average bids as buyer budgets.
 
-On 15 December 2026, Freelancer's help pages documented separate email newsletters and saved alerts in the site. The bundled channel verifies only a synthetic newsletter delivery. Live coverage is unverified until a permitted scoped rule delivers an actual newsletter with usable project details. The app uses no notification-bell polling. [Newsletter documentation](https://www.freelancer.com/support/project/how-to-find-projects) · [Saved searches](https://www.freelancer.com/support/freelancer/project/saving-my-project-searches)
+For notification intake, start with [skill-matched newsletters](https://www.freelancer.com/support/freelancer/Project/how-to-find-projects). [Saved search alerts](https://www.freelancer.com/support/freelancer/project/saving-my-project-searches) may appear in the site's notification bell. Do not assume these are emailed. Direct automated site and API access require separate review under [section 33](https://www.freelancer.com/about/terms) and the [API terms](https://www.freelancer.com/about/apiterms). The authorized local category scan is separate from newsletter handling. There is no API access.
+
+On 15 December 2026, Freelancer's help pages documented separate email newsletters and saved alerts in the site. The bundled channel verifies only a synthetic newsletter delivery. Live newsletter coverage is unverified until a permitted scoped rule delivers an actual newsletter with usable project details. The app uses no notification-bell polling. [Newsletter documentation](https://www.freelancer.com/support/project/how-to-find-projects) · [Saved searches](https://www.freelancer.com/support/freelancer/project/saving-my-project-searches)
 
 Split digests into individual projects. Exclude contests, seller profiles and known expired or withdrawn offers. Require a stable project identity, direct HTTPS project link, title and useful brief. Strip tracking parameters offline and reject links that require a redirect to identify the project. Preserve the billing basis, original currency, published date, skills and deadline only when stated. Mark availability as unknown when it cannot be confirmed from the evidence.
 
@@ -23,9 +25,9 @@ Use [Build a Business Website, project 40865906](https://www.freelancer.com/proj
 
 ## Facebook group requests
 
-Check group rules, permitted use, local receipt and actual preview quality for each source. A group with no usable previews stays unverified or limited. A single generic message cannot trigger an automated visit. Never retrieve a group feed, collect member lists, read personal conversations or automate a personal Messenger account. See [Meta's collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/) and [Messenger rules](https://developers.facebook.com/docs/messenger-platform/send-messages/).
+Check group rules, permitted use, local receipt and actual preview quality for each source. A group with no usable previews stays unverified or limited. A single generic message cannot trigger an automated visit. Only a separately authorized public group root can be checked on schedule. Never browse in response to a notification, collect member lists, read private conversations or automate personal Messenger. See [Meta's collection policy](https://about.fb.com/news/2021/04/how-we-combat-scraping/) and [Messenger rules](https://developers.facebook.com/docs/messenger-platform/send-messages/).
 
-The fixture binds its notification format and direct post links to one synthetic group ID. It distinguishes generic messages, usable previews and links from another group. No real group has verified delivery or an approved catalog entry.
+The fixture binds its notification format and direct post links to one synthetic group ID. It distinguishes generic messages, usable previews and links from another group. Each local group registration starts disabled. No live group has been verified in this release.
 
 Require an attributable group, stable post reference, safe direct link and enough text to identify what the buyer wants. Retain the minimum useful excerpt. Do not collect a contact directory. A buyer's stated instructions control draft eligibility. A public-comment-only request allows a public reply draft. A no-DM request forbids a private pitch. When contact preferences conflict, leave the draft blank and flag review.
 

@@ -125,3 +125,42 @@ test("the loopback API shows source coverage and scopes automation controls", {
   const blocked = (await (await call("/discovery/sources")).json()).items.find(item => item.name === "completed");
   assert.equal(blocked.health, "blocked");
 });
+
+test("local API binds authorized roots and prevents unconfirmed Freelancer activation", {
+  skip: !process.env.OJT_GROUP_API_FIXTURE_DB || !process.env.OJT_FIXTURE_PG_PORT,
+}, async context => {
+  const config = { host: "127.0.0.1", port: Number(process.env.OJT_FIXTURE_PG_PORT), database: process.env.OJT_GROUP_API_FIXTURE_DB };
+  const admin = new pg.Pool({ ...config, user: "ojt_fixture" });
+  const pool = new pg.Pool({ ...config, user: "ojt_api_fixture" });
+  const owner = randomUUID();
+  const server = createServer();
+  context.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    await Promise.all([admin.end(), pool.end()]);
+  });
+  await admin.query("insert into app.profiles(user_id) values ($1)", [owner]);
+  await admin.query("insert into app.local_workspace(workspace_id) values ($1)", [owner]);
+  const source = randomUUID();
+  await admin.query(`insert into app.discovery_sources (id,user_id,adapter_id,module,platform,method,name,scope,
+      simulated,catalog_revision,reviewed_at,interval_minutes)
+    values ($1,$2,'freelancer_web','freelancer','freelancer','browser','Web development',
+      'https://www.freelancer.com/jobs/web-development/',false,repeat('f',64),now(),60)`, [source, owner]);
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const webOrigin = "http://127.0.0.1:" + server.address().port;
+  server.on("request", createApp({ pool, webOrigin, rateStore: { retryAfter: async () => 0 },
+    local: { workspaceId: owner, frontend: ".", ready: async () => {}, gmailMode: "fixture" } }));
+  const write = (path, method, body) => fetch(webOrigin + "/api/v1/discovery/" + path, {
+    method, headers: { Origin: webOrigin, "Content-Type": "application/json" }, body: JSON.stringify(body),
+  });
+  const add = body => write("facebook-groups", "POST", body);
+  const url = "https://facebook.com/groups/123455/";
+  assert.equal((await add({ url })).status, 422);
+  assert.equal((await add({ url: url + "posts/1", authorized: true })).status, 422);
+  const added = await add({ url, authorized: true });
+  assert.equal(added.status, 200);
+  assert.deepEqual(await added.json(), await (await add({ url, authorized: true })).json());
+  const patch = body => write("sources/" + source, "PATCH", { enabled: true, expected_version: 1, ...body });
+  assert.equal((await patch({})).status, 422);
+  assert.equal((await patch({ authorized: true })).status, 200);
+});

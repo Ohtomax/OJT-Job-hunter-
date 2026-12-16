@@ -17,6 +17,46 @@ type Page<T> = { items: T[]; next_cursor: string | null };
 type SourcePage = Page<Source> & { auto_send_rules: string[] };
 type JobPreview = { id: string; title: string; employer: string; link: string; received_at: string };
 
+function AddGroup({ refresh }: { refresh: () => Promise<unknown> }) {
+  const api = useWorkspace();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>();
+  const [saved, setSaved] = useState(false);
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setPending(true);
+    setError(undefined);
+    setSaved(false);
+    try {
+      await api.json("/discovery/facebook-groups", { method: "POST",
+        body: { url: String(fields.get("group")).trim(), authorized: fields.has("authorized") } });
+      form.reset();
+      setSaved(true);
+      await refresh();
+    } catch (cause) {
+      setError(cause);
+    } finally {
+      setPending(false);
+    }
+  }
+  return <div className="group-registration">
+    <Panel icon="facebook" title="Add Facebook group">
+      <p>Paste a group homepage once. Scans only see public posts with a direct link. Pages requiring sign-in are unavailable.</p>
+      <form onSubmit={save}>
+        <label>Group URL<input name="group" type="url" required maxLength={160}
+          placeholder="https://www.facebook.com/groups/123456789/" /></label>
+        <label className="choice"><input type="checkbox" name="authorized" required />
+          I have permission from Meta and the group to collect public website requests.</label>
+        <button className="primary" disabled={pending}>{pending ? "Saving…" : "Add group"}</button>
+      </form>
+      <Feedback error={error} />
+      {saved && <p role="status">Group registered. Choose Enable source on its card to start scanning.</p>}
+    </Panel>
+  </div>;
+}
+
 function SourceCard({ source, autoSendRules, refresh }: {
   source: Source; autoSendRules: string[]; refresh: () => Promise<unknown>;
 }) {
@@ -31,6 +71,7 @@ function SourceCard({ source, autoSendRules, refresh }: {
     enabled: history,
     queryFn: ({ signal }) => api.json<Page<Run>>(`/discovery/sources/${source.id}/runs`, { signal }),
   });
+  const projectPage = source.method === "browser" && source.module === "freelancer";
   const warn = source.module === "jobs" && autoSendRules.length > 0;
   const previews = useInfiniteQuery({
     queryKey: ["job-alert-previews", api.owner, source.id], enabled: showPreviews, initialPageParam: "",
@@ -44,7 +85,8 @@ function SourceCard({ source, autoSendRules, refresh }: {
     setError(undefined);
     try {
       await api.json(`/discovery/sources/${source.id}`, {
-        method: "PATCH", body: { expected_version: source.version, ...body },
+        method: "PATCH", body: { expected_version: source.version, ...body,
+          ...(projectPage && "enabled" in body && body.enabled && confirmEnable && { authorized: true }) },
       });
       setConfirmEnable(false);
     } catch (cause) {
@@ -73,6 +115,15 @@ function SourceCard({ source, autoSendRules, refresh }: {
       {source.method === "alert" && <div><dt>Last delivery</dt><dd>{timeLabel(source.last_delivery_at)}</dd></div>}
       {source.next_check_at && <div><dt>Next check</dt><dd>{timeLabel(source.next_check_at)}</dd></div>}
     </dl>
+    {source.health === "blocked" && source.method === "browser" && source.module !== "jobs" &&
+      <p role="status">Automatic checks stopped. After resolving the issue, pause and enable this source to retry.</p>}
+    {projectPage && !source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
+      onChange={event => setConfirmEnable(event.target.checked)} />
+      I have written permission from Freelancer to scan this public category.</label>}
+    {source.method === "browser" && source.module !== "jobs" && <p>
+      Checks the first page without signing in. Matches and drafts stay local.{" "}
+      <Link to={"/" + source.module}>{source.module === "facebook" ? "View potential clients" : "View recommended projects"}</Link>
+    </p>}
     {warn && !source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
       onChange={event => setConfirmEnable(event.currentTarget.checked)} />
       I understand these Auto-Send rules may act on eligible matches: {autoSendRules.join(", ")}</label>}
@@ -82,7 +133,7 @@ function SourceCard({ source, autoSendRules, refresh }: {
       <button type="submit" disabled={pending}>Save interval</button>
     </form>}
     <div className="actions">
-      <button type="button" className={source.enabled ? undefined : "primary"} disabled={pending || (warn && !source.enabled && !confirmEnable)}
+      <button type="button" className={source.enabled ? undefined : "primary"} disabled={pending || ((warn || projectPage) && !source.enabled && !confirmEnable)}
         onClick={() => void patch({ enabled: !source.enabled })}>{source.enabled ? "Pause source" : "Enable source"}</button>
       <button type="button" aria-expanded={history} onClick={() => setHistory(value => !value)}>
         {history ? "Hide run history" : "Show run history"}</button>
@@ -114,7 +165,7 @@ export function SourcesPage() {
   const [module, setModule] = useState(initial in modules ? initial : "");
   const profile = useQuery(profileQuery(api));
   const sources = useInfiniteQuery({
-    queryKey: ["discovery-sources", api.owner, module],
+    queryKey: ["discovery-sources", api.owner, module], refetchInterval: 15_000,
     initialPageParam: "",
     queryFn: ({ pageParam, signal }) => {
       const query = new URLSearchParams();
@@ -138,6 +189,7 @@ export function SourcesPage() {
       <option value="">All modules</option>
       {Object.entries(modules).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
     </select></label>
+    {module === "facebook" && <AddGroup refresh={() => sources.refetch()} />}
     <Feedback error={sources.error} />
     {sources.isLoading && <p>Loading sources…</p>}
     {sources.isSuccess && !rows.length && <p>No registered sources for this view.</p>}

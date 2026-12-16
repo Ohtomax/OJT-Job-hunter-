@@ -2,6 +2,7 @@ import type { Router } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
+import { facebookGroupRoot } from "../../integrations/source-catalog.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
 import { listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
@@ -22,6 +23,7 @@ const settingsPatch = z.strictObject({
 const sourcePatch = z.strictObject({
   expected_version: version,
   enabled: z.boolean().optional(),
+  authorized: z.literal(true).optional(),
   interval_minutes: z.int().min(60).max(1440).optional(),
 }).refine(body => body.enabled !== undefined || body.interval_minutes !== undefined);
 
@@ -66,6 +68,16 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
   async function status(db: Parameters<typeof readAutomation>[0]) {
     return { ...await readAutomation(db, restoreHold), assisted_browser_active: assistedBrowserActive() };
   }
+  router.post("/discovery/facebook-groups", async (request, response) => {
+    if (restoreHold) throw unavailable();
+    const { url } = parseInput(z.strictObject({ url: z.string().trim().max(160), authorized: z.literal(true) }), request.body);
+    const root = facebookGroupRoot(url);
+    if (!root) throw new HttpError(422, "invalid_group_url", "Enter a Facebook group homepage without tracking parameters.");
+    const result = await transaction(response.locals.candidate, async db =>
+      (await db.query<{ id: string | null }>("select app.add_facebook_group($1) as id", [root])).rows[0]);
+    if (!result.id) throw unavailable();
+    response.json(result);
+  });
   router.get("/automation", async (_request, response) => {
     response.json(await transaction(response.locals.candidate, status));
   });
@@ -109,7 +121,11 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
     const id = readId(request.params.id);
     const input = parseInput(sourcePatch, request.body);
     const saved = await transaction(response.locals.candidate, async db => {
-      if (!await readSource(db, id)) throw notFound();
+      const current = await readSource(db, id);
+      if (!current) throw notFound();
+      if (current.method === "browser" && current.module === "freelancer" && input.enabled && !input.authorized) {
+        throw new HttpError(422, "permission_required", "Confirm written permission before enabling this category.");
+      }
       if (restoreHold && input.enabled === true) throw unavailable();
       const result = (await db.query<{ outcome: string }>("select app.update_discovery_source($1,$2,$3,$4) as outcome",
         [id, input.expected_version, input.enabled ?? null, input.interval_minutes ?? null])).rows[0].outcome;

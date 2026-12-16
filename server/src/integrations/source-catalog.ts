@@ -24,8 +24,15 @@ function isHttpsOrigin(value: string): boolean {
 const origin = z.string().max(255).refine(isHttpsOrigin);
 const sourcePath = z.string().max(512).regex(/^\/(?:[\w.-]+\/)*[\w.-]+$/)
   .refine(path => !path.split("/").some(segment => segment === "." || segment === ".."));
-const target = z.strictObject({ origin, path: sourcePath });
+const target = z.strictObject({ origin, path: sourcePath.or(z.string().max(512).regex(/^\/(?:jobs\/web-development|groups\/[a-z0-9._-]+)\/$/)) });
 const link = z.strictObject({ origin, path_prefix: sourcePath });
+export const freelancerIndex = "https://www.freelancer.com/jobs/web-development/";
+export function facebookGroupRoot(input: string) {
+  const slug = /^https:\/\/(?:www\.)?facebook\.com\/groups\/([a-z0-9][a-z0-9._-]{0,79})\/?$/i.exec(input)?.[1]?.toLowerCase();
+  if (!slug || slug.includes("..") || ["feed", "discover", "create", "joins", "search", "groups", "notifications"].includes(slug)) return null;
+  return "https://www.facebook.com/groups/" + slug + "/";
+}
+
 const source = z.strictObject({
   id: sourceKey,
   module: z.enum(["jobs", "freelancer", "facebook"]),
@@ -56,14 +63,23 @@ const source = z.strictObject({
   if (networkRead !== (entry.targets.length > 0) || networkRead !== (entry.requests_per_minute !== undefined)) {
     issue("method", "Network sources require approved targets and a request budget.");
   }
-  if (entry.module !== "jobs" && entry.method !== "alert" && entry.method !== "fixture") {
-    issue("method", "Client and project sources require a notification or fixture.");
+  const leadPage = entry.module !== "jobs" && networkRead;
+  if (leadPage) {
+    const [target] = entry.targets;
+    const root = target && target.origin + target.path;
+    const approved = entry.module === "freelancer" ? root === freelancerIndex : root && facebookGroupRoot(root) === root;
+    const prefixes = entry.module === "freelancer" ? ["/projects"] : [target?.path + "posts", target?.path + "permalink"];
+    if (!approved || entry.method !== "browser" || entry.platform !== entry.module || entry.simulated
+        || entry.targets.length !== 1 || entry.requests_per_minute !== 1 || entry.retention_days > 7
+        || entry.links.some(link => link.origin !== target.origin || !prefixes.includes(link.path_prefix))) {
+      issue("targets", "Use one approved project category or group and its direct links.");
+    }
   }
   if ((entry.method === "alert") !== (entry.alert_channel !== undefined)) {
     issue("alert_channel", "Alerts require a registered local rule, sender and template.");
   }
   const group = entry.alert_channel?.group;
-  if (entry.module === "facebook") {
+  if (entry.module === "facebook" && !leadPage) {
     if (!group || entry.method !== "alert" || entry.links.some(link =>
       ![`/groups/${group}/posts`, `/groups/${group}/permalink`].includes(link.path_prefix))) {
       issue("alert_channel", "Facebook previews must be scoped to one group's post links.");

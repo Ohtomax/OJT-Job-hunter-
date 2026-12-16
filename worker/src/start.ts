@@ -17,6 +17,8 @@ import { createDocumentCheckJob } from "./handlers/document-check-job.js";
 import { createFixtureFeeds } from "./adapters/fixture-feeds.js";
 import { employerSources } from "./adapters/employer-catalog.js";
 import { syncSourceCatalog } from "./adapters/source-registry.js";
+import { leadPageSource } from "./adapters/lead-page.js";
+import { runLeadPage } from "./handlers/lead-page-job.js";
 import { alertSources } from "./adapters/alert-catalog.js";
 import { createAlertIntakeWorker } from "./handlers/alert-intake-job.js";
 import { createLeadEvaluationWorker } from "./handlers/lead-evaluation-job.js";
@@ -101,7 +103,8 @@ try {
       perform = local ? createLeadEvaluationWorker(pool, localModel) : async () => false;
     } else if (data.WORKER_CAPABILITY === "alert_intake") {
       const path = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1" ? process.env.OJT_ALERT_INTAKE_PATH : undefined;
-      const intake = path ? createAlertIntakeWorker(pool, path, alertSources()) : async () => false;
+      const intake = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1"
+        ? createAlertIntakeWorker(pool, path, alertSources(), runLeadPage) : async () => false;
       let nextCleanup = 0;
       perform = async () => {
         if (local && Date.now() >= nextCleanup) {
@@ -131,7 +134,7 @@ try {
       }
       if (local) {
         const registered = employerSources([...adapters.map(adapter => adapter.id), "fixture_linkedin", "fixture_jobstreet"]);
-        await syncSourceCatalog(pool, [...registered, ...alertSources()]);
+        await syncSourceCatalog(pool, [...registered, ...alertSources(), leadPageSource()]);
         if (process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1") {
           if (!redis) {
             const redisUrl = readSettings(z.object({ REDIS_URL: z.string().regex(/^redis:\/\/127\.0\.0\.1:\d+$/) })).REDIS_URL;

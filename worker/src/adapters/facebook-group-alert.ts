@@ -51,7 +51,10 @@ export function parseFacebookGroupAlert(policy: SourcePolicy, envelope: AlertEnv
   const result = inspectFacebookGroupPreview(policy, envelope);
   if (result.status !== "usable") return { entries: [], incomplete: Number(result.status === "incomplete"),
     rejected: Number(result.status === "rejected") };
-  const { preview } = result;
+  return groupLead(policy.alert_channel!.group!, result.preview);
+}
+
+export function groupLead(group: string, preview: GroupPreview) {
   const excerpt = preview.excerpt.replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "[address omitted]")
     .replace(/(?:\+63\s?)?\b09\d{9}\b/g, "[number omitted]");
   const title = excerpt.split(/\n|[!?]|\.(?=\s|$)/)[0].trim().slice(0, 100) || "Facebook group request";
@@ -63,7 +66,7 @@ export function parseFacebookGroupAlert(policy: SourcePolicy, envelope: AlertEnv
   const boundedBudget = budget.split(/(?:\b(?:pm|dm|comment|contact)\b|[!;])/i)[0];
   return {
     entries: [sealLeadItem({
-      identity_key: leadDigest(`facebook:${policy.alert_channel!.group}:${preview.postId}`),
+      identity_key: leadDigest(`facebook:${group}:${preview.postId}`),
       stable_id: true, link: preview.link, title,
       excerpt, skills: [], contact_instruction: contact,
       availability: "unknown", posted_at: knownDate(preview.posted), ...advertisedBudget(boundedBudget),

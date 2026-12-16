@@ -53,9 +53,13 @@ const sourceActivity = `
 export function sourceProjection(row: SourceRow, restoreHold: boolean) {
   const { policy_unavailable: unavailable, current_success: success, status, ...fields } = row;
   const reason = !row.enabled ? null : restoreHold ? "restore_hold" : unavailable ? "source_review_unavailable" : row.reason;
-  const health = !row.enabled ? "disabled" : restoreHold || unavailable ? "blocked" : status === "running" ? "running"
+  const pageBlocked = row.module !== "jobs" && row.method === "browser" && status === "failed" &&
+    ["browser_login_required", "browser_challenge", "browser_layout_unavailable", "provider_authorization_required",
+      "source_redirect_denied", "source_review_unavailable"].includes(reason ?? "");
+  if (pageBlocked) fields.next_check_at = null;
+  const health = !row.enabled ? "disabled" : restoreHold || unavailable || pageBlocked ? "blocked" : status === "running" ? "running"
     : status === "deferred" ? "deferred" : status === "failed" ? "error" : "ready";
-  const coverage = row.simulated ? "unverified" : status === "partial" ? "limited"
+  const coverage = row.simulated || status === "failed" ? "unverified" : status === "partial" ? "limited"
     : success && (row.method !== "alert" || row.last_delivery_at) ? "verified" : "unverified";
   return { ...fields, version: Number(row.version), reason, health, coverage };
 }

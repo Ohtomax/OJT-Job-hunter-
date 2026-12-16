@@ -68,3 +68,32 @@ test("the source view displays incomplete alerts with evidence links", browserOp
     "https://linkedin.example.test/jobs/view/21");
   assert.equal(await page.getByText(/Missing requirements/).count(), 1);
 });
+
+test("local group registration needs confirmation and leaves the new source disabled", browserOptions, async context => {
+  const url = "https://www.facebook.com/groups/12345/";
+  const sources = [];
+  const { page } = await startBrowserFixture(context, ({ path, request, reply }) => {
+    if (path === "/profile") return reply({ active_cv_version_id: null });
+    if (path === "/discovery/sources") return reply({ items: sources, next_cursor: null, auto_send_rules: [] });
+    if (path === "/discovery/facebook-groups") {
+      assert.equal(request.method(), "POST");
+      assert.deepEqual(request.postDataJSON(), { url, authorized: true });
+      sources.push({ id: "group", version: 1, module: "facebook", method: "browser", enabled: false,
+        scope: url, name: "Facebook · 12345", health: "disabled", coverage: "unverified", interval_minutes: 60 });
+      return reply({ id: "group" });
+    }
+    return reply({ error: { message: "Unexpected request" } }, 404);
+  }, undefined, { local: true });
+  await page.goto("/sources?module=facebook");
+  await page.getByLabel("Group URL").fill(url);
+  const add = page.getByRole("button", { name: "Add group" });
+  await add.click();
+  assert.equal(sources.length, 0);
+  await page.getByRole("checkbox", { name: /permission from Meta/ }).check();
+  await add.click();
+  await page.getByText(/Group registered/).waitFor();
+  await page.getByRole("button", { name: "Enable source" }).waitFor();
+  assert.equal(sources.length, 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+});

@@ -13,12 +13,23 @@ const mime: Readonly<Record<string, string>> = {
   fetch: "application/json", xhr: "application/json",
 };
 
-export async function renderCareerPage(policy: SourcePolicy, {
-  mode = "background", read = createSourceReader(), launch = openMacBrowser, signal, onWindow,
-}: {
+type RenderOptions = {
   mode?: BrowserMode; read?: SourceReader; launch?: typeof openMacBrowser; signal?: AbortSignal;
   onWindow?: (focus: () => Promise<void>) => void;
-} = {}) {
+};
+
+export function renderCareerPage(policy: SourcePolicy, options: RenderOptions = {}) {
+  return renderPage(policy, options, async page => {
+    await page.locator(".postings-wrapper .posting, .postings-wrapper .no-openings").first()
+      .waitFor({ state: "attached", timeout: 15_000 });
+    const rendered = await page.locator(".postings-wrapper").evaluate(node => node.outerHTML.slice(0, 2_097_153));
+    return extractCareerListings(policy, rendered);
+  });
+}
+
+export async function renderPage<T>(policy: SourcePolicy, {
+  mode = "background", read = createSourceReader(), launch = openMacBrowser, signal, onWindow,
+}: RenderOptions, extract: (page: Page) => Promise<T>) {
   if (policy.method !== "browser" || !policy.targets.length) throw new DiscoveryFeedError("source_destination_denied", null);
   const target = policy.targets[0];
   const endpoint = new URL(target.path, target.origin);
@@ -47,7 +58,8 @@ export async function renderCareerPage(policy: SourcePolicy, {
       const request = route.request();
       const url = new URL(request.url());
       const type = mime[request.resourceType()];
-      const valid = request.method() === "GET" && !url.search && type
+      const leadPage = policy.module === "freelancer" || policy.module === "facebook";
+      const valid = (!leadPage || request.isNavigationRequest()) && request.method() === "GET" && !url.search && type
         && policy.targets.some(target => target.origin === url.origin && target.path === url.pathname);
       if (!valid || (request.isNavigationRequest() && (documentRequested || url.href !== endpoint.href))
           || ++requests > 20 || stop.aborted) {
@@ -65,12 +77,10 @@ export async function renderCareerPage(policy: SourcePolicy, {
     });
     await page.goto(endpoint.href, { waitUntil: "domcontentloaded", timeout: 15_000 });
     if (await page.locator('input[type="password"]').count()) throw new DiscoveryFeedError("browser_login_required", null);
-    await page.locator(".postings-wrapper .posting, .postings-wrapper .no-openings").first()
-      .waitFor({ state: "attached", timeout: 15_000 });
-    const rendered = await page.locator(".postings-wrapper").evaluate(node => node.outerHTML.slice(0, 2_097_153));
+    const result = await extract(page);
     if (sourceError) throw sourceError;
     stop.throwIfAborted();
-    return extractCareerListings(policy, rendered);
+    return result;
   } catch (error) {
     if (stop.aborted) stop.throwIfAborted();
     if (sourceError instanceof DiscoveryFeedError) throw sourceError;

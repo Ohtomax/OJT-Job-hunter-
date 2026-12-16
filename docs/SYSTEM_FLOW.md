@@ -312,8 +312,8 @@ flowchart TD
     Limited --> Health["Update source coverage"]
 ```
 
-1. The user selects registered employers, configures job rules and optionally enables available notification channels. The dashboard indicates missing prerequisites. A blocked Facebook source does not delay job or project discovery.
-2. For a scheduled pull, reserve the due source and rule revision once. Read the next page outside the database transaction. For an alert, claim a sealed local delivery by source and fingerprint. Check that the source still permits the operation. A source pause prevents new reads. At commit, discard results of stale or cancelled work.
+1. The user can enable project pages, public group pages or supported notifications independently of employer sources and job rules. The dashboard indicates missing prerequisites. A blocked Facebook source does not delay job or project discovery.
+2. For an employer pull, reserve the due source and rule revision once. For project and group pages, reserve the source revision without job rules. Read the next page outside the database transaction. For an alert, claim a sealed local delivery by source and fingerprint. Check that the source still permits the operation. A source pause prevents new reads. At commit, discard results of stale or cancelled work.
 3. For jobs, use the existing company and role identity and preserve board attribution. An incomplete alert with employer, role and a safe link can appear as a preview. A later complete observation replaces that preview. Alert text cannot introduce an email recipient. Re-evaluate against active rules and CV evidence. Without a ready CV, retain valid observations and show the setup requirement. Schedule evaluation on activation for current eligible observations before reporting coverage as matched.
 4. For projects and group posts, route by the registered source module. Reject an item that attempts to reclassify itself. The entire bounded receipt, its reason counts, resulting records and follow-on work commit together. Remove the local delivery only after commit. Reclaiming an expired lease must reuse the receipt key.
 5. Commit each board page with source changes, dependent jobs and the expected checkpoint. If the worker crashes before commit, replay that page. After commit, a repeated page preserves decisions. Resume from the last committed point after sleep. Do not count incomplete snapshots as successful empty searches.
@@ -356,3 +356,7 @@ Open the dashboard for the profile's current day, optionally changing date, modu
 4. Choose **Pause discovery** to prevent new intake. Show **Pausing** while admitted reads finish, then **Paused**. Resume from durable progress without changing individual source settings. Pause survives a restart.
 5. To interrupt just one active scan, choose **Stop run**. Display **Stopping** until cleanup is confirmed. If the run finished first, show its actual result. Preserve prior committed pages and leave other sources, queued applications and assisted sessions alone.
 6. Launch **Assisted** from an eligible portal draft using the [review workflow](#11-assisted-portal-review). Returning to the dashboard or showing a browser window never confirms an application.
+
+### Local project page flow
+
+The owner enables a registered project index or adds and enables a permitted group under Sources. A due scan claims a local intake lease, validates current source settings and reads only that page. Stop, pause, a changed revision or restore hold prevents ingestion. Recognized records enter the existing module-specific lead flow. A login wall or changed markup records a failure in Sources. Opening a link, bidding and contacting remain manual.

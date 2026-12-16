@@ -32,6 +32,14 @@ Use separate local datasets for test and real applications. Finish testing in a 
 
 macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret Service and the `secret-tool` CLI. First enablement creates the active key in the OS credential store. The default worker uses deterministic processing for draft generation and reply classification. If configured, the local model endpoint receives only the evidence admitted by the [versioned contracts](ARCHITECTURE.md#storage-ingestion-and-external-content).
 
+## Freelance page setup
+
+1. Start the latest local app with `npm run local:start`. Restart the launcher once after updating to apply the migration and load the new workers. Keep the Mac awake and the launcher running. No account credentials, Gmail changes, CV or job rules are needed for public page reads.
+2. In [Freelancer sources](http://127.0.0.1:3000/sources?module=freelancer), choose **Freelancer · Web development**, confirm written permission and select **Enable source**. The fixed [web development listing](https://www.freelancer.com/jobs/web-development/) supplies first-page projects. When only an average bid is available the project budget stays unknown.
+3. In [Facebook sources](http://127.0.0.1:3000/sources?module=facebook), paste a group homepage such as `https://www.facebook.com/groups/123456789/` without tracking parameters. Confirm authorization, select **Add group**, then **Enable source** on its card. Repeat once per permitted group. Registration supports up to 50 groups. Only public posts in the initial document with a direct same-group link and website request evidence are eligible. Private groups, sign-in and content requiring extra navigation are unavailable.
+4. **Sources** shows history, last check, next check and failures. The intake worker schedules one due page per minute. The default interval per page is 60 minutes. Select **Visible** in [Automation Center](http://127.0.0.1:3000/automation) to watch the isolated Chrome window. A login, redirect, access challenge or unrecognized layout can block a page. Resolve the cause before pausing and re-enabling it.
+5. Review [Recommended Projects](http://127.0.0.1:3000/freelancer) and [Potential Clients](http://127.0.0.1:3000/facebook). Each module has independent preferences. Missing budgets, dates and skills can cause a strict filter to exclude a request. Check the original before using a draft. There is no automatic bidding or contact.
+
 ## Discovery readiness
 
 The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. Gmail reads tracked application threads and supports narrowly scoped reconciliation. **Sources** shows the configured discovery scope, **Automation Center** shows recent work, and **Dashboard** links to saved records.
@@ -41,15 +49,17 @@ The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker
 | Coins.ph · Lever | A public board read returned 94 listings at 02:59 Manila time on 15 December 2026. |
 | Career Team Enterprises · Greenhouse | A public board read returned nine listings at 03:01 Manila time on 15 December 2026. |
 | Lingaro Group · Cheerio | A public career index returned 72 listings at 03:04 Manila time on 15 December 2026. The index supplied no full descriptions. |
-| Browser test board · Playwright | The simulated board and portal form were verified on macOS. Live dynamic boards and live form filling are unavailable. |
+| Browser test board · Playwright | The simulated board and portal form were verified on macOS. Live employer board rendering and live form filling remain unavailable. |
+| Freelancer · Web development | On 17 December 2026 a confined public page read in a disposable workspace processed 50 cards, rejected 3, generated 39 matching drafts and left 8 for review. No bids. Availability and counts can change. |
+| Facebook group pages | Registration, matching, access failures and duplicate checks were tested with synthetic group pages. Live coverage remains unverified until each permitted group is checked locally. |
 | LinkedIn, JobStreet, Freelancer and Facebook notifications | The bundled handoff accepts only synthetic events. Live delivery requires an approved rule and a verified sample for each channel or group. |
 | Licensed JSON | Available when configured with an authorized feed. Coverage follows that provider's license, catalog and limits. |
 
-All three public board reads were scoped to the named employer and performed with dispatch off. Coverage can change when a board or its policy changes. Direct Freelancer and Facebook collection, private LinkedIn and JobStreet browsing, bid automation and personal Messenger automation are unavailable. [Source policy and coverage evidence](TASKS.md#automated-discovery-roadmap)
+All three public board reads were scoped to the named employer and performed with dispatch off. Coverage can change when a board or its policy changes. Private group access, private LinkedIn and JobStreet browsing, bid automation and personal Messenger automation are unavailable. [Source policy and coverage evidence](TASKS.md#automated-discovery-roadmap)
 
 1. Keep the computer awake, Docker running and the launcher open. Verify the loopback app is reachable. The browser tab may be closed between visits. An internet connection is needed for live board reads and for providers to deliver new notifications.
 2. In **Sources**, enable the employer boards you want checked. Set job rules, activate a ready CV and inspect the first successful read. Check its timestamp, board name and counts. Keep Gmail in fixture mode while checking discovery.
-3. Set Freelancer and Facebook preferences separately. Use the synthetic channels to verify matching, drafts and tracking. Live intake becomes available only after a permitted local rule supplies authenticated source context, a direct link and a usable preview.
+3. Set Freelancer and Facebook preferences separately. Use the synthetic channels to verify matching, drafts and tracking. Live notification intake becomes available only after a permitted local rule supplies authenticated source context, a direct link and a usable preview.
 4. Open **Dashboard** and follow a match to its application or lead. Use **Sources** to disable a single adapter, or pause discovery in **Automation Center**. In the disposable rehearsal, disabling the board and Freelancer channel preserved a previously submitted portal record, a matched project and completed source history. The Facebook fixture still accepted a lead. Reopening the app under restore hold blocked re-enablement and preserved the same reads. [Recovery rehearsal](../worker/test/discovery-recovery.test.mjs)
 
 | Symptom | Check |

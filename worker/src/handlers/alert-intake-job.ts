@@ -6,16 +6,18 @@ import { parseJobAlert } from "../adapters/job-alert.js";
 import { parseFreelancerNewsletter } from "../adapters/freelancer-newsletter.js";
 import { parseFacebookGroupAlert } from "../adapters/facebook-group-alert.js";
 import { DiscoveryFeedError } from "../adapters/licensed-json-feed.js";
+import { runLeadPage } from "./lead-page-job.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 
 const payload = z.object({
   source_id: z.uuid(), source_revision: z.int().positive(),
-  receipt: z.string().regex(/^(invalid:)?[a-f\d]{64}$/), adapter_id: z.string(),
+  receipt: z.string().regex(/^(invalid:)?[a-f\d]{64}$/), adapter_id: z.string(), page: z.literal(true).optional(),
 });
 type SourceRow = { id: string; version: string; adapter_id: string };
 type Delivery = { sourceId: string; revision: string; data: AlertDelivery };
 
-export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, root: string, registered: SourceRegistration[]) {
+export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, root: string | undefined, registered: SourceRegistration[],
+  pages?: typeof runLeadPage) {
   const byId = new Map(registered.map(({ policy }) => [policy.id, policy]));
   let nextCheck = 0;
   const deliveries = new Map<string, Delivery>();
@@ -23,14 +25,15 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
 
   return async () => {
     const sources = (await pool.query<SourceRow>("select * from app.active_alert_sources()")).rows;
-    if (!sources.length) {
+    if (!sources.length && !pages) {
       deliveries.clear();
       return false;
     }
     if (nextCheck <= Date.now()) {
       nextCheck = Date.now() + 60_000;
       deliveries.clear();
-      for (const source of sources) {
+      if (pages) await pool.query("select app.schedule_lead_pages()");
+      if (root) for (const source of sources) {
         const policy = byId.get(source.adapter_id);
         if (!policy) continue;
         try {
@@ -57,6 +60,11 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
     const details = payload.safeParse(job.payload);
     if (!details.success) {
       await run(db => db.query("select app.finish_job($1,$2,'invalid_alert_job',null)", [job.job_id, job.lease_token]));
+      return true;
+    }
+    if (details.data.page) {
+      if (pages) await pages(pool, job, details.data.adapter_id);
+      else await run(db => db.query("select app.end_lead_page('page_scan_unavailable')"));
       return true;
     }
     const key = index(details.data.source_id, details.data.receipt);
