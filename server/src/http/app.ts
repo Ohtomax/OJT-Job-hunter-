@@ -40,7 +40,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   pool: Pick<Pool, "connect" | "query">;
   authenticate?: CandidateAuthenticator;
   local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode;
-    discoveryRestoreHold?: boolean; licensedFeeds?: { id: string; until?: string }[]; portalAssist?: ReturnType<typeof createPortalAssist> };
+    discoveryRestoreHold?: boolean; mailAlerts?: boolean; licensedFeeds?: { id: string; until?: string }[]; portalAssist?: ReturnType<typeof createPortalAssist> };
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
@@ -98,7 +98,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
     const portal = local.portalAssist ?? createPortalAssist(pool, { restoreHold: local.discoveryRestoreHold });
     mountPortalAssist(candidate, portal);
     mountDashboard(candidate, pool, local.discoveryRestoreHold === true);
-    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true, portal.isActive);
+    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true, portal.isActive, local.mailAlerts);
     mountLeads(candidate, pool);
   }
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));

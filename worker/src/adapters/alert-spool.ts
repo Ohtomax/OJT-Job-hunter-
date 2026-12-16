@@ -1,6 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { constants } from "node:fs";
-import { lstat, open, opendir, realpath, unlink } from "node:fs/promises";
+import { lstat, mkdir, open, opendir, realpath, rename, unlink, writeFile } from "node:fs/promises";
 import { isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -43,12 +43,35 @@ async function privateDirectory(path: string) {
   }
 }
 
-export async function readAlertSpool(root: string, policy: SourcePolicy, now = Date.now()) {
-  if (!isAbsolute(root) || resolve(root) !== root || root === workspace || root.startsWith(workspace + sep)
-      || policy.method !== "alert" || !policy.alert_channel) {
+export async function checkAlertRoot(root: string) {
+  if (!isAbsolute(root) || resolve(root) !== root || root === workspace || root.startsWith(workspace + sep)) {
     throw new Error("Alert intake requires a registered channel outside the workspace.");
   }
   await privateDirectory(root);
+}
+
+export async function publishAlert(root: string, value: AlertEnvelope) {
+  const envelope = envelopeSchema.parse(value);
+  const bytes = Buffer.from(JSON.stringify(envelope));
+  if (bytes.length > maxBytes) throw new Error("Notification exceeds the intake limit.");
+  await checkAlertRoot(root);
+  const folder = join(root, envelope.source);
+  await mkdir(folder, { mode: 0o700 }).catch(error => { if (error.code !== "EEXIST") throw error; });
+  await privateDirectory(folder);
+  let count = 0;
+  for await (const entry of await opendir(folder)) {
+    if (fileName.test(entry.name) && ++count >= maxPending) throw new Error("Notification intake is full.");
+  }
+  const temporary = join(folder, randomUUID() + ".tmp");
+  const path = join(folder, fingerprintAlert(envelope.source, envelope.delivery_id) + ".json");
+  await writeFile(temporary, bytes, { mode: 0o600, flag: "wx" });
+  try { await rename(temporary, path); }
+  catch (error) { await unlink(temporary); throw error; }
+}
+
+export async function readAlertSpool(root: string, policy: SourcePolicy, now = Date.now()) {
+  if (policy.method !== "alert" || !policy.alert_channel) throw new Error("A registered alert channel is required.");
+  await checkAlertRoot(root);
   const folder = join(root, policy.id);
   try {
     await privateDirectory(folder);

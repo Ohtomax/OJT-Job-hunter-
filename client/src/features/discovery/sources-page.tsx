@@ -141,6 +141,8 @@ function SourceCard({ source, autoSendRules, refresh }: {
     <Feedback error={error} />
     {history && <><Feedback error={runs.error} />{runs.data && <RunActivity runs={runs.data.items} />}</>}
     {source.module === "jobs" && source.method === "alert" && <>
+      {!source.simulated && <p className="field-guidance">Only matching notifications from your local mail rule appear here.
+        {!source.last_delivery_at && " No delivery has been verified yet."} Alerts cannot authorize email applications.</p>}
       <button type="button" aria-expanded={showPreviews} onClick={() => setShowPreviews(value => !value)}>
         {showPreviews ? "Hide incomplete job alerts" : "Show incomplete job alerts"}</button>
       {showPreviews && <section aria-label="Incomplete job alerts">
@@ -189,6 +191,14 @@ export function SourcesPage() {
       <option value="">All modules</option>
       {Object.entries(modules).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
     </select></label>
+    {module === "jobs" && <details className="notice">
+      <summary>Set up LinkedIn and JobStreet job alerts</summary>
+      <p>Save a search on each platform and enable email alerts. For Gmail delivered to Apple Mail on this Mac,
+        run <code>npm run job-alerts:prepare</code> in the project folder and configure the two mail rules as described
+        in <code>docs/LOCAL_WORKSPACE.md</code>.</p>
+      <p>Start with <code>OJT_JOB_ALERTS=1</code>, then enable the job alert cards without the Simulated label.
+        Check Last delivery after your next alert. <Link to="/job-search">Open AI job search</Link></p>
+    </details>}
     {module === "facebook" && <AddGroup refresh={() => sources.refetch()} />}
     <Feedback error={sources.error} />
     {sources.isLoading && <p>Loading sources…</p>}

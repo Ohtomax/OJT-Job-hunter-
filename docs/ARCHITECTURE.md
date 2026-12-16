@@ -170,3 +170,7 @@ The local Express process owns both the optional ChatGPT plan connection and per
 ### AI Job Hunter
 
 [Job search](AI_JOB_SEARCH_PROPOSAL.md) runs in the local API beside the ChatGPT connection. Serialize provider requests per workspace, release DB transactions during inference, and expire in-memory authorization on disconnection or restart. The web tool sees only approved public criteria and a fixed domain filter. The private analysis path has no tools. Accept search evidence only from a completed search and provider citations. The API never crawls a model URL. Independently registered sources still enter the existing worker and qualification pipeline. A web hit may link to a matching verified record. Only qualified current applications can enter analysis and draft generation. Enforce an application hold before ordinary tailoring can queue a managed email. Use existing document, delivery and tracker controls.
+
+### Job notification bridge
+
+Use an optional local rule producer outside the API. Process only the matched message in memory, consult a read-only loopback source gate, and publish through the existing owner-only notification directory. Only the worker consumes deliveries. Existing discovery storage, retention, local permissions, search-session consent and the employer-domain allowlist remain authoritative. No new mailbox permission or persistent data model is required.

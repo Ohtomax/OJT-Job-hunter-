@@ -19,6 +19,8 @@ Create an ignored root `.env.local` file only when you need overrides. Keep its 
 | Setting | Purpose |
 | --- | --- |
 | `OJT_PORT` | Browser port. Defaults to `3000`. |
+| `OJT_JOB_ALERTS=1` | Registers optional LinkedIn and JobStreet PH mail channels. Disabled by default. [Mail rule setup](#linkedin-and-jobstreet-job-alerts) |
+| `OJT_ALERT_INTAKE_PATH` | Private notification directory outside the repository. With job alerts enabled this defaults to `~/.ojt-job-alerts`. Use a canonical absolute path for an override. |
 | `OJT_DISCOVERY_BROWSER_PATH` | Optional absolute path to the browser executable for confined scans and assisted review. An invalid path stops browser work. |
 | `OJT_GMAIL_MODE` | Defaults to `fixture` for simulation. Use `sandbox` for a designated mailbox and allowlist, or `live` to permit real delivery after explicit Google consent. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | OAuth web client for the designated mailbox. Register `http://127.0.0.1:3000/api/v1/gmail/callback` with Google, substituting the configured browser port if needed. |
@@ -74,7 +76,8 @@ The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker
 | Browser test board · Playwright | The simulated board and portal form were verified on macOS. Live employer board rendering and live form filling remain unavailable. |
 | Freelancer · Web development | On 17 December 2026 a confined public page read in a disposable workspace processed 50 cards, rejected 3, generated 39 matching drafts and left 8 for review. No bids. Availability and counts can change. |
 | Facebook group pages | Registration, matching, access failures and duplicate checks were tested with synthetic group pages. Live coverage remains unverified until each permitted group is checked locally. |
-| LinkedIn, JobStreet, Freelancer and Facebook notifications | The bundled handoff accepts only synthetic events. Live delivery requires an approved rule and a verified sample for each channel or group. |
+| LinkedIn and JobStreet PH job notifications | Optional local mail rules. Actual coverage stays unverified until the owner enables each rule and receives usable mail. |
+| Freelancer and Facebook notifications | Synthetic examples only. Live delivery requires an approved rule and a verified sample for each channel or group. |
 | Licensed JSON | Available when configured with an authorized feed. Coverage follows that provider's license, catalog and limits. |
 
 All three public board reads were scoped to the named employer and performed with dispatch off. Coverage can change when a board or its policy changes. Private group access, private LinkedIn and JobStreet browsing, bid automation and personal Messenger automation are unavailable. [Source policy and coverage evidence](TASKS.md#automated-discovery-roadmap)
@@ -101,14 +104,32 @@ At 21:09 Manila time on 15 December 2026, a separate disposable workspace read 9
 
 Replaying the same snapshot with rules covering the observed titles and a synthetic 18-skill CV produced zero matches before the [skill extraction fix](SPECIFICATION.md#explicit-skill-evidence) and one after it at the default 70% threshold. Four listings had explicit requirements the extractor recognized. Seventy-four had no description, including all 73 from the static index. Other descriptions can use wording the extractor does not recognize. A successful read alone gives no assurance that a job can be scored. Existing application scores remain pinned.
 
+### LinkedIn and JobStreet job alerts
+
+This optional path assumes a Mac with Gmail already delivering new mail to Apple Mail. It processes only notifications matched by the rules you install. The workspace never needs your platform passwords or general inbox access. Leave this off if your mail client cannot authenticate incoming messages or if your permissions exclude notification processing.
+
+1. Turn on email for the searches you want on [LinkedIn](https://www.linkedin.com/help/linkedin/answer/a511279) and [JobStreet PH](https://help.ph.jobstreet.com/article/Help-Why-have-I-stopped-receiving-my-JobStreet-Job-Alerts). Start with web development contracts in your desired location. Check the sender matches the supported channel below. A different sender, relay, or message format requires separate validation.
+2. From the repository root run `npm run job-alerts:prepare`. This builds the local producer and creates two compiled scripts in a new private directory. It does not install or activate them. To override the default port or intake directory, export `OJT_PORT` and `OJT_ALERT_INTAKE_PATH` in the shell for both preparation and startup. Repeat preparation if Node, the checkout, port or directory moves.
+3. In Finder choose **Go → Go to Folder** and enter `~/Library/Application Scripts/com.apple.mail/`. Copy the two printed `.scpt` files there. Follow Apple's [Mail rule instructions](https://support.apple.com/guide/mail/automatically-sort-incoming-emails-mlhlp1190/mac). In **Mail → Settings → Rules**, create one rule per channel. Use the exact rule name, require all conditions, select the intended Gmail account and exact From address, and choose **Run AppleScript** with the corresponding script. Restrict the rules to new, directly delivered job alerts. Do not run on historical, forwarded or imported messages.
+
+| Rule name | From equals | Run AppleScript |
+| --- | --- | --- |
+| `linkedin_mail_ph` | `jobalerts-noreply@linkedin.com` | `linkedin_mail_ph.scpt` |
+| `jobstreet_mail_ph` | `jobmail@s.jobstreet.com.ph` | `jobstreet_mail_ph.scpt` |
+
+4. With the intended Docker volumes available, run `OJT_JOB_ALERTS=1 CHATGPT_PLUS_LOCAL=1 npm run local:start`. Open [Job sources](http://127.0.0.1:3000/sources?module=jobs) and enable the two mail sources without a Simulated label. Keep Apple Mail and the local launcher running. Check **Last delivery** and **Show run history** after a matching email arrives. The worker checks pending deliveries about once a minute. A paused, disabled, restored or offline workspace will not accept new handoffs. There is no historical backfill.
+5. Check **Show incomplete job alerts** for links that lack requirements. Direct employer verification remains necessary for automatic email. Missing notifications, authentication failures, unsupported redirect links, unrecognized layouts or Mail restrictions on launching local scripts can limit coverage. Leave the source unverified until a real delivery succeeds. Stop the Mail rules before relocating, restoring or erasing the workspace.
+
+The producer uses a local pipe for the matching message. It requires a Gmail delivery trace, an aligned DMARC pass, the registered sender, a recent message ID and a supported template. Trust depends on the incoming Gmail rule. Header text from arbitrary files cannot establish provenance. Only sanitized listing fields are written to the private handoff. Messages with attachments, messages over 1 MiB or over 24 hours old and notifications with over 100 cards are rejected. The handoff limit is 256 KiB.
+
 ### Notification delivery
 
 Set `OJT_ALERT_INTAKE_PATH` to an absolute, canonical directory outside the repository for a fixture run. The root and each registered source subdirectory are owner-only (`0700`). A scoped producer writes a regular file with mode `0600` and atomically renames it to the SHA-256 hex digest of the JSON array `[source, delivery_id]` followed by `.json`. Each envelope contains `version` (1), `source`, `delivery_id`, `received_at`, `provenance` (`rule`, `authenticated_sender`, `template`), `format` (`text` or `html`) and the permitted `content`. The consumer acknowledges accepted or rejected files after the database receipt commits. Keep this directory outside backups and stop the producer when its source is disabled.
 
 | Source | Verified local fixture | Live delivery |
 | --- | --- | --- |
-| LinkedIn | A job alert with a direct listing, employer and requirements produced one observation. | No trusted rule or real alert verified. |
-| JobStreet | A saved-search alert with enough listing detail produced one observation. | No trusted rule or real alert verified. |
+| LinkedIn | A sparse direct link appeared in incomplete alerts. | Owner rule and real alert still need verification. |
+| JobStreet | A complete alert produced a portal-only match with no email recipient. | Owner rule and real alert still need verification. |
 | Freelancer | A newsletter preview with project URL, scope and budget produced one project. | Newsletter delivery requires a verified, permitted sample. Site-only alerts provide no local delivery. |
 | Facebook | A group-specific preview with a direct post URL, scope and contact instructions produced one lead. | Delivery and acceptable preview fields must be verified per group. |
 

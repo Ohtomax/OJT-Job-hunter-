@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { load, type CheerioAPI } from "cheerio";
-import type { SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
+import { directJobLink, type SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
 import type { AlertEnvelope } from "./alert-spool.js";
 import { normalizeDiscoveryBatch } from "./discovery-feed.js";
 import { postingLink } from "./employer-board.js";
@@ -13,21 +13,51 @@ const supported = {
   jobstreet: { card: "[data-jobstreet-ad], .saved-search-job", title: ".listing-title", employer: ".employer-name" },
 };
 
-function readMarkup(markup: string, platform: keyof typeof supported): Entry[] {
+function readMarkup(markup: string, platform: keyof typeof supported, mail = false): Entry[] {
   const $: CheerioAPI = load(markup);
   $("script,style,img,iframe,object,template").remove();
   const selectors = supported[platform];
-  return $(selectors.card).toArray().map(el => {
+  if (mail && ($(selectors.card).length > 100 || $("a[href]").length > 500 || $("*").length > 15000)) {
+    throw new DiscoveryFeedError("alert_item_limit", null);
+  }
+  const cards = $(selectors.card).toArray().map(el => {
     const card = $(el);
     return {
       title: card.find(selectors.title).first().text(),
       company: card.find(selectors.employer).first().text(),
-      url: card.find("a.listing-link, a.job-title, .job-title a, .listing-title a").first().attr("href") ?? "",
+      url: card.find("a.listing-link, a.job-title, .job-title a, a.listing-title, .listing-title a").first().attr("href") ?? "",
       description: card.find(".listing-description, .job-description").first().text(),
       location: card.find(".job-location").first().text(),
       portal: card.find("a.apply-link").first().attr("href") ?? "",
     };
   });
+  if (mail) {
+    // Real digests often use nested layout tables instead of named cards.
+    // Never combine an employer or description from a different vacancy.
+    for (const anchor of $("a[href]").toArray()) {
+      const url = directJobLink(platform, $(anchor).attr("href") ?? "");
+      const title = $(anchor).text().trim().replace(/\s+/g, " ");
+      if (!url || !title || /^(?:see|view|apply|open|save)\b/i.test(title) || $(anchor).closest(selectors.card).length) continue;
+      for (const parent of $(anchor).parents("td,tr,div,li,section,article").slice(0, 6).toArray()) {
+        const card = $(parent);
+        if (card.find("a[href]").toArray().some(link => {
+          const other = directJobLink(platform, $(link).attr("href") ?? "");
+          return other && other !== url;
+        })) break;
+        const labels = card.find("p,span,td,div").toArray().filter(el => !$(el).children().length && !$(el).closest("a").length)
+          .map(el => $(el).text().trim().replace(/\s+/g, " "));
+        const detail = labels.map(line => /^(.{2,120}) [·•] (.{2,120})$/u.exec(line)).find(Boolean);
+        const company = card.find(".company-name,.employer-name,[data-automation='jobCompany'],.job-card-container__company-name").first().text()
+          || labels.map(line => line.match(/^(?:Company|Employer):\s+(.+)$/i)?.[1]).find(Boolean) || detail?.[1];
+        if (!company) continue;
+        cards.push({ title, company, url, location: card.find(".job-location").first().text() || detail?.[2] || "",
+          description: card.find(".job-description,.listing-description").first().text(), portal: "" });
+        break;
+      }
+      if (cards.length > 100) break;
+    }
+  }
+  return cards;
 }
 
 function readText(content: string): Entry[] {
@@ -44,6 +74,31 @@ function readText(content: string): Entry[] {
   });
 }
 
+function clean(value: string, max: number) {
+  const text = value.normalize("NFKC").replace(/\s+/g, " ").trim();
+  return text.length <= max && !/[@<>\p{Cc}\p{Cf}]|https?:|www\.|\d(?:[ ().-]*\d){7,}/iu.test(text) ? text : "";
+}
+
+// Reduce a trusted rule delivery to an inert, line-oriented listing fragment.
+export function jobMailFragment(platform: keyof typeof supported, html: string, text: string) {
+  const cards = html ? readMarkup(html, platform, true) : [];
+  const entries = cards.length ? cards : readText(text);
+  if (entries.length > 100) throw new DiscoveryFeedError("alert_item_limit", null);
+  const fragments: string[] = [];
+  for (const entry of entries) {
+    const url = directJobLink(platform, entry.url.trim());
+    const title = clean(entry.title, 160);
+    const company = clean(entry.company, 160);
+    if (!url || !title || !company) continue;
+    const description = clean(entry.description, 2000);
+    const location = clean(entry.location, 160);
+    const apply = directJobLink(platform, entry.portal.trim()) === url;
+    fragments.push([`Title: ${title}`, `Employer: ${company}`, `Listing: ${url}`, ...(location ? ["Location: " + location] : []),
+      ...(description ? ["Description: " + description] : []), ...(apply ? ["Apply: " + url] : [])].join("\n"));
+  }
+  return fragments.join("\n---\n") || "Incomplete job notification";
+}
+
 export function parseJobAlert(policy: SourcePolicy, envelope: AlertEnvelope) {
   const { platform } = policy;
   if (policy.module !== "jobs" || (platform !== "linkedin" && platform !== "jobstreet")) {
@@ -58,7 +113,7 @@ export function parseJobAlert(policy: SourcePolicy, envelope: AlertEnvelope) {
   let duplicates = 0;
   const complete = new Set<string>();
   for (const item of items) {
-    const link = postingLink(policy, item.url.trim());
+    const link = policy.simulated ? postingLink(policy, item.url.trim()) : directJobLink(platform, item.url.trim());
     const title = item.title.trim();
     const company = item.company.trim();
     if (!link || !title || !company) {
@@ -77,9 +132,12 @@ export function parseJobAlert(policy: SourcePolicy, envelope: AlertEnvelope) {
     if (previews.delete(key)) duplicates += 1;
     complete.add(key);
     listings.push({
-      listing_id: key, company, title, listing_url: link, description: description.slice(0, 100_000),
+      listing_id: key, company, title, listing_url: link,
+      description: (policy.simulated ? description : description.replace(
+        /([.!?]) +(?=(?:required skills?|requirements|qualifications|must have)\s*[:–-])/gi, "$1\n")).slice(0, 100_000),
       location: item.location.trim().slice(0, 255) || undefined,
-      portal_url: postingLink(policy, item.portal.trim()),
+      portal_url: policy.simulated ? postingLink(policy, item.portal.trim())
+        : directJobLink(platform, item.portal.trim()) === link ? link : undefined,
     });
   }
   const normalized = normalizeDiscoveryBatch(platform, listings);

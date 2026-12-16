@@ -368,3 +368,7 @@ The owner connects ChatGPT, chooses a module, approves skill labels and a reques
 ### AI job search and application
 
 Select a rule and sharing scope → preview public criteria → authorize a bounded run → search approved job domains → show cited leads → cross-check enabled employer boards and licensed feeds → apply the existing CV and rule gates → analyze verified matches with approved evidence → prepare a versioned application. Keep the latest manual edits. A portal waits for candidate submission. Direct applications require review unless both the rule and run explicitly allow automatic delivery and all independent checks pass. The worker alone dispatches. Show review reasons, actual submissions and replies using the existing tracker. Stopping a search stops future AI requests and discards pending results. It cannot recall mail or cancel a separately queued dispatch.
+
+### LinkedIn and JobStreet notifications
+
+An owner-configured rule selects incoming job alerts. The local producer checks the workspace channel, validates trusted delivery and sender evidence and extracts bounded public fields. Only a sanitized notification enters the private handoff. The worker uses the existing source lease and receipt transaction. Missing requirements go to Sources. Complete listings enter qualification without a recipient. The owner can include public employer and role pairs in a bounded AI search. A web citation needs independent verification before AI drafting. No link or mail is opened by this handoff.

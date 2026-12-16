@@ -2,6 +2,25 @@ import { isIP } from "node:net";
 import { z } from "zod";
 
 const sourceKey = z.string().regex(/^[a-z0-9_-]{1,50}$/);
+export const jobAlertChannels = [
+  { id: "linkedin_mail_ph", platform: "linkedin", name: "LinkedIn", sender: "jobalerts-noreply@linkedin.com",
+    origin: "https://www.linkedin.com", prefix: "/jobs/view" },
+  { id: "jobstreet_mail_ph", platform: "jobstreet", name: "JobStreet PH", sender: "jobmail@s.jobstreet.com.ph",
+    origin: "https://ph.jobstreet.com", prefix: "/job" },
+] as const;
+
+export function directJobLink(platform: string, value: string) {
+  if (value.length > 4096) return;
+  const path = value.split(/[?#]/, 1)[0];
+  if (platform === "linkedin") {
+    const id = /^https:\/\/(?:www\.|ph\.)?linkedin\.com\/(?:comm\/)?jobs\/view\/(?:[\w-]{1,250}-)?([1-9]\d{0,18})\/?$/i.exec(path)?.[1];
+    if (id) return "https://www.linkedin.com/jobs/view/" + id;
+  }
+  if (platform === "jobstreet") {
+    const id = /^https:\/\/ph\.jobstreet\.com\/job\/([1-9]\d{0,18})\/?$/i.exec(path)?.[1];
+    if (id) return "https://ph.jobstreet.com/job/" + id;
+  }
+}
 const label = z.string().trim().min(1).max(240);
 const method = z.enum(["api", "html", "browser", "alert", "licensed", "fixture"]);
 const field = z.enum([

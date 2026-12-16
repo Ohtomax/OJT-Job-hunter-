@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { access, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { parseEnv } from "node:util";
 import { setTimeout as delay } from "node:timers/promises";
@@ -69,9 +70,10 @@ async function configuration() {
     }
     modelEndpoint = model.href;
   }
-  return { port, mode, integration, modelEndpoint, restored,
+  const mailAlerts = !restored && settings.OJT_JOB_ALERTS === "1";
+  return { port, mode, integration, modelEndpoint, restored, mailAlerts,
     browserPath: restored ? undefined : settings.OJT_DISCOVERY_BROWSER_PATH,
-    alertIntakePath: restored ? undefined : settings.OJT_ALERT_INTAKE_PATH };
+    alertIntakePath: restored ? undefined : settings.OJT_ALERT_INTAKE_PATH || (mailAlerts ? join(homedir(), ".ojt-job-alerts") : undefined) };
 }
 
 function storedKey(reference, create) {
@@ -129,7 +131,7 @@ async function start() {
     if (await hasMarker("erase-pending") || await hasMarker("restore-pending")) {
       throw new Error("Workspace maintenance is incomplete. Finish the erasure procedure before retrying.");
     }
-    const { port, mode, integration, modelEndpoint, restored, alertIntakePath, browserPath } = await configuration();
+    const { port, mode, integration, modelEndpoint, restored, alertIntakePath, browserPath, mailAlerts } = await configuration();
     const origin = `http://127.0.0.1:${port}`;
     const credentials = await privateState(stateDir);
     const services = serviceSettings(credentials);
@@ -173,6 +175,7 @@ async function start() {
         children.push({ child, done });
       };
       spawnService("API", "server/dist/http/local-start.js", {
+        OJT_JOB_ALERTS: mailAlerts ? "1" : "0",
         ...(LOCAL_LICENSED_FEEDS && { OJT_PUBLIC_FEED_IDS: JSON.stringify(
           JSON.parse(LOCAL_LICENSED_FEEDS).adapters.map(({ id, authorization_until }) => ({ id, until: authorization_until }))) }),
         ...common, ...provider, ...runtime.storage.api, DATABASE_URL: runtime.runtimeUrl.api,
@@ -181,6 +184,7 @@ async function start() {
       for (const capability of Object.keys(workers)) {
         const mail = ["dispatch", "poll_thread", "reconcile"].includes(capability);
         const options = mail ? provider : { INTEGRATION_MODE: provider.INTEGRATION_MODE };
+        if (mailAlerts && ["discovery", "alert_intake"].includes(capability)) options.OJT_JOB_ALERTS = "1";
         if (capability === "discovery" && LOCAL_LICENSED_FEEDS) options.LOCAL_LICENSED_FEEDS = LOCAL_LICENSED_FEEDS;
         if (capability === "discovery" && browserPath) options.OJT_DISCOVERY_BROWSER_PATH = browserPath;
         if (capability === "alert_intake" && alertIntakePath) options.OJT_ALERT_INTAKE_PATH = alertIntakePath;

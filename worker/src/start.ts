@@ -96,6 +96,7 @@ try {
   let redis: ReturnType<typeof createClient> | undefined;
 
   const stopping = new AbortController();
+  const mailAlerts = local && process.env.OJT_JOB_ALERTS === "1" && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1";
   for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => stopping.abort());
   try {
     let perform: () => Promise<boolean>;
@@ -104,7 +105,7 @@ try {
     } else if (data.WORKER_CAPABILITY === "alert_intake") {
       const path = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1" ? process.env.OJT_ALERT_INTAKE_PATH : undefined;
       const intake = local && process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1"
-        ? createAlertIntakeWorker(pool, path, alertSources(), runLeadPage) : async () => false;
+        ? createAlertIntakeWorker(pool, path, alertSources(mailAlerts), runLeadPage) : async () => false;
       let nextCleanup = 0;
       perform = async () => {
         if (local && Date.now() >= nextCleanup) {
@@ -134,7 +135,7 @@ try {
       }
       if (local) {
         const registered = employerSources([...adapters.map(adapter => adapter.id), "fixture_linkedin", "fixture_jobstreet"]);
-        await syncSourceCatalog(pool, [...registered, ...alertSources(), leadPageSource()]);
+        await syncSourceCatalog(pool, [...registered, ...alertSources(mailAlerts), leadPageSource()]);
         if (process.env.OJT_DISCOVERY_RESTORE_HOLD !== "1") {
           if (!redis) {
             const redisUrl = readSettings(z.object({ REDIS_URL: z.string().regex(/^redis:\/\/127\.0\.0\.1:\d+$/) })).REDIS_URL;

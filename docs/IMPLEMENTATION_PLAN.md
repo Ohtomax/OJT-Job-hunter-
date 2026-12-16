@@ -106,3 +106,8 @@ Follow the phase dependencies in the roadmap. If an external source is unavailab
 ## Approved AI Job Hunter · 17 December 2026
 
 Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-tasks-and-acceptance-gates) in order. Establish the service baseline first. Implement bounded consent and control before allowing any web calls. Validate cited discovery independently from private assessment. Gate automatic delivery at qualification and again before queueing. Complete dashboard and tracker verification with simulated providers and isolated storage. Preserve existing manual review and freelance paths throughout.
+
+## LinkedIn and JobStreet discovery · 17 December 2026
+
+1. **JOB-SOURCES-01** Register opt-in LinkedIn and JobStreet PH channels. Reuse the private notification handoff and existing receipt, source and portal controls. Provide a local Mail rule producer with a bounded, authenticated, minimized input and an explicit setup command. Test against synthetic messages, provider failures, duplicate and disabled sources, and the real local database schema.
+2. **JOB-SOURCES-02** Offer recent eligible alerts as optional targets for employer searches. Pin selections, enforce source status, project public fields only, and verify UI, privacy, deduplication, application gates and regressions. Document activation and limits. Verify builds, SQL, browser and server tests in isolation. Do not install personal rules or send applications. Real delivery and external account capabilities remain unconfirmed until independently observed.

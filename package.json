@@ -9,6 +9,7 @@
   },
   "scripts": {
     "local:start": "node scripts/local-start.mjs",
+    "job-alerts:prepare": "npm run build --workspace server && npm run build --workspace worker && node scripts/prepare-job-alerts.mjs",
     "local:backup": "node scripts/local-maintenance.mjs backup",
     "local:restore": "node scripts/local-maintenance.mjs restore",
     "local:erase": "node scripts/local-maintenance.mjs erase",

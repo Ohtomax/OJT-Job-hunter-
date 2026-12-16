@@ -2,7 +2,7 @@ import type { Router } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
-import { facebookGroupRoot } from "../../integrations/source-catalog.js";
+import { facebookGroupRoot, jobAlertChannels } from "../../integrations/source-catalog.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
 import { listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
@@ -63,8 +63,19 @@ function page<T extends { id: string }>(rows: T[], limit: number, scope: string)
     ? Buffer.from(`${scope}\n${items[items.length - 1].id}`).toString("base64url") : null };
 }
 
-export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, restoreHold: boolean, assistedBrowserActive: () => boolean) {
+export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, restoreHold: boolean, assistedBrowserActive: () => boolean,
+  mailAlerts = false) {
   const transaction = createCandidateTransaction(pool);
+  router.get("/discovery/job-alerts", async (_request, response) => {
+    const configured = mailAlerts && !restoreHold;
+    const active = configured ? await transaction(response.locals.candidate, async db =>
+      (await db.query<{ adapter_id: string }>(`select adapter_id from app.discovery_sources
+        where user_id=app.current_workspace() and module='jobs' and method='alert' and enabled and not simulated
+          and reviewed_at<=now() and (expires_at is null or expires_at>now())
+          and not (app.get_automation_settings()).discovery_paused and adapter_id=any($1::text[])`,
+      [jobAlertChannels.map(channel => channel.id)])).rows.map(row => row.adapter_id)) : [];
+    response.json({ configured, active });
+  });
   async function status(db: Parameters<typeof readAutomation>[0]) {
     return { ...await readAutomation(db, restoreHold), assisted_browser_active: assistedBrowserActive() };
   }
@@ -123,6 +134,9 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
     const saved = await transaction(response.locals.candidate, async db => {
       const current = await readSource(db, id);
       if (!current) throw notFound();
+      if (input.enabled && !mailAlerts && current.module === "jobs" && current.method === "alert" && !current.simulated) {
+        throw new HttpError(409, "job_alerts_disabled", "Enable local job notifications in the launcher first.");
+      }
       if (current.method === "browser" && current.module === "freelancer" && input.enabled && !input.authorized) {
         throw new HttpError(422, "permission_required", "Confirm written permission before enabling this category.");
       }

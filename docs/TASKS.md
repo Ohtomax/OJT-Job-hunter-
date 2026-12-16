@@ -201,3 +201,12 @@ Start with a failing acceptance case for the intended change. Then run the affec
 **JOB-AI-05 evidence.** The 51 migrations applied to a fresh PostgreSQL 17 instance. Both discovery SQL suites passed. All 84 selected tests passed without skips, including five configuration tests, 28 API and assessment cases, 31 additional rule, discovery, qualification, drafting and delivery cases and 20 Playwright browser cases. The loopback API test reconciled one of two unique leads, saved one portal draft and recorded zero submissions. The dashboard resize test now waits for the active navigation layout and passed three consecutive times before the full browser suite passed. Domain, API, worker and client builds and type checks passed. No lint script is configured.
 
 **Live readiness.** The personal app was unreachable and its original volumes were unavailable in the active Docker context. No new personal workspace was provisioned. The tests used synthetic inputs and simulated providers. Live ChatGPT search availability, LinkedIn and JobStreet feeds, mailbox delivery and real portal coverage are unverified. See [local activation](LOCAL_WORKSPACE.md#ai-job-search).
+
+### LinkedIn and JobStreet discovery · 17 December 2026
+
+[Approved behavior](SPECIFICATION.md#linkedin-and-jobstreet-discovery--17-december-2026) · [Implementation plan](IMPLEMENTATION_PLAN.md#linkedin-and-jobstreet-discovery--17-december-2026)
+
+- [x] **JOB-SOURCES-01** Connect both job notification channels to the local discovery pipeline.
+- [ ] **JOB-SOURCES-02** Search approved public employer sites from selected alerts and verify both paths together.
+
+**JOB-SOURCES-01 evidence.** All 20 selected tests passed without skips, including 12 API and worker checks, three browser checks and five configuration checks. The 51 migrations and both discovery SQL suites passed on isolated PostgreSQL 17. Domain, API, worker and local client builds and type checks passed. Both AppleScript rules compiled. Synthetic deliveries through the pipe produced one LinkedIn preview and one JobStreet portal match, with zero dispatch jobs after replay. Sender, authentication, expiry, link, scope and pause checks passed. Actual Apple Mail delivery remains unverified.
