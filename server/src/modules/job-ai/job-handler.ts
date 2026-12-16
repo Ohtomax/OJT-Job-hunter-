@@ -7,7 +7,8 @@ import { readReviewContext } from "../applications/review-repository.js";
 import { createApplicationReview } from "../applications/review-service.js";
 import { assess, assessmentInput, assessmentInstructions, eligible } from "./assessment.js";
 import type { Handler } from "./job-ai-router.js";
-import type { SearchRun } from "./search-session.js";
+import { currentTargets, type SearchRun } from "./search-session.js";
+import { alertTargets } from "./options.js";
 import { liveLicenses, mergeHits, reconcileHits, searchWeb, verifiedListing, type License, type SearchResults } from "./web-search.js";
 
 const changed = () => new HttpError(409,"evidence_changed","Review the latest application and job details.");
@@ -59,13 +60,14 @@ export function createJobHandler(pool: Pick<Pool,"connect">, owner: string, plan
     },
     async search(run, valid) {
       if (!plan) throw changed();
-      const page = await searchWeb(plan,owner,run.criteria);
+      const page = await searchWeb(plan,owner,run.criteria,run.targets);
       if (!valid()) return;
       const hits = await tx(identity, async db => {
         const check = await db.query(`select 1 from app.rules r join app.profiles p on p.user_id=r.user_id
           where r.id=$1 and r.version=$2 and r.enabled and p.active_cv_version_id=$3
             and not (app.get_automation_settings()).discovery_paused`, [run.rule.id,run.rule.version,run.cv]);
         if (!check.rowCount) throw changed();
+        if (run.targets?.length && !currentTargets(run.targets, await alertTargets(db, run.targets.map(row => row.id)))) throw changed();
         return reconcileHits(db,run,mergeHits(results.hits,page.hits),licenses);
       });
       if (valid()) results = { hits, partial: page.partial, checked: new Date().toISOString() };

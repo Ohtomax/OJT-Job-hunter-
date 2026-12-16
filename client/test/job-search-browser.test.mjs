@@ -6,6 +6,8 @@ import { browserOptions, startBrowserFixture } from "./browser-fixture.mjs";
 test("job search keeps separate consents, exposes verified evidence and explains partial or failed web searches", browserOptions, async context => {
   const rule = { id: randomUUID(), name: "Web development", mode: "auto_send", version: 1, daily_email_cap: 2, min_match_score: 70 };
   const cv = randomUUID(), id = randomUUID(), preview = randomUUID();
+  const targets = [{ id: randomUUID(), platform: "linkedin", employer: "Example", title: "Web Developer" },
+    { id: randomUUID(), platform: "jobstreet", employer: "Studio", title: "React Developer" }];
   const recent = { id, company: "Board", title: "React Developer", workflow: "portal_ready", match_score: 80, fit: "recommend" };
   const criteria = { titles: ["Web Developer", "React Developer"], locations: ["Philippines"], requirements: ["React"],
     exclusions: ["Senior"], engagement: "contract", modes: ["remote"] };
@@ -20,8 +22,9 @@ test("job search keeps separate consents, exposes verified evidence and explains
   const { page } = await startBrowserFixture(context, ({ request, path, reply }) => {
     if (request.method() !== "GET") writes.push([path, request.method(), request.postDataJSON()]);
     if (path === "/chatgpt/connection") return reply({ connected: true, enabled: true });
+    if (path === "/discovery/job-alerts") return reply({ configured: true, active: ["linkedin_mail_ph", "jobstreet_mail_ph"] });
     if (path === "/job-ai/options") return reply({ cv, rules: [rule], live: true, evidence: ["React development", "PHP"] });
-    if (path === "/job-ai/preview") return reply({ id: preview, rule, criteria });
+    if (path === "/job-ai/preview") return reply({ id: preview, rule, criteria, targets });
     if (path === "/job-ai/recent") return reply({ items: state === "ready" ? [] : [recent] });
     if (path === "/job-ai") {
       if (request.method() === "POST") state = "running";
@@ -41,6 +44,8 @@ test("job search keeps separate consents, exposes verified evidence and explains
     return reply({}, 404);
   }, undefined, { local: true });
   await page.goto("/job-search");
+  await page.getByText("LinkedIn · Enabled").waitFor();
+  await page.getByText("JobStreet · Enabled").waitFor();
   const brief = "Remote React contracts";
   await page.getByLabel("Describe the work").fill(brief);
   assert.equal(await page.getByRole("combobox", { name: "Engagement" }).inputValue(), "contract");
@@ -53,6 +58,9 @@ test("job search keeps separate consents, exposes verified evidence and explains
   const start = page.getByRole("button", { name: "Start AI search" });
   assert.equal(await start.isEnabled(), false);
   assert.equal(await page.getByLabel(/Allow automatic email/).isChecked(), false);
+  assert.equal(await page.getByLabel(/Example.*LinkedIn/).isChecked(), false);
+  await page.getByRole("button", { name: "Select latest 2" }).click();
+  await page.getByLabel(/Studio.*JobStreet/).uncheck();
   await page.getByLabel("React development").check();
   await page.getByLabel("Repeat hourly").check();
   await page.getByLabel(/Allow these public/).check();
@@ -62,7 +70,8 @@ test("job search keeps separate consents, exposes verified evidence and explains
   await fits();
   await start.click();
   await page.getByText(/Partial coverage/).waitFor();
-  assert.deepEqual(writes[1], ["/job-ai", "POST", { preview, hourly: true, searches: 3, analyses: 10, sharing: true, sending: false, evidence: [0] }]);
+  assert.deepEqual(writes[1], ["/job-ai", "POST", { preview, hourly: true, searches: 3, analyses: 10, sharing: true, sending: false,
+    evidence: [0], targets: [targets[0].id] }]);
   await page.getByText(/Awaiting verification/).waitFor();
   await page.getByText(/80% skill match · Recommended · Portal ready/).waitFor();
   assert.equal(await page.getByRole("link", { name: "Another employer" }).getAttribute("href"), results.hits[1].url);

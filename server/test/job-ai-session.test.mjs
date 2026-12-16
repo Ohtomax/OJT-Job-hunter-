@@ -89,3 +89,23 @@ test("late results lose authorization even across pause and resume", async () =>
   assert.equal(current(), false);
   controller.stop();
 });
+
+test("only selected matching alerts can contribute to a run, and changed evidence stops subsequent calls", async () => {
+  const { session, controller, input, settings, options, calls } = setup();
+  const target = { id: randomUUID(), adapter_id: "linkedin_mail_ph", platform: "linkedin", revision: "2",
+    employer: "Example", title: "Web Developer", link: "https://www.linkedin.com/jobs/view/123" };
+  options.targets = [target, { ...target, id: randomUUID(), title: "Senior Web Developer" },
+    { ...target, id: randomUUID(), title: "Accountant" }];
+  const preview = await session.preview(input);
+  assert.deepEqual(preview.targets, [target]);
+  await assert.rejects(controller.start({ ...settings, preview: preview.id, targets: [options.targets[1].id] }));
+  await controller.start({ ...settings, preview: preview.id });
+  assert.deepEqual(session.active().targets, []);
+  controller.stop();
+  const second = await session.preview(input);
+  await controller.start({ ...settings, preview: second.id, targets: [target.id] });
+  options.targets = [{ ...target, employer: "Changed" }];
+  await controller.tick();
+  assert.equal(controller.status().failure, "search_changed");
+  assert.deepEqual(calls, []);
+});

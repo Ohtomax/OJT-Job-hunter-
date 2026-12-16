@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import { setTimeout as wait } from "node:timers/promises";
 import { mkdtemp, readdir, readFile, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -57,7 +58,7 @@ test("mail rule binds trusted delivery, platform, direct links and permitted fie
 });
 
 test("scoped producer, loopback controls, receipt replay and portal-only qualification", dbOptions, async t => {
-  const { pool, admin, owner } = await jobFixture(t);
+  const { pool, admin, owner, cv, rule } = await jobFixture(t);
   const cfg = { host: "127.0.0.1", database: process.env.OJT_JOB_AI_DB, port: Number(process.env.OJT_FIXTURE_PG_PORT) };
   const discovery = new pg.Pool({ ...cfg, user: "ojt_discovery_worker_fixture" });
   const intake = new pg.Pool({ ...cfg, user: "ojt_alert_intake_fixture" });
@@ -66,7 +67,21 @@ test("scoped producer, loopback controls, receipt replay and portal-only qualifi
   await once(server, "listening");
   const port = server.address().port;
   const origin = "http://127.0.0.1:" + port;
-  server.on("request", createApp({ pool, webOrigin: origin, rateStore: { retryAfter: async () => 0 },
+  const searches = [];
+  let pauseDuringSearch = false;
+  const plan = {
+    connected: user => user === owner,
+    generate: async (_, __, input) => {
+      assert.deepEqual(input, { brief: "Remote development contracts", engagement: "contract" });
+      return JSON.stringify({ titles: ["Developer"], requirements: [], exclusions: ["Senior"], modes: [], locations: [] });
+    },
+    search: async (_, instructions, input) => {
+      searches.push(input);
+      if (pauseDuringSearch) await admin.query("update app.discovery_sources set enabled=false where platform='linkedin'");
+      return { text: "NO_MATCHES", items: [{ type: "web_search_call", status: "completed", action: { type: "search" } }] };
+    },
+  };
+  server.on("request", createApp({ pool, webOrigin: origin, chatgptPlan: plan, rateStore: { retryAfter: async () => 0 },
     local: { workspaceId: owner, frontend: ".", ready: async () => {}, gmailMode: "fixture", mailAlerts: true } }));
   t.after(async () => {
     server.close();
@@ -114,6 +129,48 @@ test("scoped producer, loopback controls, receipt replay and portal-only qualifi
     [{ listing_url: "https://ph.jobstreet.com/job/417", application_method: "external_portal", recruiter_email: null }]);
   assert.ok(await createQualificationWorker(discovery)());
   assert.equal((await admin.query("select * from app.applications")).rowCount, 1);
+  async function request(path, body, expected = 200) {
+    const response = await fetch(origin + "/api/v1/job-ai" + path, { method: body ? "POST" : "GET",
+      headers: { Origin: origin, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });
+    const data = await response.json();
+    assert.equal(response.status, expected, JSON.stringify(data.error));
+    return data;
+  }
+  const preview = () => request("/preview", { rule, cv, version: 1, brief: "Remote development contracts",
+    consent: true, engagement: "contract" });
+  const search = (preview, targets, expected) => request("", { preview: preview.id, targets, sharing: true,
+    sending: false, evidence: [0], hourly: false, searches: 1, analyses: 1 }, expected);
+  async function checked() {
+    for (let attempt = 0; attempt < 30; attempt++) {
+      await wait(100);
+      const status = await request("");
+      if (status.results.checked || status.failure) return status;
+    }
+    assert.fail("Search did not settle");
+  }
+  const first = await preview();
+  assert.deepEqual(first.targets.map(item => item.platform).sort(), ["jobstreet", "linkedin"]);
+  const ids = first.targets.map(item => item.id);
+  await search(first, [owner], 422);
+  await search(first, [ids[0], ids[0]], 422);
+  await admin.query("update app.discovery_sources set enabled=false where platform='linkedin'");
+  await search(first, ids, 409);
+  assert.deepEqual(searches, []);
+  await admin.query("update app.discovery_sources set enabled=true where platform='linkedin' and not simulated");
+  await search(first, ids, 409);
+  await search(await preview(), ids);
+  const success = await checked();
+  assert.equal(success.selectedAlerts, 2);
+  assert.equal(searches.length, 1);
+  assert.deepEqual(searches[0], { engagement: "contract", titles: ["Developer"], requirements: [], exclusions: ["Senior"],
+    locations: [], modes: [], employers: [{ employer: "Example", title: "React Developer" }] });
+  assert.ok(success.results.checked);
+  await fetch(origin + "/api/v1/job-ai", { method: "DELETE", headers: { Origin: origin } });
+  pauseDuringSearch = true;
+  await search(await preview(), ids);
+  const failed = await checked();
+  assert.equal(failed.failure, "evidence_changed");
+  assert.equal(failed.results.checked, null);
   assert.equal((await admin.query("select * from app.jobs where kind='dispatch'")).rowCount, 0);
   await admin.query("insert into app.automation_settings(user_id,discovery_paused) values($1,true) on conflict(user_id) do update set discovery_paused=true", [owner]);
   assert.equal(await deliver(jobstreet), false);

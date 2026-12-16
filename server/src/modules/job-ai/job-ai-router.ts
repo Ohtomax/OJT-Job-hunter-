@@ -13,13 +13,13 @@ export type Handler = {
 };
 
 export function jobController(session: Session, handler: Handler) {
-  let next = 0, searched = 0, analyzed = 0, limit = 0, searchLimit = 0;
+  let next = 0, searched = 0, analyzed = 0, limit = 0, searchLimit = 0, selectedAlerts = 0;
   let active: Operation | undefined;
   let timer: NodeJS.Timeout | undefined;
   let failure: string | undefined;
   const status = () => {
     const state = session.status();
-    return { state, searched, analyzed, searchLimit, limit, failure, active,
+    return { state, searched, analyzed, searchLimit, limit, failure, active, selectedAlerts,
       next: state === "running" && searched < searchLimit && active !== "search" ? new Date(next) : null,
       results: handler.results() };
   };
@@ -43,7 +43,7 @@ export function jobController(session: Session, handler: Handler) {
     let delay = 5_000;
     let charged = false;
     try {
-      await session.validate(run.rule.id, run.rule.version, run.cv);
+      await session.validate(run.rule.id, run.rule.version, run.cv, run.targets);
       if (!valid()) return;
       if (operation === "search") {
         searched++;
@@ -85,6 +85,7 @@ export function jobController(session: Session, handler: Handler) {
     searched = analyzed = 0;
     limit = run.analyses;
     searchLimit = run.searches;
+    selectedAlerts = run.targets.length;
     failure = undefined;
     schedule(100);
     return status();
@@ -103,7 +104,7 @@ export function mountJobAi(router: Router, session: Session, handler: Handler) {
   const controller = jobController(session, handler);
   router.post("/chatgpt/connect", (_req, _res, next) => { controller.stop("disconnected"); next(); });
   router.delete("/chatgpt/connection", (_req, _res, next) => { controller.stop("disconnected"); next(); });
-  router.get("/job-ai/options", async (_req, res) => { res.json(await session.options()); });
+  router.get("/job-ai/options", async (_req, res) => { res.json(await session.options([])); });
   router.get("/job-ai/recent", async (_req, res) => { res.json({ items: await handler.recent() }); });
   router.post("/job-ai/preview", async (req, res) => { res.json(await session.preview(req.body)); });
   router.get("/job-ai", (_req, res) => { res.json(controller.status()); });

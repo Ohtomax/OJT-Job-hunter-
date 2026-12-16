@@ -50,6 +50,8 @@ The following are test scenarios for a remote contract rule with an 80% threshol
 
 ## Implementation tasks and acceptance gates
 
+The subsequent [approved job notification integration](SPECIFICATION.md#linkedin-and-jobstreet-discovery--17-december-2026) allows the owner to select employer names and job titles from recent eligible notifications for an employer-board search. The notification itself remains insufficient for automatic email.
+
 - [x] **JOB-AI-01** Verify the local service baseline and document the approved changes to the specification, architecture, data schema, flow and task list. Preserve existing workspace storage. Test in isolation if the owner's services remain unavailable.
 - [x] **JOB-AI-02** Add the brief, preview, active rule binding, explicit permissions, run limits and search status. Test inaccurate expansion, missing CV, exclusions, pause, restart and disconnection.
 - [x] **JOB-AI-03** Add scoped web search, citation validation, deduplication and verified-source handoff. Test out-of-scope URLs, source drift, fabricated results, rate limits and an employer outside the starter list. Verify each live source separately before claiming coverage.

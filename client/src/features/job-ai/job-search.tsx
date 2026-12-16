@@ -9,7 +9,8 @@ import { workflowLabel } from "../tracker/tracker-labels.ts";
 
 type Rule = { id: string; name: string; version: number; mode: string; min_match_score: number; daily_email_cap: number };
 type Options = { rules: Rule[]; cv: string | null; evidence: string[]; paused: boolean; live: boolean };
-type Preview = { id: string; rule: Rule; criteria: { engagement: string; titles: string[]; requirements: string[];
+type AlertTarget = { id: string; title: string; employer: string; platform: "linkedin" | "jobstreet" };
+type Preview = { id: string; rule: Rule; targets?: AlertTarget[]; criteria: { engagement: string; titles: string[]; requirements: string[];
   exclusions: string[]; locations: string[]; modes: string[] } };
 const labels = { disabled: "Setup required", restore_hold: "Paused after restore", disconnected: "Connect to start",
   ready: "Ready", paused: "Paused", running: "Running", failed: "Stopped after an error", stopped: "Stopped",
@@ -17,7 +18,7 @@ const labels = { disabled: "Setup required", restore_hold: "Paused after restore
 const failures: Record<string, string> = {
   chatgpt_usage_limit: "Shared ChatGPT usage limit reached. Start a new search when usage is available.",
   chatgpt_disconnected: "The connection ended. Reconnect and review the search again.",
-  search_changed: "Your rule, résumé or connection changed. Review your search again.",
+  search_changed: "Your rule, résumé, selected alert or connection changed. Review your search again.",
   evidence_changed: "A posting or application changed. Check the latest version in Tracker.",
   missing_citations: "The search returned no usable posting links. Coverage is unconfirmed.",
   search_unavailable: "Web search was unavailable for this connection. Configured board scans run separately.",
@@ -26,7 +27,7 @@ const failures: Record<string, string> = {
 type Hit = { url: string; title: string; application?: string };
 type Recent = { id: string; title: string; company: string; match_score: number; workflow: Workflow;
   hold_reason: string | null; applied_at: string | null; fit: "recommend" | "review" };
-type SearchStatus = { state: keyof typeof labels; failure?: string; active?: string; searched: number; analyzed: number;
+type SearchStatus = { state: keyof typeof labels; failure?: string; active?: string; searched: number; analyzed: number; selectedAlerts: number;
   searchLimit: number; limit: number; next: string | null; results: { hits: Hit[]; checked: string | null;
     partial: boolean; drafted: number; skipped: number; queued: number } };
 type Command = (method: "POST" | "PATCH" | "DELETE", body?: object) => Promise<void>;
@@ -41,11 +42,13 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   const [brief, setBrief] = useState("");
   const [engagement, setEngagement] = useState("contract");
   const [evidenceCount, setEvidenceCount] = useState(0);
+  const [targets, setTargets] = useState<string[]>([]);
   const rule = options.rules.find(item => item.id === selected) ?? options.rules[0];
   async function interpret(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBusy(true);
     setEvidenceCount(0);
+    setTargets([]);
     setHourly(false);
     setError(undefined);
     try {
@@ -59,6 +62,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     void start("POST", { preview: preview?.id, sharing: data.has("sharing"), sending: data.has("sending"),
+      ...(targets.length > 0 && { targets }),
       hourly, searches: hourly ? Number(data.get("searches")) : 1, analyses: Number(data.get("analyses")),
       evidence: data.getAll("evidence").map(Number) });
   }
@@ -82,12 +86,29 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
     <Feedback error={error} />
   </form>;
   const criteria = preview.criteria;
+  const alerts = preview.targets ?? [];
   return <form key={preview.id} onSubmit={begin}>
     <h3>{preview.rule.name} · {criteria.engagement}</h3>
     <p>Search terms can broaden discovery. Your saved rule and {preview.rule.min_match_score}% minimum still apply.</p>
     <dl className="summary-list">{[["Role titles", criteria.titles], ["Required", criteria.requirements], ["Excluded", criteria.exclusions],
       ["Locations", criteria.locations], ["Work arrangements", criteria.modes]].map(([label, values]) =>
       <div key={String(label)}><dt>{label}</dt><dd>{Array.isArray(values) && values.length ? values.join(" · ") : "No restriction"}</dd></div>)}</dl>
+    {alerts.length > 0 && <fieldset>
+      <legend>Employer searches from job alerts</legend>
+      <p>Include up to 10 recent alerts with matching titles. Only the employer and title join your public search.
+        The original email and alert link stay local. {targets.length} selected.</p>
+      <div className="actions">
+        <button type="button" disabled={disabled} onClick={() => setTargets(alerts.slice(0, 10).map(item => item.id))}>
+          Select latest {Math.min(10, alerts.length)}</button>
+        {!!targets.length && <button type="button" onClick={() => setTargets([])}>Clear selection</button>}
+      </div>
+      <div className="job-evidence">{alerts.map(item => <label className="choice" key={item.id}>
+        <input type="checkbox" checked={targets.includes(item.id)}
+          disabled={disabled || (targets.length >= 10 && !targets.includes(item.id))}
+          onChange={event => setTargets(event.target.checked ? [...targets, item.id] : targets.filter(id => id !== item.id))} />
+        <span>{item.title} · {item.employer} <small>({item.platform === "linkedin" ? "LinkedIn" : "JobStreet"})</small></span>
+      </label>)}</div>
+    </fieldset>}
     <fieldset><legend>Private résumé evidence</legend>
       <p>Choose 1–30 excerpts for analysis and drafting. They stay out of web searches. {evidenceCount} selected.</p>
       <div className="job-evidence">{options.evidence.map((text, index) => <label className="choice" key={text}>
@@ -130,6 +151,7 @@ function RunSummary({ data }: { data: SearchStatus }) {
     {data.searchLimit > 0 && <>
       <dl className="summary-list job-metrics">
         <div><dt>Search requests</dt><dd>{data.searched} / {data.searchLimit}</dd></div>
+        {!!data.selectedAlerts && <div><dt>Selected alerts</dt><dd>{data.selectedAlerts}</dd></div>}
         <div><dt>Analyses</dt><dd>{data.analyzed} / {data.limit}</dd></div>
         <div><dt>Drafts saved</dt><dd>{results.drafted}</dd></div>
         <div><dt>Emails queued</dt><dd>{results.queued}</dd></div>
@@ -157,13 +179,25 @@ export function JobSearchSummary() {
 function Results({ data }: { data?: SearchStatus }) {
   const api = useWorkspace();
   const results = data?.results;
+  const channels = useQuery({ queryKey: ["job-alert-channels", api.owner], retry: false, refetchInterval: 30_000,
+    queryFn: ({ signal }) => api.json<{ configured: boolean; active: string[] }>("/discovery/job-alerts", { signal }) });
   const recent = useQuery({ queryKey: ["job-ai-recent", api.owner, results?.drafted], retry: false,
     queryFn: ({ signal }) => api.json<{ items: Recent[] }>("/job-ai/recent", { signal }), refetchInterval: 30_000 });
   return <div className="job-results">
     <Panel title="Web leads" icon="search">
       <p>Search covers public Lever and Greenhouse listings. A link needs an independent match from your
         {" "}<Link to="/sources?module=jobs">configured job sources</Link> before it can become an application.</p>
-      <p className="field-guidance">LinkedIn and JobStreet require approved feeds or alerts. This search never opens your accounts.</p>
+      <h3>LinkedIn and JobStreet</h3>
+      {channels.data?.configured && <div className="source-line">
+        {["linkedin", "jobstreet"].map(platform => {
+          const active = channels.data.active.includes(platform + "_mail_ph");
+          return <span className="health" key={platform} data-state={active ? "ready" : "paused"}>
+            {platform === "linkedin" ? "LinkedIn" : "JobStreet"} · {active ? "Enabled" : "Inactive"}</span>;
+        })}
+      </div>}
+      <p className="field-guidance">{channels.error ? "Alert status unavailable. " : channels.data?.configured
+        ? "Choose matching employers in your preview. Check delivery history in " : "Set up local mail rules under "}
+        <Link to="/sources?module=jobs">Job sources</Link>. An alert alone cannot verify a vacancy.</p>
       {results?.checked && (results.hits.length ? <ul className="activity-list">{results.hits.map(hit => {
         const href = httpsLink(hit.url);
         if (!href || !["https://jobs.lever.co", "https://job-boards.greenhouse.io"].includes(new URL(href).origin)) return null;

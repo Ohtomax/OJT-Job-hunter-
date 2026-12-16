@@ -86,8 +86,8 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   if (local) {
     mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
     const transaction = createCandidateTransaction(pool);
-    const jobs = createSearchSession(local.workspaceId, chatgptPlan, () => transaction({ userId: local.workspaceId },
-      db => searchOptions(db, local.gmailMode === "live")), local.discoveryRestoreHold);
+    const jobs = createSearchSession(local.workspaceId, chatgptPlan, ids => transaction({ userId: local.workspaceId },
+      db => searchOptions(db, local.gmailMode === "live", !!local.mailAlerts && !local.discoveryRestoreHold, ids)), local.discoveryRestoreHold);
     mountJobAi(candidate, jobs, createJobHandler(pool, local.workspaceId, chatgptPlan, local.licensedFeeds ?? [], cvStorage));
   }
   mountChatgptDraft(candidate, pool, chatgptPlan);
