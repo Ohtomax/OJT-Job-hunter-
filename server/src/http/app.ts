@@ -27,6 +27,7 @@ import { mountHealthProbes } from "./health.js";
 import type { ChatgptPlan } from "../integrations/chatgpt-plan.js";
 import { mountChatgptDraft } from "../modules/applications/chatgpt-router.js";
 import { mountDiscovery } from "../modules/discovery/discovery-router.js";
+import { createLeadAnalysis, mountLeadAnalysis } from "../modules/leads/lead-ai-router.js";
 import { mountLeads } from "../modules/leads/lead-router.js";
 import { mountDashboard } from "../modules/dashboard/dashboard-router.js";
 import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
@@ -78,6 +79,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountDocuments(candidate, pool, cvStorage);
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
+  if (local) mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
   mountChatgptDraft(candidate, pool, chatgptPlan);
   mountApplicationDrawer(candidate, pool, cvStorage, !!local && !local.discoveryRestoreHold);
   mountTracker(candidate, pool);

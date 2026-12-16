@@ -360,3 +360,7 @@ Open the dashboard for the profile's current day, optionally changing date, modu
 ### Local project page flow
 
 The owner enables a registered project index or adds and enables a permitted group under Sources. A due scan claims a local intake lease, validates current source settings and reads only that page. Stop, pause, a changed revision or restore hold prevents ingestion. Recognized records enter the existing module-specific lead flow. A login wall or changed markup records a failure in Sources. Opening a link, bidding and contacting remain manual.
+
+### Automatic opportunity analysis
+
+The owner connects ChatGPT, chooses a module, approves skill labels and a request limit, and explicitly starts analysis. Existing and incoming eligible page matches are analyzed in order. The API shows status while no new work is available. A valid result adds fit, evidence, risks and a suggested proposal or response. The owner can use it in the editor and save a revision. Disabling analysis stops new calls and discards pending results. No client contact or application action follows.

@@ -100,3 +100,22 @@
 .group-registration form { display: grid; gap: 0.9rem; max-width: 46rem; }
 .group-registration button { justify-self: start; }
 .source-grid .panel :is(h2, p) { overflow-wrap: anywhere; }
+
+.lead-automation { margin-bottom: 1.35rem; padding-block: 1rem; }
+.lead-automation summary { cursor: pointer; font-weight: 650; }
+.lead-automation summary .health, .lead-insight h3 .health { margin-inline-start: 0.55rem; }
+.lead-automation form { grid-template-columns: 2fr 1fr; align-items: end; max-width: 48rem; }
+.lead-automation form > :is(p, .choice, .actions) { grid-column: 1 / -1; margin: 0; }
+.lead-automation p { max-width: 80ch; color: var(--muted); font-size: 0.9rem; overflow-wrap: anywhere; }
+.lead-insight { margin-block: 1.3rem; padding: 1.15rem; background: var(--accent-light); border-radius: 0.9rem; overflow-wrap: anywhere; }
+.lead-insight h3, .lead-insight h4 { margin: 0; }
+.lead-insight p { margin-block: 0.55rem 1rem; }
+.lead-insight p:last-child { margin-bottom: 0; }
+.lead-insight blockquote { margin: 1rem 0; border-left: 3px solid var(--accent); padding-inline-start: 0.85rem; color: var(--muted); }
+.lead-layout li .health { margin-inline-start: 0.45rem; }
+.health[data-fit="strong"] { background: #def5ea; color: #126347; }
+.health[data-fit="possible"] { background: #e6ecff; color: #294993; }
+.health[data-fit="weak"] { background: #fff0db; color: #84470c; }
+@container (width < 42rem) {
+  .lead-automation form { grid-template-columns: 1fr; }
+}

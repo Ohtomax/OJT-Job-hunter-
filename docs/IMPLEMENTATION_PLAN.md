@@ -96,3 +96,9 @@ Follow the phase dependencies in the roadmap. If an external source is unavailab
 1. Extend the catalog with two tightly scoped local page policies and bounded parsers. Exercise real markup shapes with isolated tests before a permitted public read.
 2. Schedule page reads through the intake queue with scoped database policies, independent of job rules and mail. Reuse the browser lock, request filtering, cancellation, lead persistence, evaluation, draft and tracker logic.
 3. Add local group registration, source feedback and setup instructions. Verify URL restrictions, duplicate handling, pause, failure, lease and recovery behavior in a disposable workspace. Audit client, API and worker checks. Record unverified pages separately.
+
+## Approved AI analysis for freelance opportunities · 17 December 2026
+
+1. Keep model traffic in the local API using its existing ChatGPT plan service. Define validated, minimized evidence and a structured assessment with a personalized draft. Screen unsupported or unsafe responses.
+2. Scope selection and persistence to eligible, current leads. Use bounded, sequential, opt-in polling independent of the browser tab. Store only validated results alongside the lead. Preserve owner edits and tracker decisions.
+3. Add shared connection controls, explicit allowance and skill consent, status, ranked recommendations and a reviewable suggestion in both modules. Verify the migration, API and UI against isolated fixtures. Test account loss, request limits, replay, privacy, suppression, edits, and unchanged application approval. No live ChatGPT calls during verification.

@@ -31,7 +31,7 @@ flowchart LR
 | PostgreSQL | Workspace ownership, canonical company/role identity, immutable send evidence, queue leases and cap accounting | A unique key and locked rows arbitrate competing workers. Use one transaction for a state change and the follow-on job. |
 | Supabase Storage | Original CV bytes, generated letter PDFs and OJT documents in private bucket `candidate-files` | Write unique immutable paths and retain digests. A sweeper reconciles orphaned files and missing references. |
 | Workers | Schedule discovery and polling, parse, match, tailor, dispatch, reconcile and extract | Lease jobs in PostgreSQL, bound concurrency per provider and mailbox, and expose delayed or terminal work. Restart at a durable boundary. |
-| Optional providers | Authorized job data, Gmail acceptance and thread contents, confirmed ChatGPT drafting | Keep evidence of provenance and time. Provider outages change retry timing or workflow state. |
+| Optional providers | Authorized job data, Gmail acceptance and thread contents, consented ChatGPT analysis and drafting | Keep evidence of provenance and time. Provider outages change retry timing or workflow state. |
 
 ## Opportunity discovery architecture
 
@@ -162,3 +162,7 @@ Provide a local erase procedure with explicit confirmation. Stop jobs and revoke
 ### Owner-approved local page sources
 
 The [page scan extension](SPECIFICATION.md#approved-local-project-and-group-page-scans--17-december-2026) adds an independent scheduler to the local intake worker. Only a fixed Freelancer category and canonical Facebook group roots can produce page work. The catalog specifies exact read and link destinations. A scan holds a durable intake lease and a shared slot for browser work. The existing lead pipeline owns all matching, drafts and tracker transitions. Platform credentials, personal profiles and job qualification remain outside this path.
+
+### Local ChatGPT opportunity analysis
+
+The local Express process owns both the optional ChatGPT plan connection and per-module consent. A single serialized loop selects one eligible page match, releases the database before inference, then rechecks consent and eligibility before writing a validated analysis. The signed-in plan is never passed to a worker. Inactive modules make no requests. Origin checks and candidate transactions apply to the controls. Model output is untrusted plain text with no tool, navigation, mail, submission or tracker authority.

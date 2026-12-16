@@ -30,7 +30,9 @@ The [controls](docs/SPECIFICATION.md#automation-center) distinguish pausing disc
 
 The local launcher runs one workspace on your PC. Open `http://127.0.0.1:3000` to go straight to the workspace without an app account or password. The API, workers, database and private file storage run on the same PC. Background discovery needs the computer awake and the services running. You can close the browser tab.
 
-The browser can use the tracker, document library, draft review, portal queue and exports without a Gmail or ChatGPT connection. Live discovery needs an authorized listing source and internet access. Sending applications and reading tracked replies require an explicitly connected Gmail mailbox. The optional ChatGPT draft suggestion requires a separate ChatGPT connection and confirmation of the excerpts it will send.
+The browser can use the tracker, document library, draft review, portal queue and exports without a Gmail or ChatGPT connection. Live discovery needs an authorized listing source and internet access. Sending applications and reading tracked replies require an explicitly connected Gmail mailbox. ChatGPT cover letter suggestions require confirmation of each application's excerpts.
+
+For [automatic freelance analysis](docs/LOCAL_WORKSPACE.md#chatgpt-plus-for-freelance-opportunities), start with `CHATGPT_PLUS_LOCAL=1 npm run local:start`. Connect ChatGPT and choose the skills and request cap in each hunter you want to use. ChatGPT assesses eligible public page matches and suggests a proposal or reply. You decide whether to use, save or send it.
 
 ## Specification index
 

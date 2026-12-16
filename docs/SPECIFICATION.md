@@ -6,7 +6,7 @@ This document defines the observable behavior of the Automated Job & Internship 
 
 ## Functional requirements
 
-The workspace and its data stay on the PC. Playwright acceptance uses local services and synthetic providers by default. Live feeds and Gmail are optional and use the internet when enabled. The optional ChatGPT draft suggestion also requires an explicit connection and per-request confirmation.
+The workspace stores its data on the PC. Playwright acceptance uses local services and synthetic providers by default. Live feeds and Gmail are optional and use the internet when enabled. ChatGPT requires an explicit connection. Application drafting requires per-request confirmation. Freelance analysis requires explicit consent for each bounded run.
 
 | ID | Module | Behavior and acceptance condition |
 | --- | --- | --- |
@@ -213,8 +213,8 @@ These routes are pending approval. Apply the [HTTP contract](#http-contract), in
 | `GET /discovery/sources/:id/previews` | List controls | `200` incomplete job previews with ID, employer, title, received time, reason and safe link. Only job alert sources support this view. |
 | `GET /lead-preferences/:module` | Freelancer or Facebook | `200` resolved preferences and version, including defaults |
 | `PATCH /lead-preferences/:module` | `expected_version` and changed filter fields | `200` updated preferences. Reject conflicting phrases, unsupported budget units or invalid ranges with `422`. |
-| `GET /leads` | `module`, optional `source_id`, `decision`, `state`, `q`, `due`, list controls | `200` lead summaries, descending priority, first match and ID, nulls last. All filters intersect. |
-| `GET /leads/:id` | Lead ID | `200 LeadDetail` including evidence and current draft if allowed |
+| `GET /leads` | `module`, optional `source_id`, `decision`, `state`, `q`, `due`, list controls | `200` lead summaries sorted by `ai_fit` (strong, possible, unassessed, weak), then descending priority, first match and ID. All filters intersect. |
+| `GET /leads/:id` | Lead ID | `200 LeadDetail` including evidence, nullable `analysis` and current draft if allowed |
 | `PATCH /leads/:id` | `expected_version` and one or more of `state`, `draft_text`, `follow_up_at` | `200 LeadDetail`. Return `409` for a disallowed transition and `422` for invalid fields. The server records action time. This operation never sends anything. |
 | `DELETE /leads/:id` | `expected_version` | `204` after erasing the lead and its draft. A subsequent read returns `404`. |
 | `GET /dashboard` | Optional `date` as ISO local date, `module`, `source_id` and list controls | `200` with `as_of`, `date`, `time_zone`, counts by module, source health summary and paged digest items. Compute totals before pagination. |
@@ -249,3 +249,14 @@ This owner-approved extension supersedes the alert-only restriction for two spec
 - Register a fixed Freelancer web development index and only explicitly supplied Facebook group roots. The local candidate API accepts `POST /discovery/facebook-groups` with `{url, authorized: true}` and returns `{id}`. Enabling the Freelancer browser source also requires `authorized: true` on the versioned source PATCH. Reject arbitrary hosts, post URLs, extra path segments, tracking parameters and credentials. Deduplicate groups. Start disabled and use the existing owner controls, restore hold, pause, stop, interval (60–1440 minutes), history and coverage indicators.
 - Limit each scan to the registered public page. Extract first-page project cards or public group posts with stable direct links. Use a fresh isolated browser where needed. Never click through, log in, use saved sessions or navigate challenges. Missing layout, access denial and login are failures, never successful empty results. Do not retain raw HTML or author records.
 - Exclude OJT and employment. Use independent project and buyer filters, preserve incomplete evidence for review where supported, match English and Filipino website requests, deduplicate by identity and create editable local drafts only. Display source links, check times and safe failure reasons. Test fixtures before live reads. A live result requires evidence for the specific source.
+
+## ChatGPT Plus opportunity analysis · 17 December 2026
+
+The owner approved automatic analysis and personalized draft suggestions for Freelancer and Facebook after explicit opt-in. This extends the local-only lead drafting policy solely for eligible public page matches. The existing per-application ChatGPT preview and confirmation remain unchanged.
+
+- Require the optional ChatGPT connection and separate consent for each module. Register an in-memory session with the user's explicitly approved skill labels and a finite request allowance. Show exactly what categories leave the device and note shared plan usage. Keep sessions off at startup, stop on disconnect, restart, limit or provider failure, and never silently switch providers.
+- Read only current, unexpired, locally matched new or saved website requests attributed to enabled, reviewed, real page sources. Respect pause, restore, contact restrictions and preferences. Deduplicate, remove contact details and URLs, bound excerpts, and treat source text as untrusted data. Send only the permitted excerpt, response channel and approved skill labels. No raw notifications, CV, user profile, conversations, group identity or links.
+- Have ChatGPT analyze buyer needs, skill fit, scope gaps and a follow-up question. Require a supporting quote from the excerpt. Show ranked fit with rationale and a tailored suggestion for the correct channel. No invented experience, promises, rates, personal contacts or automated external action. Discard invalid or stale results, preserve user edits and keep templates available. A user must explicitly apply a suggestion before saving it to the editable draft.
+- Expose local GET, POST and DELETE at `/api/v1/lead-ai/:module` for status, start with consent and stop. Return the fit on lists and validated analysis on details. Treat Plus availability as unverified until the user connects. The [plan integration](https://developers.openai.com/siwc/token-sharing-open-source) uses the existing ChatGPT session in the local API.
+
+The only modules are `freelancer` and `facebook`. POST accepts exactly `{ consent: true, skills: string[], limit: number }` with up to 20 distinct skill labels of 1–48 characters and an integer cap of 1–50. All three methods return `{ state, limit, attempted, completed, skipped }`. Unknown modules return 404, invalid consent or settings 422 and unavailable connections, restore hold or duplicate starts 409. Status never returns skill labels. A new run requires fresh consent.

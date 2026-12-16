@@ -83,6 +83,10 @@ The existing [discovery worker](../worker/src/handlers/discovery-job.ts) uses a 
 - Use the existing Redis provider budgets. If budgets cannot be enforced, defer network reads. Respect retry advice for throttling. Retry transient network or server failures with capped exponential backoff and jitter for up to five attempts. Stop on policy denial or structural failure. Resume after downtime with one due pass per source, without replaying a burst of missed intervals.
 - Use [source health](SPECIFICATION.md#discovery-api) to distinguish a successful empty scan, partial data, a paused source and a failed attempt. Capture safe counters, latency and timestamps. Never use a single source outage to mark the entire local app unavailable.
 
+## Optional analysis after local qualification
+
+The [ChatGPT analysis session](SPECIFICATION.md#chatgpt-plus-opportunity-analysis--17-december-2026) runs in the local API after intake and evaluation. It selects new or saved matches from enabled page sources only. Check the current preference version, origin content digest, review flags and discovery pause before analysis and again before saving. Skip unchanged results for the same approved skill set. Alternate active modules and process one request at a time with five seconds between attempts and fifteen seconds after an empty check. Stop the module at its request cap, on a provider error or after 50 skips. Shared usage limits and disconnection stop both modules. Never enqueue delivery.
+
 ## Verification boundary
 
 Run fixture tests without external requests. Cover JSON, static HTML, rendered HTML, alerts, unsupported portals, empty states, redirects, private destinations, parser drift, cancellation, stale leases, duplicate pages, receipt replay and policy expiry. Test browser confinement with synthetic pages and a transport that records blocked requests. A live read requires an eligible source and an approved task. Record its scope, time, outcome and counts separately. A passing parser test alone cannot establish live coverage.

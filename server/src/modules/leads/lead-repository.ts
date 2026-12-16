@@ -12,8 +12,10 @@ type LeadRow = Record<string, unknown> & {
   id: string; version: string; module: LeadModule; state: string; purge_at: Date;
   budget_currency: string | null; budget_basis: string | null; budget_min: string | null; budget_max: string | null;
 };
+const fitRank = (alias: "l" | "a") =>
+  `case ${alias}.ai_review->>'fit' when 'strong' then 3 when 'possible' then 2 when 'weak' then 0 else 1 end`;
 const summary = `l.id,l.version,l.module,l.title,l.budget_currency,l.budget_basis,l.budget_min::text,l.budget_max::text,
-    l.priority,l.decision,l.state,l.availability,l.first_matched_at,l.action_at,l.posted_at,l.expires_at,l.follow_up_at,l.purge_at,
+    l.ai_review->>'fit' as ai_fit,l.priority,l.decision,l.state,l.availability,l.first_matched_at,l.action_at,l.posted_at,l.expires_at,l.follow_up_at,l.purge_at,
     array(select distinct o.source_id from app.lead_origins o where o.lead_id=l.id and o.user_id=l.user_id) as source_ids`;
 
 function projection(row: LeadRow) {
@@ -30,6 +32,7 @@ function projection(row: LeadRow) {
 
 export async function readLead(db: PoolClient, id: string) {
   const row = (await db.query<LeadRow>(`select ${summary},l.excerpt,l.skills,l.match_reasons,l.contact_instruction,l.review_flags,
+    l.ai_review - 'skills_digest' as analysis,
     (select o.link from app.lead_origins o where o.user_id=l.user_id and o.lead_id=l.id
       order by o.observed_at desc,o.id desc limit 1) as link,
     case when l.draft_text is not null then jsonb_build_object('text',l.draft_text,'origin',l.draft_origin,'needs_review',l.draft_needs_review)
@@ -52,11 +55,11 @@ export async function listLeads(db: PoolClient, query: LeadQuery) {
       when l.follow_up_at is null then 'none' when l.follow_up_at<statement_timestamp() then 'overdue'
       when (l.follow_up_at at time zone p.time_zone)::date=(statement_timestamp() at time zone p.time_zone)::date then 'today'
       else 'upcoming' end)
-    and ($7::uuid is null or (l.priority,coalesce(l.first_matched_at,'-infinity'::timestamptz),l.id) < (
-      select a.priority,coalesce(a.first_matched_at,'-infinity'::timestamptz),a.id
+    and ($7::uuid is null or (${fitRank("l")},l.priority,coalesce(l.first_matched_at,'-infinity'::timestamptz),l.id) < (
+      select ${fitRank("a")},a.priority,coalesce(a.first_matched_at,'-infinity'::timestamptz),a.id
       from app.leads a where a.id=$7 and a.module=l.module
     ))
-    order by l.priority desc,coalesce(l.first_matched_at,'-infinity'::timestamptz) desc,l.id desc limit $8`,
+    order by ${fitRank("l")} desc,l.priority desc,coalesce(l.first_matched_at,'-infinity'::timestamptz) desc,l.id desc limit $8`,
   [query.module, query.source_id ?? null, query.decision ?? null, query.state ?? null, query.q ?? null,
     query.due ?? null, query.anchor ?? null, query.limit]);
   return result.rows.map(projection);

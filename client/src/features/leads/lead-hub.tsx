@@ -5,13 +5,14 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { EmptyState, Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { Icon } from "../../components/ui/icon.tsx";
 import { timeLabel } from "../discovery/automation-page.tsx";
+import { AnalysisPanel, LeadAutomation, type Analysis } from "./lead-analysis.tsx";
 import { LeadPreferences } from "./lead-preferences.tsx";
 
 type TrackingState = "new" | "saved" | "dismissed" | "do_not_contact" | "bid_submitted" | "contacted" | "replied" | "won" | "lost";
 type Lead = {
   id: string; version: number; title?: string; state: TrackingState; decision?: string; availability?: string;
   first_matched_at?: string | null; action_at?: string | null; follow_up_at?: string | null;
-  expires_at?: string | null;
+  expires_at?: string | null; analysis?: Analysis | null; ai_fit?: Analysis["fit"] | null;
   budget?: { currency: string; basis: "fixed" | "hourly" | null; min: string; max: string } | null;
   link?: string | null; excerpt?: string | null; match_reasons?: string[]; review_flags?: string[];
   contact_instruction?: string | null;
@@ -42,6 +43,7 @@ function LeadDetail({ id, module, close }: { id: string; module: Module; close: 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
   const [notice, setNotice] = useState("");
+  const [edit, setEdit] = useState<string>();
   const lead = query.data;
   const buyerAction = module === "freelancer" ? "bid_submitted" : "contacted";
   const draftLabel = module === "freelancer" ? "Bid proposal"
@@ -56,6 +58,7 @@ function LeadDetail({ id, module, close }: { id: string; module: Module; close: 
         body: { expected_version: lead.version, ...patch } });
       if (remove) close();
       else {
+        if ("draft_text" in patch) setEdit(undefined);
         client.setQueryData(key, updated);
         setNotice("Lead updated.");
       }
@@ -91,11 +94,18 @@ function LeadDetail({ id, module, close }: { id: string; module: Module; close: 
       {lead.contact_instruction === "public_reply" && <p>The requester asks for a public comment.</p>}
       {lead.contact_instruction === "blocked" && <p>Contact instructions need review before replying.</p>}
       {lead.link && <p><a href={lead.link} target="_blank" rel="noreferrer">{module === "freelancer" ? "Open original project" : "Open original post"}</a></p>}
+      {lead.analysis && <AnalysisPanel analysis={lead.analysis}
+        useDraft={!busy && lead.decision === "matched" && (lead.state === "new" || lead.state === "saved")
+          && lead.contact_instruction !== "blocked" ? () => {
+            setEdit(lead.analysis!.draft);
+            setNotice("Suggestion added to the editor. Review it before saving.");
+          } : undefined} />}
       {lead.decision === "matched" && !terminal.has(lead.state) && lead.contact_instruction !== "blocked"
-        && <form key={lead.version} onSubmit={saveDraft}>
+        && <form onSubmit={saveDraft}>
         {lead.draft?.needs_review && <p>The request changed. Review your draft before using it.</p>}
         <label htmlFor="lead-draft">{draftLabel}</label>
-        <textarea id="lead-draft" name="draft" rows={5} maxLength={4000} defaultValue={lead.draft?.text ?? ""} />
+        <textarea id="lead-draft" name="draft" rows={5} maxLength={4000} disabled={busy}
+          value={edit ?? lead.draft?.text ?? ""} onChange={event => setEdit(event.target.value)} />
         <div className="actions">
           <button type="submit" disabled={busy}>Save draft</button>
           {lead.draft && <button type="button" onClick={async () => {
@@ -172,6 +182,7 @@ export function LeadHub({ module }: { module: Module }) {
     </div>
     <nav aria-label="Lead views" className="lead-tabs">{Object.entries(tabs).map(([name, label]) =>
       <Link key={name} to={`?view=${name}`} aria-current={view === name ? "page" : undefined}>{label}</Link>)}</nav>
+    <LeadAutomation key={module} module={module} />
     <div className="lead-layout">
       {view === "preferences" ? <LeadPreferences module={module} /> : <Panel title={tabs[view]} icon={module}>
         <form className="lead-filter" onSubmit={event => { event.preventDefault(); setSearch(String(new FormData(event.currentTarget).get("q") ?? "").trim()); }}>
@@ -183,6 +194,7 @@ export function LeadHub({ module }: { module: Module }) {
         {query.isSuccess && !rows.length && <EmptyState>No leads in this view.</EmptyState>}
         {rows.length > 0 && <ul className="activity-list">{rows.map(lead => <li key={lead.id}>
           <Link to={`?view=${view}&lead=${lead.id}`} aria-current={lead.id === selected ? "true" : undefined}>{lead.title ?? "Suppressed lead"}</Link>
+          {lead.ai_fit && <span className="health" data-fit={lead.ai_fit}>AI · {lead.ai_fit} fit</span>}
           <small>{lead.decision === "review" && lead.state === "new" ? "Review needed" : labels[lead.state]}
           {lead.title && <> · {formatBudget(lead.budget)}</>}
           {lead.follow_up_at && <> · Follow-up {timeLabel(lead.follow_up_at)}</>}</small>

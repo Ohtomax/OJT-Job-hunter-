@@ -50,6 +50,10 @@ Keep independent versioned preferences per module. Start with website builds, la
 4. **Draft locally.** Build a short editable proposal or greeting from the stated need and one useful scope question. Use local templates when no local model is available. Validate any model-proposed facts against the excerpt. No invented work history, portfolio, price, availability, delivery promise or personal details. No raw alert goes to a remote model. Mark user edits as user-authored.
 5. **Handle updates.** Re-evaluate retained active requests after a preference change. Suppress ineligible recommendations. Keep first match time and user decisions. A material change invalidates an old generated draft. Preserve edited text for comparison and flag it for review. Never issue a duplicate new-match card.
 
+### Optional ChatGPT analysis for public pages
+
+After [explicit consent](SPECIFICATION.md#chatgpt-plus-opportunity-analysis--17-december-2026), the API can analyze eligible public page matches and offer a separate suggestion. The shared skill labels do not change the all-required filter. A strong fit requires at least one approved skill mentioned in the excerpt. Order by strong, possible, unassessed and weak, then by the existing points, time and UUID. Apply that order to pagination as well. Keep the original draft until the owner explicitly applies and saves a suggestion. Never transmit a raw notification or an existing draft.
+
 ## Tracking and privacy
 
 | Current state | Permitted next states |

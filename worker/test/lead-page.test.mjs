@@ -129,6 +129,12 @@ test("page worker handles independent schedules, drafts, replay, stop and login 
   const leads = await admin.query("select decision,draft_text from app.leads");
   assert.equal(leads.rowCount, 2);
   assert.ok(leads.rows.every(row => row.decision === "matched" && row.draft_text));
+  for (const [module, channel] of [["freelancer", "proposal"], ["facebook", "public_reply"]]) {
+    const result = await api.query("select * from app.lead_for_analysis($1,repeat('a',64),'{}',null)", [module]);
+    assert.equal(result.rowCount, 1);
+    assert.equal(result.rows[0].contact_instruction, channel);
+    assert.match(result.rows[0].excerpt, /website/);
+  }
   assert.equal(await pass(), false);
   async function due() {
     await admin.query("update app.discovery_runs set started_at=statement_timestamp()-interval '5 minutes'");
