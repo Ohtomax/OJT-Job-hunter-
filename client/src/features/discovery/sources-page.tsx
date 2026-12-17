@@ -9,7 +9,7 @@ import { modules, RunActivity, timeLabel, type Module, type Run } from "./automa
 
 type Source = {
   id: string; version: number; name: string; scope: string; module: Module; method: string;
-  simulated: boolean; enabled: boolean; health: string; coverage: string; reason: string | null;
+  search_url?: string; simulated: boolean; enabled: boolean; health: string; coverage: string; reason: string | null;
   interval_minutes: number | null; last_attempt_at: string | null; last_success_at: string | null;
   last_delivery_at: string | null; next_check_at: string | null;
 };
@@ -125,7 +125,14 @@ function SourceCard({ source, autoSendRules, refresh }: {
     {jobPage && source.reason === "provider_throttled" && source.health === "deferred" &&
       <p role="status">The platform rate-limited this search. The worker will retry automatically.</p>}
     {jobPage && <>
-      <p>Checks public listings without email alerts. Review qualifying matches in the <Link to="/portal">Portal queue</Link>.</p>
+      <p>Checks public listings without email alerts. In <Link to="/automation">Automation Center</Link>,
+        choose <strong>Visible on this Mac</strong> to see the next permitted scan in Chrome.</p>
+      {source.search_url && <div className="actions">
+        <a className="button" target="_blank" rel="noopener noreferrer" href={source.search_url}>Open public search</a>
+        <Link to="/job-search">AI assessment</Link>
+        <Link to="/portal">Portal queue</Link>
+      </div>}
+      {suspended && <p className="field-guidance">Opening the search yourself does not restart the scanner or share your browser session.</p>}
       {!source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
         onChange={event => setConfirmEnable(event.target.checked)} />
         I have permission from this platform to scan its public job pages.</label>}

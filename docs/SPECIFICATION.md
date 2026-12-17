@@ -286,3 +286,13 @@ Show recent observed titles and original links under each source, including role
 ### Scoped automatic job applications
 
 FR-04 retains separate search and delivery rights. For a Part-time search, POST /job-ai with sending enabled requires auto_apply containing channel email and daily_cap (1–5), an Auto-Send rule, live mailbox and selected evidence. Only new verified Philippine web development matches qualify. FR-10 and FR-18 remain manual on both unsupported portals. A confirmed email handoff alone can advance an automatic application to applied.
+
+### Visible job browser assistant
+
+Extend FR-04 and FR-18 for the two approved Philippine part-time job searches. In visible mode navigate the existing confined Chrome window through the fixed results page and up to eight canonical posting pages. Reuse the same pinned, bounded reader for those documents. No page scripts, new destinations, redirects, account data or form submission. A source suspension remains in force. A user can open the public search from Sources, independently of the scanner. Qualifying jobs retain the CV assessment and consented cover-letter workflow. Only supported, verified non-autosaving fields may be assisted. Leave uploads, declarations, sign-in and final submission to the candidate.
+
+#### Approved Chrome extension
+
+Use a local Manifest V3 popup with activeTab, scripting and session storage. No service worker, persistent scripts, host permissions, downloads or account access. On request, link an explicitly selected local /job-search document at 127.0.0.1 and retain only the tab and document identifiers for ten minutes. Read one supported visible public posting on a user click. Limit extraction to job ID, board, title, employer, location and description. Never inspect account data, private messages or other tabs. Reject ambiguous identities, sign-in walls, challenges and changed layouts.
+
+POST /job-ai/selected assesses one unverified, manually selected listing after explicit consent to share the displayed public content and selected active CV evidence. Recheck the active CV and evidence after generation. This path creates no observation, send intent, receipt or tracker entry. A reviewed draft is available for a matching job only. Fill one empty verified cover letter control on request when autosave is explicitly disabled. Otherwise provide manual copy. Never click Apply or submit, attach a file, check a declaration or bypass blocked automated scans.

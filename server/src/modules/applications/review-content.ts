@@ -5,7 +5,7 @@ import {
 import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
 import type { DraftPatch } from "./review-input.js";
-import type { ReviewContext, ReviewSource } from "./review-repository.js";
+import type { LetterContext, ReviewContext, ReviewSource } from "./review-repository.js";
 
 export const reviewCvRecord = z.object({
   skills: z.array(z.object({ name: z.string() })).default([]),
@@ -37,7 +37,7 @@ function validateSource(context: ReviewContext) {
   throw new HttpError(422, "source_unavailable", "Select a current source with verified application instructions.");
 }
 
-export function supportedStatements(context: ReviewContext, texts: (string | null)[]): boolean {
+export function supportedStatements(context: LetterContext, texts: (string | null)[]): boolean {
   const parsed = reviewCvRecord.safeParse(context.cv);
   const entries = parsed.success ? [...parsed.data.projects, ...parsed.data.experience] : [];
   const evidence = [

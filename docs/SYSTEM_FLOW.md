@@ -380,3 +380,7 @@ The owner enables the approved LinkedIn or JobStreet PH part-time search in Job 
 ### Automatic part-time application run
 
 Select the rule, evidence, time window and email limit once. Monitor verified new postings, assess, check supported answers and queue only explicit employer email applications. Recheck the running session before handoff. Stop prevents new handoffs. Keep pending receipts under reconciliation, and display blocked or skipped outcomes in the run summary.
+
+### One selected job
+
+The owner [links a workspace tab](LOCAL_WORKSPACE.md#selected-job-in-chrome), opens a public job and sends its visible details. The local panel displays the extracted text before sharing. The owner chooses CV evidence and authorizes one assessment. On success the panel displays findings and a letter. The owner may release the letter for the same job and explicitly copy or insert it. Changed job IDs, unavailable tabs, expired selections and revoked release prevent transfer. Unsupported forms remain manual. Clearing or leaving the workspace page discards the selection. This flow creates no tracker, dispatch or submission event.

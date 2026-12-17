@@ -5,6 +5,7 @@ import { httpsLink, type Workflow } from "../../api/applications.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { ChatgptControls } from "../../components/ui/chatgpt-controls.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
+import { SelectedJob } from "./selected-job.tsx";
 import { workflowLabel } from "../tracker/tracker-labels.ts";
 
 type Rule = { id: string; name: string; version: number; mode: string; min_match_score: number; daily_email_cap: number };
@@ -315,6 +316,7 @@ export function JobSearch() {
       <div className="actions"><Link className="button" to="/rules">Matching rules</Link>
         <Link className="button" to="/sources?module=jobs">Job sources</Link></div>
     </div>
+    {enabled && api.owner === "local" && <SelectedJob options={!running && data?.state !== "disconnected" ? options.data : undefined} />}
     <div className="automation-lists">
     <Panel title={running ? "Current search" : "Search setup"} icon="rules">
     <Feedback error={error ?? status.error ?? options.error} />

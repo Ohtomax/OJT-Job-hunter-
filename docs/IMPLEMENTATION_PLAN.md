@@ -123,3 +123,10 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 1. Extend the bounded job session and add channel eligibility checks.
 2. Bind queued drafts to live run consent and reuse dispatch admission, limits and receipts.
 3. Add dashboard and stop controls. Exercise the approval, manual portal and email regressions on isolated data.
+
+### Visible job browser assistant
+
+1. Bind visible job navigation to the same approved index, parsed IDs, cancellation and request limits as the scheduled worker. Add public navigation links and explain scanner status.
+2. Connect the existing job assessment and draft to visible assistance. Preserve manual fallback and keep unverified form adapters disabled.
+3. Exercise simulated board pages, malicious navigation, cancellation, unsupported fields, stale drafts and the dashboard and portal regressions without using personal sessions or sending applications.
+4. Add the approved local extension and a short-lived workspace link. Pass a bounded selected job to AI job search, reuse the evidence and assessment service, then require an explicit user action before inserting a letter for the same job. Test both sites using intercepted Chrome fixture pages with no network or submission.

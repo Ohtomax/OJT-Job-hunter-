@@ -10,6 +10,7 @@ import { registerSources, syncSourceCatalog } from "../dist/adapters/source-regi
 import { test } from "node:test";
 import { jobSearchPages, parseSourceCatalog } from "@ojt-job-hunter/server/source-catalog";
 import { createJobSearchAdapter, jobSearchCatalog } from "../dist/adapters/job-search-pages.js";
+import { openMacBrowser } from "../dist/adapters/mac-browser.js";
 import { normalizeDiscoveryBatch } from "../dist/adapters/discovery-feed.js";
 
 const controls = { mode: "background", attach() {} };
@@ -124,6 +125,7 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   assert.equal(await worker.schedule(), 0);
   const boards = await list();
   assert.equal(boards.length, 2);
+  assert.deepEqual(boards.map(row => row.search_url).sort(), jobSearchPages.map(board => board.index).sort());
   for (const board of boards) {
     const path = "/discovery/sources/" + board.id;
     const body = { expected_version: board.version, enabled: true };
@@ -154,4 +156,24 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   assert.deepEqual(applications, [{ cv_version_id: cv, match_score: 100 }]);
   const { rows: sends } = await admin.query("select id from app.dispatches where user_id=$1", [owner]);
   assert.deepEqual(sends, []);
+});
+
+test("visible Chrome visits admitted public details once and denies page-directed traffic", onMac, async () => {
+  const reads = [], visited = [];
+  const adapter = createJobSearchAdapter(policies[1], async (_, url) => {
+    reads.push(url.href);
+    if (reads.length === 1) return jobstreet(31) + jobstreet(32);
+    return detail + '<script>location.href="https://external.example.test/"</script><img src="/job/99">';
+  }, async mode => {
+    assert.equal(mode, "visible");
+    const session = await openMacBrowser(mode,process.env.OJT_FIXTURE_BROWSER);
+    session.browser.on("context", context => context.on("page", page => page.on("framenavigated", frame => {
+      if (frame === page.mainFrame()) visited.push(frame.url());
+    })));
+    return session;
+  });
+  const page = await adapter.fetchPage({},null,undefined,{ mode: "visible", attach() {} });
+  assert.equal(page.listings.length,2);
+  assert.deepEqual(reads,[jobSearchPages[1].index,"https://ph.jobstreet.com/job/31","https://ph.jobstreet.com/job/32"]);
+  assert.deepEqual(visited,reads);
 });

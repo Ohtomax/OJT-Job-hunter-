@@ -22,6 +22,8 @@ Start with the [development sequence and acceptance criteria](docs/TASKS.md#auto
 
 ### Automation Center
 
+For one public LinkedIn or JobStreet PH posting, [set up the local Chrome assistant](docs/LOCAL_WORKSPACE.md#selected-job-in-chrome). Choose which CV excerpts to share, review the proposed letter and submit the application yourself.
+
 Open **Dashboard → Automation Center** in the local web app to see active discovery workers, recent activity and each source's last check. Choose **Background** for headless Playwright scans or **Visible** to watch a separate browser window on your Mac. **Assisted** opens the Browser test board’s simulated application form on request. The IDE can stay closed as long as the launcher keeps running.
 
 The [controls](docs/SPECIFICATION.md#automation-center) distinguish pausing discovery from stopping a single run. Browser visibility applies to Playwright only. API reads, HTML parsing and notification intake appear in activity without opening windows.

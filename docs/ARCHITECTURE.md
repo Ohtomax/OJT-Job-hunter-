@@ -182,3 +182,9 @@ Use the local registered discovery worker, scoped browser slot, Playwright docum
 ### Automatic email run lifecycle
 
 One dedicated database connection holds a run-scoped advisory lock for an explicitly authorized part-time email session. The API records a draft-specific intent in the same transaction as the AI finding and dispatch job. The worker checks the lock owner, deadline, active CV, mailbox, rule, source revision, pause state and shared dispatch ledger during admission. Failure rolls back the reservation and returns the draft to review. Browser search, portal assistance and email submission remain separate capabilities.
+
+### Selected-tab job assistance
+
+The optional [local Chrome popup](LOCAL_WORKSPACE.md#selected-job-in-chrome) runs only on invocation. It uses the active tab grant for an individual posting and a previously linked loopback document. The popup pins tab and document IDs, checks the current URL again at each action and stores only the workspace IDs and expiry in extension session storage. Expired links are rejected and removed on the next open. There are no host grants, background listeners, content scripts or direct extension network calls.
+
+The local React panel accepts a single bounded posting event as untrusted input. The owner selects evidence and consents before the app calls `POST /api/v1/job-ai/selected`. The server validates the canonical job identity, active CV, chosen excerpts, discovery controls and provider availability. It reuses the assessment and letter validation pipeline, rechecks the profile after generation and returns a non-cacheable response. No database writes are made for this handoff. Only a separately released letter with a matching canonical URL and current expiry is exposed to the popup. The popup never receives the CV, account details or job history.

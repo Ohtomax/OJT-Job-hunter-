@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import type { Page } from "playwright-core";
 import { normalizePhrase } from "@ojt-job-hunter/domain";
 import { directJobLink, jobSearchPages, type SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
 import { renderPage } from "./browser-discovery.js";
@@ -102,7 +103,27 @@ function parsePosting(board: Board, card: Card, html: string) {
   };
 }
 
-export function createJobSearchAdapter(policy: SourcePolicy, read: SourceReader = createSourceReader()): DiscoveryAdapter {
+// Display the document already fetched by the confined reader. Only the main
+// frame can consume it, once. All other traffic stays on renderPage's deny path.
+async function showPosting(page: Page, url: URL, html: string, signal: AbortSignal) {
+  signal.throwIfAborted();
+  await page.route(url.href, route => {
+    const request = route.request();
+    if (signal.aborted || request.frame() !== page.mainFrame() || !request.isNavigationRequest()
+        || request.method() !== "GET" || request.url() !== url.href) return route.abort();
+    return route.fulfill({ status: 200, contentType: "text/html; charset=utf-8", body: html, headers: {
+      "Content-Security-Policy": "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox",
+      "Cache-Control": "no-store",
+    } });
+  }, { times: 1 });
+  await page.goto(url.href, { waitUntil: "domcontentloaded", timeout: 5_000 });
+  signal.throwIfAborted();
+  if (page.url() !== url.href) throw layoutError();
+}
+
+export function createJobSearchAdapter(policy: SourcePolicy, read: SourceReader = createSourceReader(),
+  launch: typeof openMacBrowser = mode => openMacBrowser(mode, process.env.OJT_DISCOVERY_BROWSER_PATH || undefined),
+): DiscoveryAdapter {
   const board = jobSearchPages.find(entry => entry.id === policy.id && entry.platform === policy.platform);
   if (!board || policy.simulated || policy.method !== "browser") throw layoutError();
   const index = new URL(board.index);
@@ -117,7 +138,7 @@ export function createJobSearchAdapter(policy: SourcePolicy, read: SourceReader 
       const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
       return renderPage(policy, {
         read, signal: stop, mode: browser.mode, onWindow: browser.attach,
-        launch: mode => openMacBrowser(mode, process.env.OJT_DISCOVERY_BROWSER_PATH || undefined),
+        launch,
       }, async page => {
         const cards = parseIndex(board, await page.content());
         const closed = new AbortController();
@@ -131,6 +152,7 @@ export function createJobSearchAdapter(policy: SourcePolicy, read: SourceReader 
           const html = await read([{ origin: url.origin, path: url.pathname }], url, "text/html", active);
           active.throwIfAborted();
           const listing = parsePosting(board, card, html);
+          if (browser.mode === "visible") await showPosting(page, url, html, active);
           if (listing) listings.push(listing);
         }
         return { listings, nextCursor: null };

@@ -101,3 +101,7 @@ Run fixture tests without external requests. Cover JSON, static HTML, rendered H
 ### Approved job search pages
 
 For the two PH web developer searches, use a document-only Playwright context with scripts disabled and parse bounded public markup. Allow a single fixed index per platform and up to eight canonical detail pages in a scan. Do not follow redirects, sign in, click application links, infer skill evidence from search terms or extract recruiter contact details. Use independent source history, pause and stop controls. A sign-in wall, challenge, permission failure or unrecognized page suspends the source for owner review. A recognized empty index is a successful zero-result scan. Retain the separate notification path.
+
+### Visible job searches and selected tabs
+
+Visible mode displays the approved index and up to eight admitted posting documents inside the existing isolated Playwright session. The main frame receives each description once from the bounded reader with scripts and form actions blocked. The mode adds no requests to the board. Source suspensions and cancellation still apply. The optional [Chrome popup](LOCAL_WORKSPACE.md#selected-job-in-chrome) acts only on explicit user requests and cannot change the scheduler, authorize a scan or submit an application.

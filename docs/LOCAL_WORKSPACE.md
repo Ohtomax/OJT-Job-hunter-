@@ -238,3 +238,18 @@ The reference PC was an Apple M5 with 16 GB RAM. Docker Desktop had 10 CPUs and 
 Each of three 10,000-row CSV and XLSX exports completed within 368 ms on the local fixture. The integration tests verified rejection at 10,001 rows and that the client discards an incomplete transfer. This run used synthetic and mocked providers.
 
 An existing hosted database is never read by the launcher. Import requires selecting a single profile and preserving its UUID, private object paths and dispatch evidence. The launcher rejects an existing profile database without a selected singleton.
+
+### Selected job in Chrome
+
+Use this optional assistant for **one public posting at a time** when you have permission to share its contents. The local workspace must be running with ChatGPT enabled. You need an active, ready CV for analysis. No new environment variables, board credentials or Gmail setup are required.
+
+1. Open `chrome://extensions` in Chrome. Turn on **Developer mode**, choose **Load unpacked**, and select the [job-assistant folder](../extensions/job-assistant) containing `manifest.json`. Pin **Job Hunter · Selected job**. Use **Reload** on this extension after updating its files.
+2. Open [AI job search](http://127.0.0.1:3000/job-search) on your configured local port, connect ChatGPT and keep that tab open. Click the extension and **Link this workspace for 10 minutes**. Relink after a page reload or expiry.
+3. From [Job sources](http://127.0.0.1:3000/sources?module=jobs) in another tab, choose **Open public search**. Open an individual LinkedIn `/jobs/view/…` or JobStreet PH `/job/…` posting. A list of search results or a login or challenge screen cannot be used.
+4. Click the extension and **Send public posting to workspace**. Return to AI job search. Check the extracted posting, select CV excerpts and approve sharing for one analysis. Choose **Analyze selected job**. If the layout is unsupported or the posting is closed, stop and use the portal yourself.
+5. Review the assessment and letter. Choose **Allow the linked extension** if you want it on the posting tab. On the same job click **Get approved letter**. **Copy letter** is the usual option. **Fill empty cover letter field** requires a single empty cover letter textarea on a form explicitly marked with autosave off and no other controls. No live form has been verified. Once inserted, the page can read that text.
+6. Handle uploads, questions, declarations and submission yourself. **Clear selected posting** before switching jobs. Use **Disconnect workspace** to remove the link. The local selection expires after ten minutes and disappears on reload. Clear the clipboard separately if you copied the letter.
+
+This assistant neither resumes suspended sources nor records an application. Scheduled scans have a separate window. Choose **Automation Center → Visible on this Mac** to see the next permitted scan. The window uses the approved public search and up to eight job descriptions with scripts disabled. It cannot see your tabs.
+
+For an isolated popup test, run `OJT_EXTENSION_FIXTURE=1 node --test client/test/job-extension.test.mjs` with Playwright's matching Chromium installed. The test loads the unpacked folder into a disposable test profile and intercepts both example tabs.

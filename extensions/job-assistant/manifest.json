@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Job Hunter · Selected job",
+  "description": "Bring one LinkedIn or JobStreet PH posting to your linked local Job Hunter workspace.",
+  "version": "1.0.0",
+  "minimum_chrome_version": "106",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "action": { "default_popup": "popup.html", "default_title": "Job Hunter assistant" },
+  "content_security_policy": {
+    "extension_pages": "default-src 'none'; script-src 'self'; style-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'"
+  }
+}

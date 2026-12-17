@@ -2,7 +2,7 @@ import { containsPhrase, normalizePhrase, postedRecipient, unsafeInstruction } f
 import { z } from "zod";
 import { suggestion } from "../applications/chatgpt-router.js";
 import { reviewStatements } from "../applications/review-content.js";
-import type { ReviewContext } from "../applications/review-repository.js";
+import type { LetterContext } from "../applications/review-repository.js";
 import { cvExcerpts, safeText, type SearchRun } from "./search-session.js";
 
 export const assessmentInstructions = [
@@ -39,7 +39,7 @@ export function eligible(run: SearchRun, posting: Posting) {
     && requirements.every(has) && !exclusions.some(has);
 }
 
-export function assessmentInput(context: ReviewContext, run: SearchRun, location: string | null) {
+export function assessmentInput(context: LetterContext, run: Pick<SearchRun, "evidence">, location: string | null) {
   const { source } = context;
   const text = source.title + " " + source.description;
   const approved = cvExcerpts(context.cv, context.full_name);
@@ -52,7 +52,7 @@ export function assessmentInput(context: ReviewContext, run: SearchRun, location
     cv_evidence: run.evidence.map((line, i) => ({ id: "cv-" + (i+1), text: line })) };
 }
 
-export function assess(raw: string, input: NonNullable<ReturnType<typeof assessmentInput>>, context: ReviewContext) {
+export function assess(raw: string, input: NonNullable<ReturnType<typeof assessmentInput>>, context: LetterContext) {
   let value: unknown;
   try { value = JSON.parse(raw); } catch { return; }
   const parsed = review.safeParse(value);

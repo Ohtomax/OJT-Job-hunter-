@@ -1,4 +1,5 @@
 import type { PoolClient } from "pg";
+import { jobSearchPages } from "../../integrations/source-catalog.js";
 
 export type Module = "jobs" | "freelancer" | "facebook";
 export type RunStatus = "running" | "deferred" | "completed" | "partial" | "failed" | "cancelled" | "stopping";
@@ -62,7 +63,10 @@ export function sourceProjection(row: SourceRow, restoreHold: boolean) {
     : status === "deferred" ? "deferred" : status === "failed" ? "error" : "ready";
   const coverage = row.simulated || status === "failed" ? "unverified" : status === "partial" ? "limited"
     : success && (row.method !== "alert" || row.last_delivery_at) ? "verified" : "unverified";
-  return { ...fields, version: Number(row.version), reason, health, coverage };
+  const search = row.module === "jobs" && row.method === "browser" && !row.simulated
+    ? jobSearchPages.find(board => board.platform === row.platform) : undefined;
+  return { ...fields, version: Number(row.version), reason, health, coverage,
+    ...(search && { search_url: search.index }) };
 }
 
 export async function listSources(db: PoolClient, scope: PageScope) {

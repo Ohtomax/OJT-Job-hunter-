@@ -25,6 +25,9 @@ export type ReviewContext = {
   rule_current: boolean; draft: ReviewDraft | null;
   baseline: Pick<ReviewDraft, "body_text" | "cover_letter_text" | "claim_citations"> | null;
 };
+export type LetterContext = Pick<ReviewContext, "cv" | "full_name" | "baseline" | "requires_distinct_vacancy"> & {
+  source: Omit<ReviewSource, "id" | "content_hash" | "version" | "listing_url" | "portal_url">;
+};
 export type Artifact = { object_key: string; byte_size: string; sha256: Buffer };
 
 export function assertReviewResult(result: string | undefined): void {

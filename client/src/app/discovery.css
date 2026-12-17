@@ -130,3 +130,9 @@
 @container (width < 42rem) {
   .lead-automation form { grid-template-columns: 1fr; }
 }
+
+.selected-job { margin: 0 0 1.25rem; overflow-wrap: anywhere; }
+.selected-job summary { cursor: pointer; font-weight: 650; }
+.selected-job[open] { display: grid; gap: .9rem; }
+.selected-job textarea { width: 100%; resize: vertical; }
+.selected-job > button { justify-self: start; }

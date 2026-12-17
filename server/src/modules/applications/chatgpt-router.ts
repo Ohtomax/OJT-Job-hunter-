@@ -8,7 +8,7 @@ import { createCandidateTransaction } from "../../integrations/candidate-transac
 import type { ChatgptPlan } from "../../integrations/chatgpt-plan.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
 import { reviewCvRecord, reviewStatements, supportedStatements } from "./review-content.js";
-import { readReviewContext, type ReviewContext } from "./review-repository.js";
+import { readReviewContext, type LetterContext, type ReviewContext } from "./review-repository.js";
 import { applicationId } from "./review-router.js";
 
 const selection = z.strictObject({ expected_version: z.int().positive(), selected_source_id: z.uuid() });
@@ -48,7 +48,7 @@ function previewInput(context: ReviewContext) {
   return { role, company, requirements, cv_evidence: cvEvidence };
 }
 
-export function suggestion(text: string, input: ReturnType<typeof previewInput>, context: ReviewContext) {
+export function suggestion(text: string, input: ReturnType<typeof previewInput>, context: LetterContext) {
   const invalid = new HttpError(502, "chatgpt_result_invalid", "ChatGPT did not return a usable suggestion. You can try again or edit the letter yourself.");
   let data: unknown;
   try { data = JSON.parse(text.trim().replace(/^```(?:json)?\s*|\s*```$/giu, "")); } catch { throw invalid; }
