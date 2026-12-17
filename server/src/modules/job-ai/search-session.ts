@@ -55,6 +55,8 @@ const instructions = [
   "Use [] for unstated fields. modes can contain remote, hybrid or onsite. Never include personal information or URLs.",
 ].join(" ");
 const invalid = () => new HttpError(422, "invalid_job_search", "Check the search settings, sharing permissions and selected evidence.");
+const invalidPreview = () => new HttpError(422, "invalid_job_search",
+  "ChatGPT returned invalid search criteria. Try a shorter description of your role and location.");
 const stale = () => new HttpError(409, "search_changed", "The rule, CV, selected alerts or connection changed. Review the search again.");
 const conflict = () => new HttpError(409, "search_busy", "Stop the current run or wait for the preview to finish.");
 const unique = (list: string[]) => [...new Set(list.map(singleLine))];
@@ -109,9 +111,9 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
       const raw = await plan!.generate(owner, instructions, { brief, engagement });
       if (generation !== epoch || !connected()) throw stale();
       let value: unknown;
-      try { value = JSON.parse(raw); } catch { throw invalid(); }
+      try { value = JSON.parse(raw); } catch { throw invalidPreview(); }
       const parsed = interpretation.safeParse(value);
-      if (!parsed.success) throw invalid();
+      if (!parsed.success) throw invalidPreview();
       const merged = (left: string[], right: string[]) => {
         const terms = unique([...left, ...right]);
         if (terms.length > 40 || !terms.every(safeText)) throw invalid();

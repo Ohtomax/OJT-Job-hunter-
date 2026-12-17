@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
+import { readOutput } from "../dist/integrations/chatgpt-response.js";
 import { createSearchSession, cvExcerpts } from "../dist/modules/job-ai/search-session.js";
 import { jobController } from "../dist/modules/job-ai/job-ai-router.js";
 
@@ -140,4 +141,33 @@ test("automatic part-time runs require one explicit capped email consent and wat
   assert.equal(closed, true);
   await controller.tick();
   assert.deepEqual(calls, ["analysis"]);
+});
+
+test("a failed preview retains no runnable search and a manual retry accepts a completed part-time response", async () => {
+  const { session, controller, input, settings, plan, result, calls } = setup();
+  const previous = await session.preview(input);
+  const request = { ...input, engagement: "part_time", brief: "Part-time backend developer" };
+  let attempts = 0;
+  plan.generate = async () => {
+    attempts++;
+    const event = { type: "response.completed", response: { status: "completed", output: [
+      { type: "message", role: "assistant", status: "completed", content: [
+        { type: "output_text", text: attempts === 2 ? "invalid private text" : JSON.stringify(result) },
+      ] },
+    ] } };
+    const payload = attempts === 1 ? "data: " + JSON.stringify({ type: "response.incomplete" }) : "data: " + JSON.stringify(event);
+    return (await readOutput(new Response(payload + "\r\r", { headers: { "Content-Type": "text/event-stream" } }))).text;
+  };
+  await assert.rejects(session.preview(request), /incomplete/i);
+  await assert.rejects(controller.start({ ...settings, preview: previous.id }), { code: "search_changed" });
+  assert.equal(attempts, 1);
+  await assert.rejects(session.preview(request), /ChatGPT.*search criteria/i);
+  assert.equal(attempts, 2);
+  assert.deepEqual(calls, []);
+  assert.ok(!session.active());
+  const preview = await session.preview(request);
+  assert.equal(preview.criteria.engagement, "part_time");
+  assert.deepEqual(preview.criteria.titles, ["Web Developer", "Frontend engineer"]);
+  assert.equal(attempts, 3);
+  assert.deepEqual(calls, []);
 });

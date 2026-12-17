@@ -52,8 +52,18 @@ test("job search keeps separate consents, exposes verified evidence and explains
   await page.getByRole("button", { name: "Preview search" }).click();
   assert.equal(writes.length, 0);
   await page.getByLabel(/Share this public brief/).check();
+  const interrupted = "The ChatGPT response was interrupted. Check your connection and try again.";
+  await page.route("**/api/v1/job-ai/preview", route => route.fulfill({
+    status: 502, json: { error: { code: "chatgpt_result_invalid", message: interrupted } },
+  }), { times: 1 });
+  await page.getByRole("button", { name: "Preview search" }).click();
+  await page.getByRole("alert").getByText(interrupted).waitFor();
+  assert.equal(await page.getByLabel("Describe the work").inputValue(), brief);
+  assert.equal(await page.getByRole("button", { name: "Start AI search" }).count(), 0);
+  assert.deepEqual(writes, []);
   await page.getByRole("button", { name: "Preview search" }).click();
   await page.getByText(/Web Developer · React Developer/).waitFor();
+  assert.equal(await page.getByText(interrupted).count(), 0);
   assert.deepEqual(writes[0], ["/job-ai/preview", "POST", { rule: rule.id, version: 1, cv, brief, engagement: "contract", consent: true }]);
   const start = page.getByRole("button", { name: "Start AI search" });
   assert.equal(await start.isEnabled(), false);

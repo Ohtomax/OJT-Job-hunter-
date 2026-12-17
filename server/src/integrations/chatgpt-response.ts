@@ -3,13 +3,22 @@ import { HttpError } from "../http/errors.js";
 type Failure = "timeout" | "network" | "interrupted" | "temporary" | "usage_unavailable"
   | "access_denied" | "request_rejected" | "model_unavailable" | "invalid_response" | "provider_error";
 
-// Preserve the existing HTTP contract for other callers. Only the local lead
-// controller uses the finer category. Never include provider text in an error.
+// Keep HTTP codes and lead retry categories stable. Only expose fixed messages.
+const invalidMessages = {
+  format: "ChatGPT returned an unexpected response format. Try again shortly.",
+  stream: "ChatGPT did not open an event stream. Try again shortly.",
+  incomplete: "ChatGPT marked its response incomplete. Try a shorter request.",
+  empty: "ChatGPT returned no text. Try rephrasing your request.",
+  refusal: "ChatGPT declined the request. Review the wording before trying again.",
+  limit: "The ChatGPT response exceeded the size limit. Try a shorter request.",
+};
+
 export class InferenceError extends HttpError {
-  constructor(readonly category: Failure) {
+  constructor(readonly category: Failure, detail: keyof typeof invalidMessages = "format") {
     const invalid = category === "invalid_response" || category === "interrupted";
     super(invalid ? 502 : 503, invalid ? "chatgpt_result_invalid" : "chatgpt_unavailable",
-      invalid ? "ChatGPT did not return a usable suggestion." : "ChatGPT is unavailable. Try again shortly.");
+      category === "interrupted" ? "The ChatGPT response was interrupted. Check your connection and try again."
+        : invalid ? invalidMessages[detail] : "ChatGPT is unavailable. Try again shortly.");
   }
 
   get retryable() {
@@ -42,36 +51,84 @@ export function providerError(status?: number, code?: unknown) {
   return new InferenceError("provider_error");
 }
 
+const textLimit = 12_000;
+const invalid = (detail: keyof typeof invalidMessages = "format") => new InferenceError("invalid_response", detail);
+function record(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === "object" && !Array.isArray(value);
+}
+
+// Prefer the completed assistant message over provisional deltas. Web tools and
+// their citations stay intact for the independent search validator.
+function completedOutput(response: unknown, deltas: string): { text: string; items: unknown } {
+  if (response !== undefined && !record(response)) throw invalid();
+  if (response?.error || response?.incomplete_details ||
+      (response?.status !== undefined && response.status !== "completed")) throw invalid("incomplete");
+  const items = response?.output;
+  if (items !== undefined && !Array.isArray(items)) throw invalid();
+  let text = "";
+  let hasMessage = false, hasSearch = false;
+  for (const item of items ?? []) {
+    if (!record(item) || typeof item.type !== "string") throw invalid();
+    if (item.type === "web_search_call") hasSearch = true;
+    if (item.type !== "message") continue;
+    if (item.role !== "assistant" || !Array.isArray(item.content)) throw invalid();
+    if (item.status !== undefined && item.status !== "completed") throw invalid("incomplete");
+    hasMessage = true;
+    for (const part of item.content) {
+      if (!record(part)) throw invalid();
+      if (part.type === "refusal") throw invalid("refusal");
+      if (part.type !== "output_text" || typeof part.text !== "string") throw invalid();
+      text += part.text;
+      if (text.length > textLimit) throw invalid("limit");
+    }
+  }
+  if (items === undefined) text = deltas;
+  if (!text.trim() && (hasMessage || !hasSearch)) throw invalid("empty");
+  return { text, items };
+}
+
 export async function readOutput(response: Response) {
-  if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) throw new InferenceError("invalid_response");
+  const mime = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
+  if (!response.body || mime !== "text/event-stream") throw invalid("stream");
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
+  let pending = "";
+  let lastWasCR = false;
+  let data: string[] = [];
   let output = "";
   let received = 0;
   try {
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) throw new InferenceError("interrupted");
-      buffer += chunk.value;
       received += chunk.value.length;
-      if (received > 512_000) throw new InferenceError("invalid_response");
-      let boundary = /\r?\n\r?\n/u.exec(buffer);
-      while (boundary) {
-        const frame = buffer.slice(0, boundary.index);
-        buffer = buffer.slice(boundary.index + boundary[0].length);
-        const data = frame.split(/\r?\n/u).filter(line => line.startsWith("data:")).map(line => line.slice(5).trimStart()).join("\n");
-        if (data) {
-          let event;
-          try { event = JSON.parse(data); } catch { throw new InferenceError("invalid_response"); }
-          if (!event || typeof event.type !== "string") throw new InferenceError("invalid_response");
-          if (event.type === "response.output_text.delta" && typeof event.delta === "string") output += event.delta;
-          if (event.type === "response.failed" || event.type === "error") {
-            throw providerError(undefined, event.response?.error?.code ?? event.error?.code ?? event.code);
-          }
-          if (event.type === "response.incomplete" || output.length > 12_000) throw new InferenceError("invalid_response");
-          if (event.type === "response.completed") return { text: output, items: event.response?.output as unknown };
+      if (received > 512_000) throw invalid("limit");
+      // A CR ends a line immediately. Swallow its optional LF even across chunks.
+      const value = lastWasCR && chunk.value.startsWith("\n") ? chunk.value.slice(1) : chunk.value;
+      lastWasCR = chunk.value.endsWith("\r");
+      const lines = value.split(/\r\n|[\r\n]/u);
+      lines[0] = pending + lines[0];
+      pending = lines.pop()!;
+      for (const line of lines) {
+        if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
+        if (line || !data.length) continue;
+        const payload = data.join("\n");
+        data = [];
+        if (!payload) continue;
+        if (payload === "[DONE]") throw new InferenceError("interrupted");
+        let event;
+        try { event = JSON.parse(payload); } catch { throw invalid(); }
+        if (!event || typeof event.type !== "string") throw invalid();
+        if (event.type === "response.failed" || event.type === "error") {
+          throw providerError(undefined, event.response?.error?.code ?? event.error?.code ?? event.code);
         }
-        boundary = /\r?\n\r?\n/u.exec(buffer);
+        if (event.type === "response.incomplete") throw invalid("incomplete");
+        if (event.type === "response.refusal.done" || event.type === "response.refusal.delta") throw invalid("refusal");
+        if (event.type === "response.output_text.delta") {
+          if (typeof event.delta !== "string") throw invalid();
+          output += event.delta;
+          if (output.length > textLimit) throw invalid("limit");
+        }
+        if (event.type === "response.completed") return completedOutput(event.response, output);
       }
     }
   } finally { void reader.cancel().catch(() => {}); }

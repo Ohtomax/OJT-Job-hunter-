@@ -233,3 +233,9 @@ Start with a failing acceptance case for the intended change. Then run the affec
 - [x] **JOB-BROWSER-02** Verify the selected-tab Chrome popup, local AI handoff, consent, matching IDs, expiry, safe field handling and manual fallback.
 
 **JOB-BROWSER-01 and JOB-BROWSER-02 evidence** — 67 selected tests passed without skips. Chrome fixtures verified bounded visible navigation, blocked requests, cancellation, both job layouts, conflicting job IDs, existing values and unsafe controls. An unpacked extension in a disposable Chrome for Testing profile transferred a synthetic posting between two tabs, required letter release, filled the isolated test control and rejected an expired draft. The API rejected tampered CV evidence, missing consent and CV changes during analysis. Verified 53 migrations on disposable PostgreSQL 17, both discovery SQL suites, TypeScript and the domain, server, worker and local client builds. No lint script is configured. Live layouts, provider responses and actual portal forms remain unverified. No applications were submitted. [Setup and manual fallback](LOCAL_WORKSPACE.md#selected-job-in-chrome).
+
+### ChatGPT preview recovery
+
+- [x] **JOB-AI-STREAM-01** Verify [response handling](SPECIFICATION.md#chatgpt-response-handling-for-job-previews) and safe preview errors with synthetic streams and cross-module regression tests.
+
+**JOB-AI-STREAM-01 evidence** — Five failing regression cases passed after the fix. All 56 selected tests passed without skips, including browser recovery, interrupted and malformed streams, final text extraction, citations, lead analysis, previews and application safeguards. Verified TypeScript, domain, server, worker and local client builds, 53 migrations and both discovery SQL suites on disposable PostgreSQL 17. No lint script is configured. Synthetic responses verify the parser changes. The original live failure remains unconfirmed.

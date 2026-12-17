@@ -130,3 +130,9 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 2. Connect the existing job assessment and draft to visible assistance. Preserve manual fallback and keep unverified form adapters disabled.
 3. Exercise simulated board pages, malicious navigation, cancellation, unsupported fields, stale drafts and the dashboard and portal regressions without using personal sessions or sending applications.
 4. Add the approved local extension and a short-lived workspace link. Pass a bounded selected job to AI job search, reuse the evidence and assessment service, then require an explicit user action before inserting a letter for the same job. Test both sites using intercepted Chrome fixture pages with no network or submission.
+
+### ChatGPT preview recovery
+
+1. Reproduce missing deltas and CR framing in synthetic streams and exercise them through a part-time job preview.
+2. Handle complete assistant text and event boundaries in the shared reader. Retain existing limits, validation and web citations. Distinguish stream failure from invalid search criteria in the existing error display.
+3. Verify incomplete and malformed responses, single-attempt behavior, job previews, drafts, web searches and lead analysis using isolated fixtures. Do not send live requests.
