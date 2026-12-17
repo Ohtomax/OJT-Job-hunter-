@@ -23,12 +23,14 @@ const failures: Record<string, string> = {
   evidence_changed: "A posting or application changed. Check the latest version in Tracker.",
   missing_citations: "The search returned no usable posting links. Coverage is unconfirmed.",
   search_unavailable: "Web search was unavailable for this connection. Configured board scans run separately.",
-  provider_unavailable: "The run stopped unexpectedly. Check the connection and review your applications.",
+  local_database: "The local database check failed. Check workspace health and review Tracker before restarting.",
+  unexpected_failure: "The run stopped for an unknown reason. Review Tracker before restarting.",
 };
 type Hit = { url: string; title: string; application?: string };
 type Recent = { id: string; title: string; company: string; match_score: number; workflow: Workflow;
   hold_reason: string | null; applied_at: string | null; fit: "recommend" | "review" };
 type SearchStatus = { state: keyof typeof labels; failure?: string; active?: string; searched: number; analyzed: number; selectedAlerts: number;
+  failed_operation?: "search" | "analyze"; failure_message?: string;
   deliveries?: { submitted: number; uncertain: number; pending: number; held: number };
   searchLimit: number; limit: number; next: string | null; results: { hits: Hit[]; checked: string | null;
     automatic?: { until: string; cap: number; reasons: Record<string, number> };
@@ -183,7 +185,10 @@ function RunSummary({ data }: { data: SearchStatus }) {
       <span className="health" data-state={state === "failed" ? "error" : state}>{labels[state]}</span>
       {state === "running" && data.active && (data.active === "search" ? "Searching the web" : "Checking verified matches")}
     </div>
-    {data.failure && <p className="sync-warning">{failures[data.failure] ?? failures.provider_unavailable}</p>}
+    {data.failure && <p role="alert" className="sync-warning">
+      {data.failed_operation && <strong>{data.failed_operation === "search" ? "Web search stopped. " : "Job analysis stopped. "}</strong>}
+      {data.failure_message ?? failures[data.failure] ?? failures.unexpected_failure}
+    </p>}
     {results.automatic && <>
       <h3>Auto-apply by email</h3>
       <p>Daily limit {results.automatic.cap} · {data.analyzed} of {data.limit} analyses used

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
-import { readOutput } from "../dist/integrations/chatgpt-response.js";
+import { providerError, readOutput } from "../dist/integrations/chatgpt-response.js";
 import { createSearchSession, cvExcerpts } from "../dist/modules/job-ai/search-session.js";
 import { jobController } from "../dist/modules/job-ai/job-ai-router.js";
+import { createJobHandler } from "../dist/modules/job-ai/job-handler.js";
+import { searchWeb } from "../dist/modules/job-ai/web-search.js";
 
 function setup() {
   const rule = { id: randomUUID(), version: 1, name: "Private label", mode: "approval_queue", target_titles: ["Web Developer"],
@@ -170,4 +172,53 @@ test("a failed preview retains no runnable search and a manual retry accepts a c
   assert.deepEqual(preview.criteria.titles, ["Web Developer", "Frontend engineer"]);
   assert.equal(attempts, 3);
   assert.deepEqual(calls, []);
+});
+
+test("web search preserves safe ChatGPT diagnostics, stops once and clears on a fresh start", async () => {
+  const { session, controller, input, settings, handler } = setup();
+  const start = async () => controller.start({ ...settings, preview: (await session.preview(input)).id });
+  const responses = [
+    [() => readOutput(new Response(null)), /empty response/],
+    [() => readOutput(new Response("private detail", { headers: { "Content-Type": "text/html" } })), /HTML/],
+    [() => { throw providerError(403); }, /denied/i],
+    [() => { throw providerError(400); }, /rejected/i],
+    [() => { throw providerError(408); }, /timed out/i],
+  ];
+  for (const [search, reason] of responses) {
+    handler.search = run => searchWeb({ search }, "owner", run.criteria);
+    const fresh = await start();
+    assert.equal(fresh.failure, undefined);
+    assert.equal(fresh.failure_message, undefined);
+    assert.equal(fresh.failed_operation, undefined);
+    await controller.tick();
+    await controller.tick();
+    const status = controller.status();
+    assert.equal(status.state, "failed");
+    assert.equal(status.searched, 1);
+    assert.equal(status.analyzed, 0);
+    assert.equal(status.failed_operation, "search");
+    assert.match(status.failure_message, reason);
+    assert.doesNotMatch(JSON.stringify(status), /private detail/);
+  }
+});
+
+test("database failures during matching stay separate from provider and unknown failures", async () => {
+  const { session, controller, input, settings, handler } = setup();
+  const pool = { connect: async () => { throw new Error("private database connection"); } };
+  const plan = { search: async () => ({ text: "NO_MATCHES", items: [
+    { type: "web_search_call", status: "completed", action: { type: "search" } },
+  ] }) };
+  handler.search = createJobHandler(pool, "owner", plan, []).search;
+  await controller.start({ ...settings, preview: (await session.preview(input)).id });
+  await controller.tick();
+  assert.equal(controller.status().failure, "local_database");
+  assert.doesNotMatch(JSON.stringify(controller.status()), /private database/);
+  handler.search = async () => {};
+  handler.analyze = async () => { throw new Error("private details"); };
+  await controller.start({ ...settings, preview: (await session.preview(input)).id });
+  await controller.tick();
+  await controller.tick();
+  assert.equal(controller.status().failed_operation, "analyze");
+  assert.equal(controller.status().failure, "unexpected_failure");
+  assert.doesNotMatch(JSON.stringify(controller.status()), /private details/);
 });

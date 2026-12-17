@@ -243,3 +243,7 @@ Start with a failing acceptance case for the intended change. Then run the affec
 - [x] **JOB-AI-STREAM-02** Verify the [response formats](SPECIFICATION.md#chatgpt-response-formats), request header, shared safeguards and safe errors in isolated tests.
 
 **JOB-AI-STREAM-02 evidence** — Four failing cases passed after the fix. All 59 selected tests passed without skips. A browser check exercised an empty response and manual recovery through a completed JSON preview. TypeScript, domain, server, worker and local client builds, 53 migrations and both discovery SQL suites passed on isolated fixtures. No lint script is configured. No live ChatGPT request or delivery was made. The original response type remains unknown.
+
+- [x] **JOB-AI-RUN-01** Verify [stopped AI job runs](SPECIFICATION.md#stopped-ai-job-runs) preserve the operation and safe reason for failure without retrying.
+
+**JOB-AI-RUN-01 evidence** — Both failing cases passed after implementation. All 61 selected tests passed without skips, including simulated response failures, a failed database connection, privacy, single-attempt behavior, clearing on restart and browser messages. Verified TypeScript and all workspace builds, 53 migrations and both discovery SQL suites on isolated PostgreSQL 17. No lint script is configured. The previous run discarded its precise error. No live ChatGPT search or delivery was attempted.

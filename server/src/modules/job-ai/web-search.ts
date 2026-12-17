@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
+import { InferenceError } from "../../integrations/chatgpt-response.js";
 import type { ChatgptPlan } from "../../integrations/chatgpt-plan.js";
 import { safeText, type AlertTarget, type SearchCriteria, type SearchRun } from "./search-session.js";
 
@@ -70,7 +71,7 @@ export async function searchWeb(plan: Pick<ChatgptPlan, "search">, owner: string
     return citedJobs(await plan.search(owner, instructions + guidance, { engagement, titles, requirements, exclusions, locations, modes,
       ...(employers.length && { employers }) }));
   } catch (error) {
-    if (error instanceof HttpError && error.code !== "chatgpt_unavailable") throw error;
+    if (error instanceof InferenceError || (error instanceof HttpError && error.code !== "chatgpt_unavailable")) throw error;
     throw new HttpError(503, "search_unavailable", "Web search unavailable for this connection.");
   }
 }

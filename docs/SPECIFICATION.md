@@ -306,3 +306,7 @@ Show distinct safe messages for interruption, incomplete output, invalid format,
 ### ChatGPT response formats
 
 Ask for event streams explicitly on Responses requests only. Accept bounded event streams even with missing, plain text, binary or JSON metadata when the body has event framing. For a single JSON response require a completed Responses object with an output array or a completed event wrapping that object. Preserve the same output validation, citations, deadlines and size caps. Reject partial, failed, ambiguous and unsupported bodies. Distinguish empty responses, malformed JSON, HTML and unsupported types using fixed messages. Never display or log provider bodies, header values or private input. Do not retry or switch providers automatically.
+
+### Stopped AI job runs
+
+For a failed run, GET /job-ai retains the failed operation (search or analyze) and a safe failure code. A ChatGPT failure can include a fixed diagnostic distinguishing response format, interruption, timeout, connection, model, access or request problems. Distinguish local database checks from external requests. Never include provider payloads, exception text, database details or candidate data in diagnostics. Preserve counters and previously confirmed results. Clear diagnostics on the next successful start. No automatic retry, change to delivery rights or new storage.

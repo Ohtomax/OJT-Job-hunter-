@@ -103,6 +103,9 @@ export function createJobHandler(pool: Pick<Pool,"connect">, owner: string, plan
         if (!check.rowCount) throw changed();
         if (run.targets?.length && !currentTargets(run.targets, await alertTargets(db, run.targets.map(row => row.id)))) throw changed();
         return reconcileHits(db,run,mergeHits(results.hits,page.hits),licenses);
+      }).catch(error => {
+        if (error instanceof HttpError) throw error;
+        throw new HttpError(503, "local_database", "Local matching failed.");
       });
       if (valid()) results = { hits, partial: page.partial, checked: new Date().toISOString() };
     },

@@ -1,4 +1,6 @@
 import type { Router } from "express";
+import pg from "pg";
+import { InferenceError } from "../../integrations/chatgpt-response.js";
 import { deadline } from "./auto-apply.js";
 import { HttpError } from "../../http/errors.js";
 import type { createSearchSession, SearchRun } from "./search-session.js";
@@ -19,12 +21,12 @@ export function jobController(session: Session, handler: Handler) {
   let next = 0, searched = 0, analyzed = 0, limit = 0, searchLimit = 0, selectedAlerts = 0;
   let active: Operation | undefined;
   let timer: NodeJS.Timeout | undefined;
-  let failure: string | undefined;
+  let failure: { failure: string; failed_operation: Operation; failure_message?: string } | undefined;
   let closing: Promise<void> | undefined;
   session.onStop(() => { closing = handler.release?.(); });
   const status = () => {
     const state = session.status();
-    return { state, searched, analyzed, searchLimit, limit, failure, active, selectedAlerts,
+    return { state, searched, analyzed, searchLimit, limit, ...failure, active, selectedAlerts,
       next: state === "running" && searched < searchLimit && active !== "search" ? new Date(next) : null,
       results: handler.results() };
   };
@@ -85,8 +87,12 @@ export function jobController(session: Session, handler: Handler) {
       } else if (code === "discovery_paused" && !run.auto_apply) {
         session.pause({ paused: true });
       } else {
-        failure = ["chatgpt_usage_limit", "chatgpt_disconnected", "search_changed", "missing_citations",
-          "search_unavailable", "evidence_changed"].includes(code) ? code : "provider_unavailable";
+        const known = ["chatgpt_usage_limit", "chatgpt_disconnected", "search_changed", "missing_citations",
+          "search_unavailable", "evidence_changed", "local_database"].includes(code);
+        failure = error instanceof InferenceError
+          ? { failed_operation: operation, failure: "chatgpt_" + error.category, failure_message: error.runMessage }
+          : { failed_operation: operation, failure: known ? code
+            : error instanceof pg.DatabaseError ? "local_database" : "unexpected_failure" };
         stop("failed");
       }
     } finally {

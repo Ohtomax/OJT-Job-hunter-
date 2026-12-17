@@ -142,3 +142,9 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 1. Reproduce missing or mismatched response headers and empty bodies in isolated tests.
 2. Set the response media preference and reuse the bounded reader and completion validator across accepted formats.
 3. Exercise job previews, error redaction, quota handling and shared callers. Restart the idle workspace in test mode after verification.
+
+### Stopped AI job runs
+
+1. Reproduce the loss of response and database errors in a running search.
+2. Carry typed ChatGPT failures through web search. Identify local database failures separately and show the operation and safe reason in the existing run summary.
+3. Verify privacy, restart, stale results, limits, no retries and browser recovery in isolated tests. Restart the local workspace when idle after verification.

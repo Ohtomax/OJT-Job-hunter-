@@ -16,12 +16,27 @@ const invalidMessages = {
   limit: "The ChatGPT response exceeded the size limit. Try a shorter request.",
 };
 
+const runMessages = {
+  timeout: "The ChatGPT request timed out. Try a new run when the connection is stable.",
+  network: "The connection to ChatGPT failed. Check your network before starting a new run.",
+  interrupted: "The ChatGPT response was interrupted. Check your connection and try again.",
+  temporary: "ChatGPT is temporarily unavailable. Try again later.",
+  usage_unavailable: "ChatGPT could not check your plan usage. Try again later.",
+  access_denied: "ChatGPT denied access. Check the feature permissions for your account.",
+  request_rejected: "ChatGPT rejected this request. Check whether your model supports the requested feature.",
+  model_unavailable: "No available ChatGPT model was found. Check your account’s available models.",
+  provider_error: "ChatGPT reported an error. Try again later.",
+} satisfies Record<Exclude<Failure, "invalid_response">, string>;
+
 export class InferenceError extends HttpError {
+  readonly runMessage: string;
+
   constructor(readonly category: Failure, detail: keyof typeof invalidMessages = "format") {
     const invalid = category === "invalid_response" || category === "interrupted";
     super(invalid ? 502 : 503, invalid ? "chatgpt_result_invalid" : "chatgpt_unavailable",
-      category === "interrupted" ? "The ChatGPT response was interrupted. Check your connection and try again."
+      category === "interrupted" ? runMessages.interrupted
         : invalid ? invalidMessages[detail] : "ChatGPT is unavailable. Try again shortly.");
+    this.runMessage = category === "invalid_response" ? invalidMessages[detail] : runMessages[category];
   }
 
   get retryable() {

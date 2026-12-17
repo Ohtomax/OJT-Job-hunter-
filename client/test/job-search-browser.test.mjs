@@ -17,7 +17,7 @@ test("job search keeps separate consents, exposes verified evidence and explains
     { title: "React contracting", url: "https://job-boards.greenhouse.io/board/jobs/123", application: id },
     { title: "Another employer", url: "https://job-boards.greenhouse.io/other/jobs/123" },
   ] };
-  let state = "ready", failure;
+  let state = "ready", failure, failure_message, failed_operation;
   const writes = [];
   const { page } = await startBrowserFixture(context, ({ request, path, reply }) => {
     if (request.method() !== "GET") writes.push([path, request.method(), request.postDataJSON()]);
@@ -30,7 +30,7 @@ test("job search keeps separate consents, exposes verified evidence and explains
       if (request.method() === "POST") state = "running";
       if (request.method() === "PATCH") state = request.postDataJSON().paused ? "paused" : "running";
       if (request.method() === "DELETE") state = "stopped";
-      return reply({ state, searchLimit: state === "ready" ? 0 : 3, searched: 1, analyzed: 1, limit: 10, failure,
+      return reply({ state, searchLimit: state === "ready" ? 0 : 3, searched: 1, analyzed: 1, limit: 10, failure, failure_message, failed_operation,
         results: state === "ready" ? blank : results });
     }
     if (path === "/profile") return reply({ user_id: "local", time_zone: "Asia/Manila" });
@@ -103,6 +103,17 @@ test("job search keeps separate consents, exposes verified evidence and explains
   await page.goto("/job-search");
   await page.getByText(/Web search was unavailable/).waitFor();
   await page.getByText(/Last successful search/).waitFor();
+  failed_operation = "search";
+  failure = "chatgpt_invalid_response";
+  failure_message = "ChatGPT returned an empty response. Try again shortly.";
+  await page.goto("/job-search");
+  await page.getByRole("alert").filter({ hasText: /Web search stopped.*empty response/ }).waitFor();
+  failure = "local_database";
+  failure_message = undefined;
+  failed_operation = "analyze";
+  await page.goto("/job-search");
+  await page.getByRole("alert").filter({ hasText: /Job analysis stopped.*local database/ }).waitFor();
+  await fits();
   assert.equal(writes.length, 5);
 });
 
