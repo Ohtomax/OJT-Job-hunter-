@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { z } from "zod";
 import { HttpError } from "../http/errors.js";
+import { InferenceError, inferenceSignal, providerError, readOutput, requestError } from "./chatgpt-response.js";
 
 const issuer = "https://auth.openai.com";
 const resource = "https://api.openai.com/v1";
@@ -15,7 +16,6 @@ const jwks = createRemoteJWKSet(new URL("/.well-known/jwks.json", issuer));
 const random = () => randomBytes(32).toString("base64url");
 const unavailable = () => new HttpError(503, "chatgpt_unavailable", "ChatGPT is unavailable. Try again shortly or edit the letter yourself.");
 const disconnected = () => new HttpError(409, "chatgpt_disconnected", "Connect your ChatGPT account to generate a draft.");
-const invalidResult = () => new HttpError(502, "chatgpt_result_invalid", "ChatGPT did not return a usable suggestion. You can try again or edit the letter yourself.");
 
 async function installationId(): Promise<string> {
   const directory = join(homedir(), ".ojt-job-hunter");
@@ -42,38 +42,6 @@ const grant = z.object({
   expires_in: z.number().positive(), token_type: z.string().toLowerCase().pipe(z.literal("bearer")),
 });
 const models = z.object({ models: z.array(z.object({ slug: z.string().min(1), visibility: z.string().optional() })) });
-
-async function readOutput(response: Response) {
-  if (!response.body || !response.headers.get("content-type")?.startsWith("text/event-stream")) throw invalidResult();
-  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
-  let buffer = "";
-  let output = "";
-  let received = 0;
-  try {
-    while (true) {
-      const chunk = await reader.read();
-      if (chunk.done) throw invalidResult();
-      buffer += chunk.value;
-      received += chunk.value.length;
-      if (received > 512_000) throw invalidResult();
-      let boundary = /\r?\n\r?\n/u.exec(buffer);
-      while (boundary) {
-        const frame = buffer.slice(0, boundary.index);
-        buffer = buffer.slice(boundary.index + boundary[0].length);
-        const data = frame.split(/\r?\n/u).filter(line => line.startsWith("data:")).map(line => line.slice(5).trimStart()).join("\n");
-        if (data) {
-          let event;
-          try { event = JSON.parse(data); } catch { throw invalidResult(); }
-          if (!event || typeof event.type !== "string") throw invalidResult();
-          if (event.type === "response.output_text.delta" && typeof event.delta === "string") output += event.delta;
-          if (output.length > 12_000 || ["response.failed", "response.incomplete", "error"].includes(event.type)) throw invalidResult();
-          if (event.type === "response.completed") return { text: output, items: event.response?.output as unknown };
-        }
-        boundary = /\r?\n\r?\n/u.exec(buffer);
-      }
-    }
-  } finally { void reader.cancel().catch(() => {}); }
-}
 
 export function createChatgptPlan({ request = fetch, hostId = installationId, identify = verifyIdentity } = {}) {
   type Pending = { cancel: () => void };
@@ -181,14 +149,14 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
     }
   }
 
-  async function respond(owner: string, instructions: string, input: unknown, web = false) {
+  async function respond(owner: string, instructions: string, input: unknown, mode?: "web" | "lead_analysis") {
     const session = sessionFor(owner);
     if (!session) throw disconnected();
     if (generating.has(owner)) throw new HttpError(409, "chatgpt_generation_pending", "Wait for the current ChatGPT suggestion to finish.");
+    const signal = inferenceSignal(mode);
     generating.add(owner);
     try {
       const headers = { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" };
-      const signal = AbortSignal.timeout(45_000);
       async function checked(path: string, init: RequestInit = {}) {
         if (sessions.get(owner) !== session) throw disconnected();
         const response = await request(`${resource}${path}`, { ...init, headers, signal, redirect: "error" });
@@ -196,32 +164,32 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
           if (sessions.get(owner) === session) sessions.delete(owner);
           throw disconnected();
         }
-        if (response.status === 429) throw new HttpError(429, "chatgpt_usage_limit", "Your ChatGPT plan is temporarily rate or usage limited.");
-        if (!response.ok) throw unavailable();
+        if (!response.ok) throw providerError(response.status);
         return response;
       }
       if (!session.model) {
-        const catalog = models.parse(await (await checked("/models")).json());
-        session.model = catalog.models.find(model => model.visibility === "list")?.slug;
+        const catalog = models.safeParse(await (await checked("/models")).json());
+        if (!catalog.success) throw new InferenceError("model_unavailable");
+        session.model = catalog.data.models.find(model => model.visibility === "list")?.slug;
       }
-      if (!session.model) throw unavailable();
+      if (!session.model) throw new InferenceError("model_unavailable");
       const response = await checked("/responses", { method: "POST", body: JSON.stringify({ model: session.model,
         store: false, stream: true, instructions, input: [{ role: "user", content: JSON.stringify(input) }],
-        ...(web ? { tool_choice: "required", tools: [{ type: "web_search", filters: {
+        ...(mode === "web" ? { tool_choice: "required", tools: [{ type: "web_search", filters: {
           allowed_domains: ["jobs.lever.co", "job-boards.greenhouse.io", "boards.greenhouse.io"],
         } }] } : {}),
       }) });
       return await readOutput(response);
     } catch (error) {
-      throw error instanceof HttpError ? error : unavailable();
+      throw requestError(error, signal);
     } finally { generating.delete(owner); }
   }
 
-  async function generate(owner: string, instructions: string, input: unknown) {
-    return (await respond(owner, instructions, input)).text;
+  async function generate(owner: string, instructions: string, input: unknown, mode?: "lead_analysis") {
+    return (await respond(owner, instructions, input, mode)).text;
   }
   async function search(owner: string, instructions: string, input: unknown) {
-    return respond(owner, instructions, input, true);
+    return respond(owner, instructions, input, "web");
   }
   return { connect, disconnect, generate, search, connected: (owner: string) => !!sessionFor(owner),
     connecting: (owner: string) => pending.has(owner) };

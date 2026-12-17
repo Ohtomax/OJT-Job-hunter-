@@ -87,3 +87,35 @@ test("Facebook analysis handles disabled setup, separate opt-in and usage limits
   await page.getByText("ChatGPT usage limit reached").waitFor();
   assert.deepEqual(writes, ["/lead-ai/facebook"]);
 });
+
+test("Freelancer shows the failure, retry cost and a working stop button on mobile", browserOptions, async context => {
+  let state = "unavailable";
+  const writes = [];
+  const { page } = await startBrowserFixture(context, ({ request, path, reply }) => {
+    if (path === "/chatgpt/connection") return reply({ enabled: true, connected: true, connecting: false });
+    if (path === "/leads") return reply({ items: [], next_cursor: null });
+    if (path === "/lead-ai/freelancer") {
+      if (request.method() !== "GET") writes.push(request.method());
+      if (request.method() === "POST") state = "retrying";
+      if (request.method() === "DELETE") state = "stopped";
+      return reply({ state, failure: state === "stopped" ? undefined : "timeout",
+        completed: 1, attempted: 2, skipped: 0, limit: 10 });
+    }
+    return reply({}, 404);
+  }, undefined, { local: true });
+  await page.setViewportSize({ width: 375, height: 810 });
+  await page.goto("/freelancer");
+  const summary = page.locator(".lead-automation summary");
+  await summary.getByText("ChatGPT request timed out").waitFor();
+  await summary.click();
+  await page.getByText(/more than two minutes/).waitFor();
+  await page.getByText(/Each retry counts/).waitFor();
+  await page.getByLabel(/I authorize/).check();
+  await page.getByRole("button", { name: "Start automatic analysis" }).click();
+  await page.getByText(/One retry is scheduled/).waitFor();
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
+  await page.getByRole("button", { name: "Stop analysis" }).click();
+  await summary.getByText("Stopped", { exact: true }).waitFor();
+  assert.match(await summary.innerText(), /1 analyzed/);
+  assert.deepEqual(writes, ["POST", "DELETE"]);
+});

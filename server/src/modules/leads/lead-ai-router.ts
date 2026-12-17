@@ -4,13 +4,18 @@ import type { Pool } from "pg";
 import { HttpError } from "../../http/errors.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
 import type { ChatgptPlan } from "../../integrations/chatgpt-plan.js";
+import { InferenceError } from "../../integrations/chatgpt-response.js";
 import { leadModules, type LeadModule } from "./lead-input.js";
 import { analysisConsent, analysisInstructions, minimizedEvidence, validateAnalysis, type Candidate } from "./lead-analysis.js";
 
 type Reason = "stopped" | "request_cap" | "usage_limit" | "disconnected" | "unavailable" | "review_needed";
+type LocalFailure = "read_failed" | "save_failed" | "analysis_failed";
+type Failure = InferenceError["category"] | LocalFailure;
 type Batch = {
   limit: number; attempted: number; completed: number; skipped: string[]; skills: string[]; digest: string;
   reason?: Reason;
+  failure?: Failure;
+  retry?: Pick<Candidate, "id" | "version"> & { failure: InferenceError["category"] };
 };
 
 // One local API process holds the plan connection. Consent expires with it.
@@ -23,10 +28,12 @@ export function createLeadAnalysis(pool: Pick<Pool, "connect">, workspace: strin
   let active: LeadModule | undefined;
   let last: LeadModule | undefined;
 
-  function stop(module: LeadModule, reason: Reason = "stopped") {
+  function stop(module: LeadModule, reason: Reason = "stopped", failure?: Failure) {
     const batch = batches.get(module);
     if (!batch || batch.reason) return;
     batch.reason = reason;
+    batch.retry = undefined;
+    batch.failure = failure;
     batch.skills = [];
     if (![...batches.values()].some(value => !value.reason)) {
       clearTimeout(timer);
@@ -47,8 +54,11 @@ export function createLeadAnalysis(pool: Pick<Pool, "connect">, workspace: strin
   function status(module: LeadModule) {
     const batch = batches.get(module);
     const state = restoreHold ? "restore_hold" : !plan ? "disabled" : !connected() ? "disconnected"
-      : !batch || batch.reason === "disconnected" ? "ready" : batch.reason ?? (active === module ? "analyzing" : "watching");
-    return { state, limit: batch?.limit ?? 0, attempted: batch?.attempted ?? 0,
+      : !batch || batch.reason === "disconnected" ? "ready"
+      : batch.reason ?? (active === module ? "analyzing" : batch.retry ? "retrying" : "watching");
+    const failure = state === "retrying" ? batch?.retry?.failure : state === "unavailable" ? batch?.failure : undefined;
+    return { state, ...(failure && { failure }),
+      limit: batch?.limit ?? 0, attempted: batch?.attempted ?? 0,
       completed: batch?.completed ?? 0, skipped: batch?.skipped.length ?? 0 };
   }
 
@@ -70,40 +80,59 @@ export function createLeadAnalysis(pool: Pick<Pool, "connect">, workspace: strin
     last = active = module;
     const current = () => batches.get(module) === batch && !batch.reason && connected();
     let delay = 15_000;
+    const retry = batch.retry;
+    let target: Pick<Candidate, "id" | "version"> | undefined;
+    let stage: LocalFailure = "read_failed";
     try {
-      const candidate = await transaction(owner, async db => (await db.query<Candidate>(
-        "select * from app.lead_for_analysis($1,$2,$3,null)", [module, batch.digest, batch.skipped])).rows[0]);
-      if (!candidate || !current()) return;
-      const evidence = minimizedEvidence(candidate, batch.skills);
+      const lead = await transaction(owner, async db => (await db.query<Candidate>(
+        "select * from app.lead_for_analysis($1,$2,$3,$4)", [module, batch.digest, batch.skipped, retry?.id ?? null])).rows[0]);
+      if (!current()) return;
+      if (retry && (!lead || lead.id !== retry.id || lead.version !== retry.version)) {
+        batch.retry = undefined;
+        batch.skipped.push(retry.id);
+        return;
+      }
+      if (!lead) return;
+      stage = "analysis_failed";
+      const evidence = minimizedEvidence(lead, batch.skills);
       delay = 5_000;
       if (!evidence) {
-        batch.skipped.push(candidate.id);
+        batch.retry = undefined;
+        batch.skipped.push(lead.id);
         return;
       }
+      target = { id: lead.id, version: lead.version };
       batch.attempted++;
-      const raw = await plan.generate(workspace, analysisInstructions, evidence);
+      const raw = await plan.generate(workspace, analysisInstructions, evidence, "lead_analysis");
       if (!current()) return;
+      batch.retry = undefined;
       const result = validateAnalysis(raw, evidence);
       if (!result) {
-        batch.skipped.push(candidate.id);
+        batch.skipped.push(lead.id);
         return;
       }
+      stage = "save_failed";
       const saved = await transaction(owner, async db => {
         if (!current()) return false;
         const { rows } = await db.query<{ saved: boolean }>("select app.save_lead_analysis($1,$2,$3,$4) as saved",
-          [module, candidate.id, candidate.version, JSON.stringify({ ...result, skills_digest: batch.digest })]);
+          [module, lead.id, lead.version, JSON.stringify({ ...result, skills_digest: batch.digest })]);
         if (!current()) throw new Error("Analysis stopped before commit.");
         return rows[0].saved;
       });
       if (saved) batch.completed++;
-      else batch.skipped.push(candidate.id);
+      else batch.skipped.push(lead.id);
     } catch (error) {
       const code = error instanceof HttpError ? error.code : "";
+      if (batches.get(module) !== batch || batch.reason) return;
       if (code === "chatgpt_usage_limit") stopAll("usage_limit");
-      else if (batches.get(module) !== batch || batch.reason) return;
       else if (code === "chatgpt_generation_pending") batch.attempted--;
       else if (code === "chatgpt_disconnected") stopAll("disconnected");
-      else stop(module, "unavailable");
+      else if (error instanceof InferenceError && error.retryable && stage === "analysis_failed"
+          && target && !retry && batch.attempted < batch.limit) {
+        // Re-read this version through the eligibility query. Retain no excerpt.
+        batch.retry = { ...target, failure: error.category };
+        delay = 10_000;
+      } else stop(module, "unavailable", error instanceof InferenceError ? error.category : stage);
     } finally {
       active = undefined;
       if (batches.get(module) === batch) {
