@@ -97,3 +97,34 @@ test("local group registration needs confirmation and leaves the new source disa
   await page.setViewportSize({ width: 390, height: 844 });
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 });
+
+test("job boards require permission, keep the sending warning and link recent listings", browserOptions, async context => {
+  const board = { id: "board", name: "JobStreet PH", version: 1, module: "jobs", method: "browser",
+    scope: "Part-time web developers", enabled: false, simulated: false, coverage: "unverified", health: "disabled",
+    interval_minutes: 60, last_attempt_at: null, last_success_at: null, last_delivery_at: null, next_check_at: null };
+  const url = "https://ph.jobstreet.com/job/123";
+  const { page } = await startBrowserFixture(context, ({ path, request, reply }) => {
+    if (path === "/profile") return reply({ active_cv_version_id: null });
+    if (path === "/discovery/sources") return reply({ items: [board], next_cursor: null, auto_send_rules: ["Other rule"] });
+    if (path === "/discovery/sources/board") {
+      assert.equal(request.method(), "PATCH");
+      assert.deepEqual(request.postDataJSON(), { enabled: true, authorized: true, expected_version: 1 });
+      board.enabled = true;
+      return reply({});
+    }
+    if (path === "/discovery/sources/board/previews") return reply({ items: [{
+      id: "link", title: "Web Developer", employer: "Example", link: url, received_at: "2026-12-17T00:00:00Z",
+    }], next_cursor: null });
+    return reply({ error: { message: "Unexpected request" } }, 404);
+  }, undefined, { local: true });
+  await page.goto("/sources?module=jobs");
+  const enable = page.getByRole("button", { name: "Enable source" });
+  assert.equal(await enable.isDisabled(), true);
+  await page.getByLabel(/permission from this platform/).check();
+  assert.equal(await enable.isDisabled(), true);
+  await page.getByLabel(/I understand these Auto-Send/).check();
+  await enable.click();
+  await page.getByRole("button", { name: "Pause source" }).waitFor();
+  await page.getByRole("button", { name: "Show recent job listings" }).click();
+  assert.equal(await page.getByRole("link", { name: "Web Developer", exact: true }).getAttribute("href"), url);
+});

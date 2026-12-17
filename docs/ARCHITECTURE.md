@@ -174,3 +174,7 @@ The local Express process owns both the optional ChatGPT plan connection and per
 ### Job notification bridge
 
 Use an optional local rule producer outside the API. Process only the matched message in memory, consult a read-only loopback source gate, and publish through the existing owner-only notification directory. Only the worker consumes deliveries. Existing discovery storage, retention, local permissions, search-session consent and the employer-domain allowlist remain authoritative. No new mailbox permission or persistent data model is required.
+
+### Direct job page searches
+
+Use the local registered discovery worker, scoped browser slot, Playwright document interception, pinned public HTTPS reader and Cheerio. Bind each fixed search to a platform, exact URL including any query, canonical numeric job paths and a bounded sequential detail budget. Restrict each follow-up to an ID from the admitted index. Never send CV data, free-form rule text or account state to either site. Keep the existing independent job alert, AI consent, manual portal and application controls.

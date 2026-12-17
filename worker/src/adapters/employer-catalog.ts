@@ -2,6 +2,7 @@ import { createLeverAdapter } from "./lever.js";
 import { createGreenhouseAdapter } from "./greenhouse.js";
 import { createStaticCareersAdapter } from "./static-careers.js";
 import { browserFixturePolicy, createBrowserFixtureAdapter } from "./browser-fixture.js";
+import { createJobSearchAdapter, jobSearchCatalog } from "./job-search-pages.js";
 import { registerSources } from "./source-registry.js";
 
 const employerCatalog = [
@@ -43,8 +44,9 @@ const employerCatalog = [
 ];
 
 export function employerSources(reservedIds: Iterable<string> = []) {
-  return registerSources([...employerCatalog, browserFixturePolicy], policy => {
+  return registerSources([...employerCatalog, ...jobSearchCatalog, browserFixturePolicy], policy => {
     if (policy.simulated) return createBrowserFixtureAdapter(policy);
+    if (policy.method === "browser") return createJobSearchAdapter(policy);
     if (policy.method === "html") return createStaticCareersAdapter(policy);
     return policy.platform === "lever" ? createLeverAdapter(policy) : createGreenhouseAdapter(policy);
   }, reservedIds);

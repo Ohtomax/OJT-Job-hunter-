@@ -2,6 +2,12 @@ import { isIP } from "node:net";
 import { z } from "zod";
 
 const sourceKey = z.string().regex(/^[a-z0-9_-]{1,50}$/);
+export const jobSearchPages = [
+  { id: "linkedin_web_ph", platform: "linkedin", name: "LinkedIn", prefix: "/jobs/view",
+    index: "https://www.linkedin.com/jobs/search/?keywords=Web%20Developer&location=Philippines&f_JT=P" },
+  { id: "jobstreet_web_ph", platform: "jobstreet", name: "JobStreet PH", prefix: "/job",
+    index: "https://ph.jobstreet.com/web-developer-jobs/in-Philippines/part-time" },
+] as const;
 export const jobAlertChannels = [
   { id: "linkedin_mail_ph", platform: "linkedin", name: "LinkedIn", sender: "jobalerts-noreply@linkedin.com",
     origin: "https://www.linkedin.com", prefix: "/jobs/view" },
@@ -43,7 +49,8 @@ function isHttpsOrigin(value: string): boolean {
 const origin = z.string().max(255).refine(isHttpsOrigin);
 const sourcePath = z.string().max(512).regex(/^\/(?:[\w.-]+\/)*[\w.-]+$/)
   .refine(path => !path.split("/").some(segment => segment === "." || segment === ".."));
-const target = z.strictObject({ origin, path: sourcePath.or(z.string().max(512).regex(/^\/(?:jobs\/web-development|groups\/[a-z0-9._-]+)\/$/)) });
+const target = z.strictObject({ origin, path: sourcePath.or(z.string().max(512).regex(/^\/(?:jobs\/web-development|groups\/[a-z0-9._-]+)\/$/))
+  .or(z.literal(new URL(jobSearchPages[0].index).pathname)) });
 const link = z.strictObject({ origin, path_prefix: sourcePath });
 export const freelancerIndex = "https://www.freelancer.com/jobs/web-development/";
 export function facebookGroupRoot(input: string) {
@@ -83,6 +90,17 @@ const source = z.strictObject({
     issue("method", "Network sources require approved targets and a request budget.");
   }
   const leadPage = entry.module !== "jobs" && networkRead;
+  const search = jobSearchPages.find(page => page.id === entry.id);
+  if (search || entry.targets.some(t => t.path === "/jobs/search/") ||
+      (entry.method === "browser" && entry.module === "jobs" && !entry.simulated)) {
+    const url = search && new URL(search.index);
+    if (!search || !url || entry.platform !== search.platform || entry.module !== "jobs" || entry.simulated
+        || entry.method !== "browser" || entry.targets.length !== 1 || entry.targets[0].origin !== url.origin
+        || entry.targets[0].path !== url.pathname || entry.links.length !== 1 || entry.links[0].origin !== url.origin
+        || entry.links[0].path_prefix !== search.prefix || entry.requests_per_minute !== 9) {
+      issue("targets", "Use a registered Philippine job search and its direct posting links.");
+    }
+  }
   if (leadPage) {
     const [target] = entry.targets;
     const root = target && target.origin + target.path;

@@ -111,3 +111,9 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 
 1. **JOB-SOURCES-01** Register opt-in LinkedIn and JobStreet PH channels. Reuse the private notification handoff and existing receipt, source and portal controls. Provide a local Mail rule producer with a bounded, authenticated, minimized input and an explicit setup command. Test against synthetic messages, provider failures, duplicate and disabled sources, and the real local database schema.
 2. **JOB-SOURCES-02** Offer recent eligible alerts as optional targets for employer searches. Pin selections, enforce source status, project public fields only, and verify UI, privacy, deduplication, application gates and regressions. Document activation and limits. Verify builds, SQL, browser and server tests in isolation. Do not install personal rules or send applications. Real delivery and external account capabilities remain unconfirmed until independently observed.
+
+### Direct job discovery approved by the owner
+
+1. Add two fixed browser catalog entries, constrained index and detail extraction and one hourly cycle per platform. Check duplicates, eligibility, access barriers and stop behavior.
+2. Expose opt-in controls and recent links, then integrate part-time AI engagement with the existing CV, dashboard, letter and portal flows.
+3. Exercise synthetic pages, database scheduling, local API, UI, builds and type checks before scoped public checks. Record actual coverage for each platform separately.

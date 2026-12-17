@@ -372,3 +372,7 @@ Select a rule and sharing scope → preview public criteria → authorize a boun
 ### LinkedIn and JobStreet notifications
 
 An owner-configured rule selects incoming job alerts. The local producer checks the workspace channel, validates trusted delivery and sender evidence and extracts bounded public fields. Only a sanitized notification enters the private handoff. The worker uses the existing source lease and receipt transaction. Missing requirements go to Sources. Complete listings enter qualification without a recipient. The owner can include public employer and role pairs in a bounded AI search. A web citation needs independent verification before AI drafting. No link or mail is opened by this handoff.
+
+### Direct board search
+
+The owner enables the approved LinkedIn or JobStreet PH part-time search in Job sources. The scheduler checks the first public page and linked descriptions, then records accepted observations, duplicate counts and failures. Recent links are visible from the source. The normal CV evaluator routes qualified roles to the dashboard and portal queue. A separately approved AI run can assess matching part-time jobs and tailor their letters with selected CV evidence. The owner submits through the original portal.

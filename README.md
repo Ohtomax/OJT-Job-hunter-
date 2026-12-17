@@ -12,11 +12,11 @@ OJT Documents stores ten categories of internship forms privately. Choose **Temp
 
 | Module | Discovery coverage | Review and tracking | Candidate action |
 | --- | --- | --- | --- |
-| Job Hunter | Opt-in employer boards, one Cheerio career board, AI web searches and [LinkedIn and JobStreet job alerts](docs/LOCAL_WORKSPACE.md#linkedin-and-jobstreet-job-alerts) | CV-backed drafts, reviewed OJT attachments, tracker and copy-ready portal applications | Enable boards, set rules and review applications |
+| Job Hunter | [LinkedIn and JobStreet PH page scans](docs/LOCAL_WORKSPACE.md#part-time-web-developer-scans), employer boards, AI web searches and [job alerts](docs/LOCAL_WORKSPACE.md#linkedin-and-jobstreet-job-alerts) | CV-backed drafts, reviewed OJT attachments, tracker and copy-ready portal applications | Enable boards, set rules and review applications |
 | Freelancer Hunter | [Opt-in web development scans](docs/LOCAL_WORKSPACE.md#freelance-page-setup) and synthetic newsletters | Website project filters, editable proposals and bid tracking | Submit bids and record outcomes |
 | Facebook Client Hunter | [Authorized public group pages](docs/LOCAL_WORKSPACE.md#freelance-page-setup) (live coverage unverified) and simulated notices | English, Filipino and Taglish website request matching, editable replies and follow-ups | Send permitted replies and record contacts |
 
-The default [LinkedIn and JobStreet listings](worker/src/adapters/fixture-feeds.ts) are synthetic. On macOS, run `npm run job-alerts:prepare` to prepare two opt-in rules for Gmail delivered to Apple Mail. Follow the [setup guide](docs/LOCAL_WORKSPACE.md#linkedin-and-jobstreet-job-alerts) before enabling them. The app also accepts [licensed JSON feeds](worker/src/adapters/licensed-json-feed.ts). Check the [per-source readiness table](docs/LOCAL_WORKSPACE.md#discovery-readiness) for tested coverage.
+The [example listings](worker/src/adapters/fixture-feeds.ts) are synthetic. The two public part-time web developer scans have separate permission controls in **Job sources**. On macOS, run `npm run job-alerts:prepare` to prepare two opt-in rules for Gmail delivered to Apple Mail. Follow the [setup guide](docs/LOCAL_WORKSPACE.md#linkedin-and-jobstreet-job-alerts) before enabling them. The app also accepts [licensed JSON feeds](worker/src/adapters/licensed-json-feed.ts). Check the [per-source readiness table](docs/LOCAL_WORKSPACE.md#discovery-readiness) for tested coverage.
 
 Start with the [development sequence and acceptance criteria](docs/TASKS.md#automated-discovery-roadmap). [Source choices and limits](docs/AUTOMATION_ENGINE.md#source-selection) explain when the worker can use an API, Cheerio, Playwright or a local notification.
 

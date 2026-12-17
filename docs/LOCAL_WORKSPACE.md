@@ -34,6 +34,13 @@ Use separate local datasets for test and real applications. Finish testing in a 
 
 macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret Service and the `secret-tool` CLI. First enablement creates the active key in the OS credential store. The default worker uses deterministic processing for draft generation and reply classification. If configured, the local model endpoint receives only the evidence admitted by the [versioned contracts](ARCHITECTURE.md#storage-ingestion-and-external-content).
 
+## Part-time web developer scans
+
+1. Run the local workspace on macOS and keep it awake. In [Job sources](http://127.0.0.1:3000/sources?module=jobs), find **LinkedIn · Part-time web developers** and **JobStreet PH · Part-time web developers**. Confirm platform permission and enable each authorized source. No mail rules or ChatGPT connection are needed for page checks.
+2. Keep a web developer matching rule enabled. Each source checks the first Philippine results page once per interval (60 minutes by default) and reads up to eight relevant public job descriptions. Multiple rules share the same scan. Search terms are fixed. Changing a rule changes qualification only.
+3. Use **Show recent job listings** for open part-time roles seen within seven days, including roles below your threshold. Check the source history for access failures. A blocked source stops automatic checks. After resolving access, pause and re-enable the source. The worker never signs into the board.
+4. Activate your CV for matching. The existing score and evidence checks apply. Review qualifying roles in [Portal](http://127.0.0.1:3000/portal) and submit on the original site yourself. For optional analysis and letters, choose **Part-time** in AI job search and approve the CV excerpts.
+
 ## AI job search
 
 If a previously used workspace is unreachable, first check the Docker context and the original database and Storage volumes. When those volumes are missing, locate the existing data or backup before starting the launcher. A new installation provisions an empty workspace.
@@ -42,7 +49,7 @@ If a previously used workspace is unreachable, first check the Docker context an
 2. Activate a parsed résumé in **Profile & CV**. In **Rules**, enable an Approval Queue rule for your target role. The default minimum is 70%. Try 80% for a narrower search. In **Sources**, enable employer boards that should verify listings. Their existing scans run separately. An immediate search can finish before the next board scan.
 3. Select the rule and engagement. Freelance or contract is the default. Try “Remote React web development contracts open to applicants in the Philippines. Exclude senior roles.” Keep personal details out of the brief and public search terms. Preview the terms and edit the brief if needed. The preview expires in five minutes.
 4. Select 1–30 résumé excerpts to share privately for assessment and drafting. Web queries use public criteria only. Start once or repeat hourly for up to 24 searches and 50 analyses. The shared ChatGPT allowance applies. Keep the local services running. Pause or stop from **AI job search**. A restart or disconnection requires a new run.
-5. Check **Dashboard** for the latest run and daily counts. Public searches cover Lever and Greenhouse. An unverified link stays under **Web leads**. Verified jobs can also come from enabled boards or approved feeds. LinkedIn and JobStreet examples are simulated. [Set up real notification delivery separately](#linkedin-and-jobstreet-job-alerts). The app does not open your accounts or submit Easy Apply forms.
+5. Check **Dashboard** for the latest run and daily counts. ChatGPT web searches cover Lever and Greenhouse. The two direct board scans run independently. An unverified link stays under **Web leads**. Verified jobs can also come from enabled boards or approved feeds. LinkedIn and JobStreet examples are simulated. [Set up real notification delivery separately](#linkedin-and-jobstreet-job-alerts). The app does not open your accounts or submit Easy Apply forms.
 6. Open **Recent assessments** or **Tracker** for the skill score, assessment, evidence, gaps and draft. Use **Approval** for email review and **Portal** to complete and confirm a form yourself. A queued email counts as submitted only after confirmed acceptance. Check **Sources** for board failures and the search page for missing citations, unavailable search or partial results.
 
 Automatic email requires a connected live mailbox, an Auto-Send rule and a separate checkbox for that run. Only newly qualified roles with verified direct application instructions and a current, supported packet can queue automatically. The existing document checks and daily limits apply. Starting a search puts new email matches for that rule revision behind AI checks or manual review even after the run ends. Stopping leaves already queued mail unchanged. Other rules and freelance modules keep their own settings.
@@ -66,7 +73,7 @@ Automatic email requires a connected live mailbox, an Auto-Send rule and a separ
 
 ## Discovery readiness
 
-The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. Gmail reads tracked application threads and supports narrowly scoped reconciliation. **Sources** shows the configured discovery scope, **Automation Center** shows recent work, and **Dashboard** links to saved records.
+The default workspace includes [synthetic LinkedIn and JobStreet examples](../worker/src/adapters/fixture-feeds.ts). An explicitly configured licensed feed can replace those examples independently of mail settings. Gmail reads tracked application threads and supports narrowly scoped reconciliation. **Sources** shows the configured discovery scope, **Automation Center** shows recent work, and **Dashboard** links to saved records.
 
 | Source and method | Verified scope |
 | --- | --- |
@@ -76,6 +83,8 @@ The default workspace uses [synthetic LinkedIn and JobStreet examples](../worker
 | Browser test board · Playwright | The simulated board and portal form were verified on macOS. Live employer board rendering and live form filling remain unavailable. |
 | Freelancer · Web development | On 17 December 2026 a confined public page read in a disposable workspace processed 50 cards, rejected 3, generated 39 matching drafts and left 8 for review. No bids. Availability and counts can change. |
 | Facebook group pages | Registration, matching, access failures and duplicate checks were tested with synthetic group pages. Live coverage remains unverified until each permitted group is checked locally. |
+| LinkedIn · Part-time web developers | First scheduled check on 17 December 2026 was rate-limited. The worker defers and retries. No verified listing yet. |
+| JobStreet PH · Part-time web developers | The site denied access on 17 December 2026. Checks stopped pending owner review. |
 | LinkedIn and JobStreet PH job notifications | Optional local mail rules. Actual coverage stays unverified until the owner enables each rule and receives usable mail. |
 | Freelancer and Facebook notifications | Synthetic examples only. Live delivery requires an approved rule and a verified sample for each channel or group. |
 | Licensed JSON | Available when configured with an authorized feed. Coverage follows that provider's license, catalog and limits. |

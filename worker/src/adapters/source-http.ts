@@ -100,6 +100,9 @@ export function createSourceReader({
     signal.throwIfAborted();
     const { response, close } = await open(url, addresses[0], accept, signal);
     try {
+      if (url.hostname === "www.linkedin.com" && response.status === 999) {
+        throw new DiscoveryFeedError("provider_authorization_required", null);
+      }
       return await readBounded(response);
     } finally {
       await response.body?.cancel().catch(() => {});

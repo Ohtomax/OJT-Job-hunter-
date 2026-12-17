@@ -76,3 +76,13 @@ test("the transport refuses redirects, honors retry advice, validates decoding a
     assert.equal(result.closed, true);
   }
 });
+
+test("a LinkedIn access denial stops the scan without a transient retry", async () => {
+  const url = new URL("https://www.linkedin.com/jobs/search/");
+  const read = createSourceReader({
+    resolve: async () => [address],
+    open: async () => ({ response: { status: 999, headers: new Headers(), body: null }, close: async () => {} }),
+  });
+  await assert.rejects(read([{ origin: url.origin, path: url.pathname }], url, "text/html"),
+    { code: "provider_authorization_required", retrySeconds: null });
+});

@@ -65,6 +65,7 @@ function SourceCard({ source, autoSendRules, refresh }: {
   const [pending, setPending] = useState(false);
   const [history, setHistory] = useState(false);
   const [showPreviews, setShowPreviews] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
   const [confirmEnable, setConfirmEnable] = useState(false);
   const runs = useQuery({
     queryKey: ["discovery-runs", api.owner, source.id],
@@ -72,7 +73,10 @@ function SourceCard({ source, autoSendRules, refresh }: {
     queryFn: ({ signal }) => api.json<Page<Run>>(`/discovery/sources/${source.id}/runs`, { signal }),
   });
   const projectPage = source.method === "browser" && source.module === "freelancer";
+  const jobPage = source.method === "browser" && source.module === "jobs" && !source.simulated;
   const warn = source.module === "jobs" && autoSendRules.length > 0;
+  const suspended = jobPage && source.enabled && source.health === "blocked";
+  const previewLabel = jobPage ? "recent job listings" : "incomplete job alerts";
   const previews = useInfiniteQuery({
     queryKey: ["job-alert-previews", api.owner, source.id], enabled: showPreviews, initialPageParam: "",
     queryFn: ({ pageParam, signal }) => api.json<Page<JobPreview>>(
@@ -86,9 +90,10 @@ function SourceCard({ source, autoSendRules, refresh }: {
     try {
       await api.json(`/discovery/sources/${source.id}`, {
         method: "PATCH", body: { expected_version: source.version, ...body,
-          ...(projectPage && "enabled" in body && body.enabled && confirmEnable && { authorized: true }) },
+          ...((projectPage || jobPage) && "enabled" in body && body.enabled && confirmEnable && { authorized: true }) },
       });
       setConfirmEnable(false);
+      setAcknowledged(false);
     } catch (cause) {
       setError(cause);
     } finally {
@@ -115,8 +120,16 @@ function SourceCard({ source, autoSendRules, refresh }: {
       {source.method === "alert" && <div><dt>Last delivery</dt><dd>{timeLabel(source.last_delivery_at)}</dd></div>}
       {source.next_check_at && <div><dt>Next check</dt><dd>{timeLabel(source.next_check_at)}</dd></div>}
     </dl>
-    {source.health === "blocked" && source.method === "browser" && source.module !== "jobs" &&
+    {source.health === "blocked" && source.method === "browser" && !source.simulated &&
       <p role="status">Automatic checks stopped. After resolving the issue, pause and enable this source to retry.</p>}
+    {jobPage && source.reason === "provider_throttled" && source.health === "deferred" &&
+      <p role="status">The platform rate-limited this search. The worker will retry automatically.</p>}
+    {jobPage && <>
+      <p>Checks public listings without email alerts. Review qualifying matches in the <Link to="/portal">Portal queue</Link>.</p>
+      {!source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
+        onChange={event => setConfirmEnable(event.target.checked)} />
+        I have permission from this platform to scan its public job pages.</label>}
+    </>}
     {projectPage && !source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
       onChange={event => setConfirmEnable(event.target.checked)} />
       I have written permission from Freelancer to scan this public category.</label>}
@@ -124,37 +137,38 @@ function SourceCard({ source, autoSendRules, refresh }: {
       Checks the first page without signing in. Matches and drafts stay local.{" "}
       <Link to={"/" + source.module}>{source.module === "facebook" ? "View potential clients" : "View recommended projects"}</Link>
     </p>}
-    {warn && !source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
-      onChange={event => setConfirmEnable(event.currentTarget.checked)} />
+    {warn && !source.enabled && <label className="choice"><input type="checkbox" checked={acknowledged}
+      onChange={event => setAcknowledged(event.currentTarget.checked)} />
       I understand these Auto-Send rules may act on eligible matches: {autoSendRules.join(", ")}</label>}
-    {source.interval_minutes !== null && <form className="interval-form" key={source.version} onSubmit={updateInterval}>
+    {source.interval_minutes !== null && !suspended && <form className="interval-form" key={source.version} onSubmit={updateInterval}>
       <label>Minutes between scans<input type="number" name="interval" min={60} max={1440} step={1}
         defaultValue={source.interval_minutes} required /></label>
       <button type="submit" disabled={pending}>Save interval</button>
     </form>}
     <div className="actions">
-      <button type="button" className={source.enabled ? undefined : "primary"} disabled={pending || ((warn || projectPage) && !source.enabled && !confirmEnable)}
+      <button type="button" className={source.enabled ? undefined : "primary"} disabled={pending || (!source.enabled && ((warn && !acknowledged) || ((projectPage || jobPage) && !confirmEnable)))}
         onClick={() => void patch({ enabled: !source.enabled })}>{source.enabled ? "Pause source" : "Enable source"}</button>
       <button type="button" aria-expanded={history} onClick={() => setHistory(value => !value)}>
         {history ? "Hide run history" : "Show run history"}</button>
     </div>
     <Feedback error={error} />
     {history && <><Feedback error={runs.error} />{runs.data && <RunActivity runs={runs.data.items} />}</>}
-    {source.module === "jobs" && source.method === "alert" && <>
-      {!source.simulated && <p className="field-guidance">Only matching notifications from your local mail rule appear here.
+    {source.module === "jobs" && (source.method === "alert" || jobPage) && <>
+      {!jobPage && !source.simulated && <p className="field-guidance">Only matching notifications from your local mail rule appear here.
         {!source.last_delivery_at && " No delivery has been verified yet."} Alerts cannot authorize email applications.</p>}
       <button type="button" aria-expanded={showPreviews} onClick={() => setShowPreviews(value => !value)}>
-        {showPreviews ? "Hide incomplete job alerts" : "Show incomplete job alerts"}</button>
-      {showPreviews && <section aria-label="Incomplete job alerts">
+        {showPreviews ? "Hide" : "Show"} {previewLabel}</button>
+      {showPreviews && <section aria-label={jobPage ? "Recent job listings" : "Incomplete job alerts"}>
+        {jobPage && <p>Listings seen in the past seven days, including roles below your match threshold.</p>}
         <Feedback error={previews.error} />
         {previews.isLoading && <p>Loading previews…</p>}
-        {previews.isSuccess && !previews.data.pages.some(page => page.items.length) && <p>No incomplete job alerts.</p>}
+        {previews.isSuccess && !previews.data.pages.some(page => page.items.length) && <p>No {previewLabel}.</p>}
         <ul>{previews.data?.pages.flatMap(page => page.items).map(preview => <li key={preview.id}>
           <a href={preview.link} target="_blank" rel="noreferrer">{preview.title}</a> · {preview.employer}
-          {" · "}{timeLabel(preview.received_at)} · Missing requirements
+          {" · "}{timeLabel(preview.received_at)}{!jobPage && " · Missing requirements"}
         </li>)}</ul>
         {previews.hasNextPage && <button type="button" disabled={previews.isFetchingNextPage}
-          onClick={() => void previews.fetchNextPage()}>More incomplete alerts</button>}
+          onClick={() => void previews.fetchNextPage()}>{jobPage ? "More job listings" : "More incomplete alerts"}</button>}
       </section>}
     </>}
   </Panel>;
@@ -192,7 +206,7 @@ export function SourcesPage() {
       {Object.entries(modules).map(([key, label]) => <option value={key} key={key}>{label}</option>)}
     </select></label>
     {module === "jobs" && <details className="notice">
-      <summary>Set up LinkedIn and JobStreet job alerts</summary>
+      <summary>Set up optional LinkedIn and JobStreet email alerts</summary>
       <p>Save a search on each platform and enable email alerts. For Gmail delivered to Apple Mail on this Mac,
         run <code>npm run job-alerts:prepare</code> in the project folder and configure the two mail rules as described
         in <code>docs/LOCAL_WORKSPACE.md</code>.</p>

@@ -83,3 +83,14 @@ test("review hold precedes analysis and only approved current evidence can queue
   assert.equal((await admin.query("select count(*) from app.jobs where kind='dispatch'")).rows[0].count,"1");
   assert.equal((await admin.query("select count(*) from app.dispatches")).rows[0].count,"0");
 });
+
+test("part-time assessment requires an explicit schedule and excludes internships", () => {
+  const run = { criteria: { ...criteria, engagement: "part_time" } };
+  const posting = { title: "Developer", location: "Philippines", work_mode: "remote" };
+  for (const term of ["part-time", "part time contract", "parttime"]) {
+    assert.equal(eligible(run, { ...posting, description: "React " + term }), true);
+  }
+  for (const term of ["full time", "no part-time", "part-time OJT", "contract"]) {
+    assert.equal(eligible(run, { ...posting, description: "React " + term }), false);
+  }
+});

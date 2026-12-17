@@ -30,6 +30,8 @@ export function eligible(run: SearchRun, posting: Posting) {
   const contract = /\b(?:freelanc(?:e|er|ing)|contract(?:or|ual)?|fixed.term|project.based)\b/i.test(text);
   const permanent = /\b(?:full.time|permanent|regular employment)\b/i.test(text);
   if (engagement === "internship" ? !internship : internship) return false;
+  if (engagement === "part_time" && (!(has("part time") || has("parttime"))
+      || /\b(?:full ?time only|(?:no|not)(?: a)? part ?time)\b/.test(corpus))) return false;
   if (engagement === "contract" && (!contract || permanent)) return false;
   if (engagement === "employment" && (!permanent || contract)) return false;
   return (!modes.length || modes.some(mode => mode === posting.work_mode))

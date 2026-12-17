@@ -74,6 +74,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
       {options.rules.map(item => <option key={item.id} value={item.id}>{item.name} · {item.min_match_score}%</option>)}
     </select></label>
     <label>Engagement<select value={engagement} disabled={busy} onChange={event => setEngagement(event.target.value)}>
+      <option value="part_time">Part-time</option>
       <option value="contract">Freelance or contract</option><option value="employment">Permanent employment</option>
       <option value="internship">Internship or OJT</option>
     </select></label>
@@ -88,7 +89,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   const criteria = preview.criteria;
   const alerts = preview.targets ?? [];
   return <form key={preview.id} onSubmit={begin}>
-    <h3>{preview.rule.name} · {criteria.engagement}</h3>
+    <h3>{preview.rule.name} · {criteria.engagement.replace("_", "-")}</h3>
     <p>Search terms can broaden discovery. Your saved rule and {preview.rule.min_match_score}% minimum still apply.</p>
     <dl className="summary-list">{[["Role titles", criteria.titles], ["Required", criteria.requirements], ["Excluded", criteria.exclusions],
       ["Locations", criteria.locations], ["Work arrangements", criteria.modes]].map(([label, values]) =>
@@ -188,6 +189,9 @@ function Results({ data }: { data?: SearchStatus }) {
       <p>Search covers public Lever and Greenhouse listings. A link needs an independent match from your
         {" "}<Link to="/sources?module=jobs">configured job sources</Link> before it can become an application.</p>
       <h3>LinkedIn and JobStreet</h3>
+      <p>Enable the part-time web developer scans in <Link to="/sources?module=jobs">Job sources</Link>.
+        They check public listings independently of ChatGPT. Choose Part-time to analyze matches.</p>
+      <h4>Optional email alerts</h4>
       {channels.data?.configured && <div className="source-line">
         {["linkedin", "jobstreet"].map(platform => {
           const active = channels.data.active.includes(platform + "_mail_ph");

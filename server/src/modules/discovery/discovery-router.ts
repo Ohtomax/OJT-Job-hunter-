@@ -2,10 +2,10 @@ import type { Router } from "express";
 import type { Pool } from "pg";
 import { z } from "zod";
 import { HttpError } from "../../http/errors.js";
-import { facebookGroupRoot, jobAlertChannels } from "../../integrations/source-catalog.js";
+import { directJobLink, jobSearchPages, facebookGroupRoot, jobAlertChannels } from "../../integrations/source-catalog.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
-import { listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
+import { listBoardPostings, listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
 
 const idSchema = z.uuid();
 const queryFields = {
@@ -137,8 +137,13 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
       if (input.enabled && !mailAlerts && current.module === "jobs" && current.method === "alert" && !current.simulated) {
         throw new HttpError(409, "job_alerts_disabled", "Enable local job notifications in the launcher first.");
       }
-      if (current.method === "browser" && current.module === "freelancer" && input.enabled && !input.authorized) {
-        throw new HttpError(422, "permission_required", "Confirm written permission before enabling this category.");
+      if (current.method === "browser" && !current.simulated && current.module !== "facebook" && input.enabled && !input.authorized) {
+        throw new HttpError(422, "permission_required", "Confirm platform permission before enabling this source.");
+      }
+      // An interval edit also advances the revision. Never let it resume a suspended board.
+      if (current.module === "jobs" && current.method === "browser" && !current.simulated
+          && current.enabled && input.enabled !== false && sourceProjection(current, restoreHold).health === "blocked") {
+        throw new HttpError(409, "board_blocked", "Pause the blocked search before changing its settings.");
       }
       if (restoreHold && input.enabled === true) throw unavailable();
       const result = (await db.query<{ outcome: string }>("select app.update_discovery_source($1,$2,$3,$4) as outcome",
@@ -171,7 +176,12 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
     const scope = `${identity.userId}:previews:${id}`;
     const result = await transaction(identity, async db => {
       const source = await readSource(db, id);
-      if (!source || source.module !== "jobs" || source.method !== "alert") throw notFound();
+      if (!source || source.module !== "jobs") throw notFound();
+      if (source.method === "browser" && !source.simulated && jobSearchPages.some(board => board.platform === source.platform)) {
+        const rows = await listBoardPostings(db, { sourceId: id, anchor: readCursor(input.cursor, scope), limit: input.limit + 1 });
+        return page(rows.filter(row => directJobLink(source.platform, row.link) === row.link), input.limit, scope);
+      }
+      if (source.method !== "alert") throw notFound();
       const rows = await listJobPreviews(db, { sourceId: id, anchor: readCursor(input.cursor, scope), limit: input.limit + 1 });
       return page(rows, input.limit, scope);
     });

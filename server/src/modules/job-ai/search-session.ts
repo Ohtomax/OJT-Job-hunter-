@@ -16,7 +16,7 @@ const interpretation = z.strictObject({
 const version = z.int().positive();
 const previewRequest = z.strictObject({
   rule: z.uuid(), version, cv: z.uuid(), brief: z.string().trim().min(6).max(700).refine(safeText),
-  engagement: z.enum(["contract", "employment", "internship"]), consent: z.literal(true),
+  engagement: z.enum(["contract", "part_time", "employment", "internship"]), consent: z.literal(true),
 });
 const startRequest = z.strictObject({
   preview: z.uuid(), sharing: z.literal(true), sending: z.boolean(), hourly: z.boolean(),

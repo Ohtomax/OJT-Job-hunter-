@@ -30,14 +30,15 @@ type SourceRow = {
 export type PageScope = { module?: Module; sourceId?: string; anchor?: string; limit: number };
 
 const sourceFields = `s.id,s.version,s.module,s.platform,s.method,s.name,s.scope,s.simulated,s.enabled,s.interval_minutes,
-    s.next_due_at as next_check_at,
+    case when s.method='browser' and s.module='jobs' and latest.status='deferred'
+      then coalesce(latest.next_retry_at,s.next_due_at) else s.next_due_at end as next_check_at,
     (s.reviewed_at > statement_timestamp() or coalesce(s.expires_at <= statement_timestamp(),false)) as policy_unavailable,
     latest.status,latest.reason,latest.started_at as last_attempt_at,observed.last_success_at,observed.last_delivery_at,
     coalesce(observed.current_success,false) as current_success,
     coalesce(latest.empty_result,false) as empty_result`;
 const sourceActivity = `
     left join lateral (
-      select status,reason,started_at,
+      select status,reason,started_at,next_retry_at,
         status='completed' and accepted_count+duplicate_count+incomplete_count+rejected_count=0
           and s.method in ('api','html','browser') as empty_result from app.discovery_runs r
       where r.user_id=s.user_id and r.source_id=s.id and r.source_revision=s.version
@@ -53,7 +54,7 @@ const sourceActivity = `
 export function sourceProjection(row: SourceRow, restoreHold: boolean) {
   const { policy_unavailable: unavailable, current_success: success, status, ...fields } = row;
   const reason = !row.enabled ? null : restoreHold ? "restore_hold" : unavailable ? "source_review_unavailable" : row.reason;
-  const pageBlocked = row.module !== "jobs" && row.method === "browser" && status === "failed" &&
+  const pageBlocked = !row.simulated && row.method === "browser" && status === "failed" &&
     ["browser_login_required", "browser_challenge", "browser_layout_unavailable", "provider_authorization_required",
       "source_redirect_denied", "source_review_unavailable"].includes(reason ?? "");
   if (pageBlocked) fields.next_check_at = null;
@@ -111,6 +112,17 @@ export async function readAutomation(db: PoolClient, restoreHold: boolean) {
     visible_browser_available: assigned.some(run => run.actual_browser_mode === "visible"),
     active_runs: active, activity,
   };
+}
+
+export async function listBoardPostings(db: PoolClient, scope: PageScope) {
+  return (await db.query<{ id: string; link: string }>(`select l.id,l.company as employer,l.title,l.listing_url as link,l.last_seen_at as received_at
+    from app.listing_sources l join app.discovery_sources s on s.user_id=l.user_id and s.adapter_id=l.adapter_id
+    where s.id=$1 and s.platform=l.platform and l.is_current and l.availability<>'closed'
+      and l.last_seen_at>now()-interval '7 days' and (l.expires_at is null or l.expires_at>now())
+      and ($2::uuid is null or (l.last_seen_at,l.id) < (
+        select a.last_seen_at,a.id from app.listing_sources a where a.id=$2 and a.adapter_id=s.adapter_id
+      )) order by l.last_seen_at desc,l.id desc limit $3`,
+  [scope.sourceId, scope.anchor ?? null, scope.limit])).rows;
 }
 
 export async function listJobPreviews(db: PoolClient, scope: PageScope) {

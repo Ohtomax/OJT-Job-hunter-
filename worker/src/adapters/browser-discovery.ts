@@ -1,4 +1,4 @@
-import type { SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
+import { jobSearchPages, type SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
 import { setTimeout } from "node:timers/promises";
 import type { Page } from "playwright-core";
 import { extractCareerListings } from "./static-careers.js";
@@ -32,7 +32,11 @@ export async function renderPage<T>(policy: SourcePolicy, {
 }: RenderOptions, extract: (page: Page) => Promise<T>) {
   if (policy.method !== "browser" || !policy.targets.length) throw new DiscoveryFeedError("source_destination_denied", null);
   const target = policy.targets[0];
-  const endpoint = new URL(target.path, target.origin);
+  const search = jobSearchPages.find(entry => entry.id === policy.id);
+  const endpoint = new URL(search?.index ?? target.path, target.origin);
+  if (endpoint.origin !== target.origin || endpoint.pathname !== target.path) {
+    throw new DiscoveryFeedError("source_destination_denied", null);
+  }
   const deadline = AbortSignal.timeout(45_000);
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
   stop.throwIfAborted();
@@ -47,7 +51,7 @@ export async function renderPage<T>(policy: SourcePolicy, {
   let sourceError: unknown;
   try {
     stop.throwIfAborted();
-    const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block" });
+    const context = await browser.newContext({ acceptDownloads: false, serviceWorkers: "block", javaScriptEnabled: !search });
     const page = await context.newPage();
     browserPage = page;
     page.on("close", notifyClosed);
@@ -59,7 +63,9 @@ export async function renderPage<T>(policy: SourcePolicy, {
       const url = new URL(request.url());
       const type = mime[request.resourceType()];
       const leadPage = policy.module === "freelancer" || policy.module === "facebook";
-      const valid = (!leadPage || request.isNavigationRequest()) && request.method() === "GET" && !url.search && type
+      const permitted = search ? request.isNavigationRequest() && url.href === endpoint.href
+        : (!leadPage || request.isNavigationRequest()) && !url.search;
+      const valid = permitted && request.method() === "GET" && type
         && policy.targets.some(target => target.origin === url.origin && target.path === url.pathname);
       if (!valid || (request.isNavigationRequest() && (documentRequested || url.href !== endpoint.href))
           || ++requests > 20 || stop.aborted) {
@@ -76,7 +82,7 @@ export async function renderPage<T>(policy: SourcePolicy, {
       }
     });
     await page.goto(endpoint.href, { waitUntil: "domcontentloaded", timeout: 15_000 });
-    if (await page.locator('input[type="password"]').count()) throw new DiscoveryFeedError("browser_login_required", null);
+    if (!search && await page.locator('input[type="password"]').count()) throw new DiscoveryFeedError("browser_login_required", null);
     const result = await extract(page);
     if (sourceError) throw sourceError;
     stop.throwIfAborted();
