@@ -136,3 +136,9 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 1. Reproduce missing deltas and CR framing in synthetic streams and exercise them through a part-time job preview.
 2. Handle complete assistant text and event boundaries in the shared reader. Retain existing limits, validation and web citations. Distinguish stream failure from invalid search criteria in the existing error display.
 3. Verify incomplete and malformed responses, single-attempt behavior, job previews, drafts, web searches and lead analysis using isolated fixtures. Do not send live requests.
+
+### ChatGPT response formats
+
+1. Reproduce missing or mismatched response headers and empty bodies in isolated tests.
+2. Set the response media preference and reuse the bounded reader and completion validator across accepted formats.
+3. Exercise job previews, error redaction, quota handling and shared callers. Restart the idle workspace in test mode after verification.

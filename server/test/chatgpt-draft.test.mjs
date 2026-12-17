@@ -36,6 +36,7 @@ test("ChatGPT loopback verifies state, PKCE, identity and scope before using the
         { visibility: "hidden", slug: "unsupported" }, { visibility: "list", slug: "fixture-model" },
       ] });
       assert.equal(url, "https://api.openai.com/v1/responses");
+      assert.equal(new Headers(init.headers).get("Accept"), "text/event-stream");
       if (streamMode === "search") {
         const body = JSON.parse(init.body);
         assert.equal(body.tool_choice, "required");

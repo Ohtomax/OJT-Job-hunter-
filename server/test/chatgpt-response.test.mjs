@@ -72,3 +72,45 @@ test("stream and output limits cover final messages as well as deltas", async ()
   }
   await assert.rejects(stream([frame(completed(message(limit)))], "text/event-stream-other"), /event stream/i);
 });
+
+test("event framing survives generic or missing content types across chunks", async () => {
+  const body = "event: response.completed\n" + frame(completed(message("ok")));
+  for (const type of ["application/json", "text/plain", "application/octet-stream", ""]) {
+    assert.equal((await stream([...body], type)).text, "ok");
+  }
+  assert.equal((await readOutput(new Response(new TextEncoder().encode(body)))).text, "ok");
+  await assert.rejects(stream([frame(delta("partial"))], "application/json"), { category: "interrupted" });
+});
+
+test("completed JSON objects and events retain citations and enforce output limits", async () => {
+  const final = completed(message("answer"));
+  final.response.output[0].content[0].annotations = [{ type: "url_citation" }];
+  for (const value of [final, final.response]) {
+    const data = JSON.stringify(value);
+    assert.deepEqual(await stream(["  ", data.slice(0, 3), data.slice(3)], "application/json; charset=utf-8"),
+      { text: "answer", items: final.response.output });
+  }
+  await assert.rejects(stream([JSON.stringify(completed(message("a".repeat(12001))))], "application/json"), /size limit/i);
+  await assert.rejects(stream(["{", " ".repeat(512000)], "application/json"), /size limit/i);
+});
+
+test("non-stream errors distinguish formats without leaking content or accepting partial JSON", async () => {
+  const privateText = "private diagnostic";
+  for (const [type, data, expected] of [
+    ["application/json", "", /empty response/i],
+    ["text/html", privateText, /HTML/i],
+    ["application/octet-stream", privateText, /unexpected/i],
+    ["application/json", '{"text":"private diagnostic"', /JSON/i],
+    ["application/json", JSON.stringify({ output: [message(privateText)] }), /JSON/i],
+    ["application/json", JSON.stringify({ type: "response.output_text.delta", delta: privateText }), /JSON/i],
+    ["application/json", JSON.stringify({ status: "incomplete", output: [message(privateText)] }), /incomplete/i],
+    ["application/json", JSON.stringify({ error: { code: "rate_limit_exceeded", message: privateText } }), /limited/i],
+  ]) {
+    await assert.rejects(stream([data], type), error => {
+      assert.match(error.message, expected);
+      assert.ok(!error.message.includes(privateText));
+      return true;
+    });
+  }
+  await assert.rejects(readOutput(new Response(null, { status: 204 })), /empty response/i);
+});

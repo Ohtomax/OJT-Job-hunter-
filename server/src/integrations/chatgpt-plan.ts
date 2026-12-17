@@ -159,7 +159,8 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
       const headers = { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" };
       async function checked(path: string, init: RequestInit = {}) {
         if (sessions.get(owner) !== session) throw disconnected();
-        const response = await request(`${resource}${path}`, { ...init, headers, signal, redirect: "error" });
+        const requestHeaders = path === "/responses" ? { ...headers, Accept: "text/event-stream" } : headers;
+        const response = await request(`${resource}${path}`, { ...init, headers: requestHeaders, signal, redirect: "error" });
         if (response.status === 401) {
           if (sessions.get(owner) === session) sessions.delete(owner);
           throw disconnected();

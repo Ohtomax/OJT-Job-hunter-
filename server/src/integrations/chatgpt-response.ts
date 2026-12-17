@@ -6,7 +6,10 @@ type Failure = "timeout" | "network" | "interrupted" | "temporary" | "usage_unav
 // Keep HTTP codes and lead retry categories stable. Only expose fixed messages.
 const invalidMessages = {
   format: "ChatGPT returned an unexpected response format. Try again shortly.",
-  stream: "ChatGPT did not open an event stream. Try again shortly.",
+  stream: "ChatGPT returned an unsupported format instead of an event stream.",
+  noBody: "ChatGPT returned an empty response. Try again shortly.",
+  html: "The ChatGPT request returned an HTML page. Check your network connection.",
+  json: "ChatGPT returned JSON without a valid completed response.",
   incomplete: "ChatGPT marked its response incomplete. Try a shorter request.",
   empty: "ChatGPT returned no text. Try rephrasing your request.",
   refusal: "ChatGPT declined the request. Review the wording before trying again.",
@@ -87,10 +90,38 @@ function completedOutput(response: unknown, deltas: string): { text: string; ite
   return { text, items };
 }
 
+function readJson(body: string) {
+  let value: unknown;
+  try { value = JSON.parse(body); } catch { throw invalid("json"); }
+  if (!record(value)) throw invalid("json");
+  if (value.type === "response.incomplete") throw invalid("incomplete");
+  if (value.type === "response.failed" || value.type === "error" || value.error) {
+    const error = record(value.response) ? value.response.error : value.error;
+    throw providerError(undefined, record(error) ? error.code : value.code);
+  }
+  if (value.type !== undefined && value.type !== "response.completed") throw invalid("json");
+  const result = value.type === "response.completed" ? value.response : value;
+  if (!record(result)) throw invalid("json");
+  if (result.status === "failed" || result.error) {
+    throw providerError(undefined, record(result.error) ? result.error.code : result.code);
+  }
+  if (result.status === "incomplete") throw invalid("incomplete");
+  if (result.status !== "completed" || !Array.isArray(result.output)
+      || (result.object !== undefined && result.object !== "response")) throw invalid("json");
+  return completedOutput(result, "");
+}
+
 export async function readOutput(response: Response) {
   const mime = response.headers.get("content-type")?.split(";", 1)[0].trim().toLowerCase();
-  if (!response.body || mime !== "text/event-stream") throw invalid("stream");
+  if (!response.body) throw invalid("noBody");
+  if (mime && !["text/event-stream", "application/json", "text/plain", "application/octet-stream"].includes(mime)) {
+    void response.body.cancel().catch(() => {});
+    throw invalid(mime === "text/html" ? "html" : "stream");
+  }
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let format: "json" | "events" | undefined;
+  let needsEventHeader = mime !== "text/event-stream";
+  let json = "";
   let pending = "";
   let lastWasCR = false;
   let data: string[] = [];
@@ -99,9 +130,26 @@ export async function readOutput(response: Response) {
   try {
     while (true) {
       const chunk = await reader.read();
-      if (chunk.done) throw new InferenceError("interrupted");
+      if (chunk.done) {
+        if (!format) throw invalid("noBody");
+        if (format === "json") return readJson(json);
+        if (needsEventHeader) throw invalid("format");
+        throw new InferenceError("interrupted");
+      }
       received += chunk.value.length;
       if (received > 512_000) throw invalid("limit");
+      // Some intermediaries label SSE as JSON or plain text. Never retry the
+      // request or treat a partial event as a standalone response.
+      if (!format) {
+        const first = chunk.value.trimStart()[0];
+        if (!first) continue;
+        if (first === "<") throw invalid("html");
+        format = first === "{" ? "json" : "events";
+      }
+      if (format === "json") {
+        json += chunk.value;
+        continue;
+      }
       // A CR ends a line immediately. Swallow its optional LF even across chunks.
       const value = lastWasCR && chunk.value.startsWith("\n") ? chunk.value.slice(1) : chunk.value;
       lastWasCR = chunk.value.endsWith("\r");
@@ -109,6 +157,10 @@ export async function readOutput(response: Response) {
       lines[0] = pending + lines[0];
       pending = lines.pop()!;
       for (const line of lines) {
+        if (needsEventHeader && line) {
+          if (!/^(?:data|event|id|retry)?:/u.test(line)) throw invalid("format");
+          needsEventHeader = false;
+        }
         if (line.startsWith("data:")) data.push(line.slice(5).trimStart());
         if (line || !data.length) continue;
         const payload = data.join("\n");

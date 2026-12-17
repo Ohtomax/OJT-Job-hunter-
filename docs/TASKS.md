@@ -239,3 +239,7 @@ Start with a failing acceptance case for the intended change. Then run the affec
 - [x] **JOB-AI-STREAM-01** Verify [response handling](SPECIFICATION.md#chatgpt-response-handling-for-job-previews) and safe preview errors with synthetic streams and cross-module regression tests.
 
 **JOB-AI-STREAM-01 evidence** — Five failing regression cases passed after the fix. All 56 selected tests passed without skips, including browser recovery, interrupted and malformed streams, final text extraction, citations, lead analysis, previews and application safeguards. Verified TypeScript, domain, server, worker and local client builds, 53 migrations and both discovery SQL suites on disposable PostgreSQL 17. No lint script is configured. Synthetic responses verify the parser changes. The original live failure remains unconfirmed.
+
+- [x] **JOB-AI-STREAM-02** Verify the [response formats](SPECIFICATION.md#chatgpt-response-formats), request header, shared safeguards and safe errors in isolated tests.
+
+**JOB-AI-STREAM-02 evidence** — Four failing cases passed after the fix. All 59 selected tests passed without skips. A browser check exercised an empty response and manual recovery through a completed JSON preview. TypeScript, domain, server, worker and local client builds, 53 migrations and both discovery SQL suites passed on isolated fixtures. No lint script is configured. No live ChatGPT request or delivery was made. The original response type remains unknown.

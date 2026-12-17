@@ -302,3 +302,7 @@ POST /job-ai/selected assesses one unverified, manually selected listing after e
 The shared reader accepts LF, CRLF and CR event delimiters across network chunks. Require a [completed response](https://developers.openai.com/api/docs/guides/streaming-responses) before returning text. Use completed assistant output when supplied, including when text deltas are missing. Preserve web search items and citations. Retain the 512,000 character stream and 12,000 character text limits. Never return partial, refused or failed content as a preview.
 
 Show distinct safe messages for interruption, incomplete output, invalid format, missing text and size limits. Keep provider details and personal data out of errors. Preserve existing API error codes, deadlines, eligibility and consent checks. A failed preview cannot start a search, send an application or automatically retry.
+
+### ChatGPT response formats
+
+Ask for event streams explicitly on Responses requests only. Accept bounded event streams even with missing, plain text, binary or JSON metadata when the body has event framing. For a single JSON response require a completed Responses object with an output array or a completed event wrapping that object. Preserve the same output validation, citations, deadlines and size caps. Reject partial, failed, ambiguous and unsupported bodies. Distinguish empty responses, malformed JSON, HTML and unsupported types using fixed messages. Never display or log provider bodies, header values or private input. Do not retry or switch providers automatically.
