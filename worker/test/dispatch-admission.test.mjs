@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import pg from "pg";
+import { openConsent } from "../../server/dist/modules/job-ai/auto-apply.js";
 import { leaseTransaction } from "../dist/queue/lease-transaction.js";
 
 const fixture = (user) => new pg.Pool({ host: "127.0.0.1", port: Number(process.env.OJT_FIXTURE_PG_PORT),
@@ -177,4 +178,30 @@ test("leased PostgreSQL admission serializes quotas and preserves stagger and se
   await admin.query(`update app.opportunities o set requires_distinct_vacancy_review=true from app.applications a
     where a.id=$1 and o.id=a.opportunity_id`, [revised.application]);
   assert.equal((await admit(worker, await claim(worker, revised), revised)).reason, "distinct_vacancy_review");
+
+  const scoped = await account(5, 5);
+  const run = randomUUID();
+  const consent = await openConsent(admin,run);
+  async function scopedAttempt(title, mailbox = scoped.mailbox) {
+    const item = await ready(scoped,title);
+    const { rows: [version] } = await admin.query(
+      "update app.applications set job_ai_run=$1 where id=$2 returning version", [run,item.application]);
+    await admin.query(`update app.jobs set payload=jsonb_set(payload,'{application_version}',to_jsonb($1::bigint))
+      where id=$2`, [version.version,item.job]);
+    await admin.query(`insert into app.job_auto_intents
+      (user_id,application_id,draft_id,run_id,source_version,daily_cap,backend_pid,mailbox_id,valid_until)
+      values($1,$2,$3,$4,1,1,$5,$6,now()+interval '1 hour')`,
+      [item.owner,item.application,item.draft,run,consent.pid,mailbox]);
+    await admin.query("update app.profiles set next_send_at=now()-interval '1 second' where user_id=$1", [item.owner]);
+    return admit(worker, await claim(worker,item),item);
+  }
+  try {
+    await assert.rejects(scopedAttempt("Changed CV"), { code: "PJA01" });
+    await admin.query("update app.profiles set active_cv_version_id=$2 where user_id=$1",[scoped.owner,scoped.cv]);
+    await assert.rejects(scopedAttempt("Mailbox changed", randomUUID()), { code: "PJA01" });
+    assert.equal((await scopedAttempt("Part-time Web Developer")).result, "admitted");
+    await assert.rejects(scopedAttempt("Shared cap"), { code: "PJA01" });
+  } finally { await consent.close(); }
+  await admin.query("update app.dispatches set state='nonaccepted' where user_id=$1", [scoped.owner]);
+  await assert.rejects(scopedAttempt("After restart"), { code: "PJA01" });
 });

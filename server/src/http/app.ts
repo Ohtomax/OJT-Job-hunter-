@@ -32,6 +32,7 @@ import { mountLeads } from "../modules/leads/lead-router.js";
 import { mountDashboard } from "../modules/dashboard/dashboard-router.js";
 import { createSearchSession } from "../modules/job-ai/search-session.js";
 import { searchOptions } from "../modules/job-ai/options.js";
+import { liveLicenses } from "../modules/job-ai/web-search.js";
 import { createJobHandler } from "../modules/job-ai/job-handler.js";
 import { mountJobAi } from "../modules/job-ai/job-ai-router.js";
 import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
@@ -87,7 +88,8 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
     mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
     const transaction = createCandidateTransaction(pool);
     const jobs = createSearchSession(local.workspaceId, chatgptPlan, ids => transaction({ userId: local.workspaceId },
-      db => searchOptions(db, local.gmailMode === "live", !!local.mailAlerts && !local.discoveryRestoreHold, ids)), local.discoveryRestoreHold);
+      async db => ({ ...await searchOptions(db, local.gmailMode === "live", !!local.mailAlerts && !local.discoveryRestoreHold, ids),
+        licensed: liveLicenses(local.licensedFeeds ?? []).length > 0 })), local.discoveryRestoreHold);
     mountJobAi(candidate, jobs, createJobHandler(pool, local.workspaceId, chatgptPlan, local.licensedFeeds ?? [], cvStorage));
   }
   mountChatgptDraft(candidate, pool, chatgptPlan);

@@ -109,3 +109,35 @@ test("only selected matching alerts can contribute to a run, and changed evidenc
   assert.equal(controller.status().failure, "search_changed");
   assert.deepEqual(calls, []);
 });
+
+test("automatic part-time runs require one explicit capped email consent and watch local matches only", async () => {
+  const { session, controller, rule, options, input, settings, handler, calls } = setup();
+  rule.mode = "auto_send";
+  rule.daily_email_cap = 4;
+  options.mailbox = randomUUID();
+  input.engagement = "part_time";
+  const preview = (await session.preview(input)).id;
+  const auto_apply = { channel: "email", daily_cap: 4 };
+  const body = { ...settings, preview, sending: true, auto_apply };
+  await assert.rejects(controller.start(body));
+  options.live = true;
+  await assert.rejects(controller.start(body));
+  options.licensed = true;
+  const mailbox = options.mailbox;
+  options.mailbox = randomUUID();
+  await assert.rejects(controller.start(body));
+  options.mailbox = mailbox;
+  for (const value of [undefined, { ...auto_apply, channel: "portal" }, ...[0,5,6,1.5].map(daily_cap => ({ ...auto_apply, daily_cap }))]) {
+    await assert.rejects(controller.start({ ...body, auto_apply: value }));
+  }
+  let closed = false;
+  handler.release = async () => { closed = true; };
+  await controller.start(body);
+  assert.throws(() => controller.pause({ paused: true }));
+  await controller.tick();
+  assert.deepEqual(calls, ["analysis"]);
+  await controller.stop();
+  assert.equal(closed, true);
+  await controller.tick();
+  assert.deepEqual(calls, ["analysis"]);
+});

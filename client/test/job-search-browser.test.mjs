@@ -95,3 +95,57 @@ test("job search keeps separate consents, exposes verified evidence and explains
   await page.getByText(/Last successful search/).waitFor();
   assert.equal(writes.length, 5);
 });
+
+test("part-time auto-apply exposes blockers, binds the daily cap and allows stopping from the run", browserOptions, async context => {
+  const rule = { id: randomUUID(), name: "Part-time Web Developer", version: 1, mode: "auto_send",
+    daily_email_cap: 3, min_match_score: 70 };
+  const cv = randomUUID(), preview = randomUUID();
+  let configured = false, state = "ready", body;
+  const { page } = await startBrowserFixture(context, ({ path, request, reply }) => {
+    if (path === "/profile") return reply({ user_id: "local" });
+    if (path === "/chatgpt/connection") return reply({ connected: true });
+    if (path === "/discovery/job-alerts") return reply({ configured: false });
+    if (path === "/job-ai/options") return reply({ rules: [rule], cv, evidence: ["My CV lists React"],
+      live: configured, licensed: configured });
+    if (path === "/job-ai/preview") return reply({ id: preview, rule, criteria: { engagement: "part_time",
+      titles: ["Web Developer"], requirements: [], exclusions: [], modes: [], locations: [] } });
+    if (path === "/job-ai/recent") return reply({ items: [] });
+    if (path === "/job-ai") {
+      if (request.method() === "POST") { state = "running"; body = request.postDataJSON(); }
+      if (request.method() === "DELETE") state = "stopped";
+      return reply({ state, searched: 0, searchLimit: 0, analyzed: 1, limit: 10,
+        deliveries: { submitted: 0, pending: 0, held: 0, uncertain: 1 },
+        results: { hits: [], drafted: 1, skipped: 1, queued: 1, automatic: body && {
+          cap: 2, until: new Date().toISOString(), reasons: { unsupported_portal: 1 },
+        } } });
+    }
+    return reply({},404);
+  }, undefined, { local: true });
+  async function setup() {
+    await page.goto("/job-search");
+    await page.getByRole("combobox", { name: "Engagement" }).selectOption("part_time");
+    await page.getByLabel("Describe the work").fill("Part-time Philippine web development");
+    await page.getByLabel(/Share this public brief/).check();
+    await page.getByRole("button", { name: "Preview search" }).click();
+  }
+  await setup();
+  const consent = page.getByLabel(/Send my CV and tailored/);
+  assert.equal(await consent.isDisabled(),true);
+  await page.getByText("A licensed job feed is required.").waitFor();
+  configured = true;
+  await setup();
+  assert.equal(await consent.isChecked(),false);
+  await consent.check();
+  const cap = page.getByLabel("Daily application limit");
+  assert.equal(await cap.getAttribute("max"),"3");
+  await cap.fill("2");
+  await page.getByLabel("My CV lists React").check();
+  await page.getByLabel(/Allow ChatGPT to assess/).check();
+  await page.getByRole("button",{ name: "Start auto-apply" }).click();
+  await page.getByText("Manual portal only · 1").waitFor();
+  assert.deepEqual(body.auto_apply,{ channel: "email", daily_cap: 2 });
+  assert.equal(body.sending,true);
+  assert.equal(body.searches,3);
+  await page.getByRole("button",{ name: "Stop auto-apply" }).click();
+  await page.getByText("Stopped",{ exact: true }).waitFor();
+});

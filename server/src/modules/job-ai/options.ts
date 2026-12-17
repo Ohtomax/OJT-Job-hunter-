@@ -37,9 +37,9 @@ export async function searchOptions(db: PoolClient, live: boolean, mailAlerts = 
   const { rows: rules } = await db.query<Rule>(`select id,version::int,name,mode,target_titles,required_keywords,excluded_keywords,
     locations,work_modes,min_match_score,daily_email_cap from app.rules
     where enabled and user_id=app.current_workspace() order by name,id`);
-  const connected = live && (await db.query(`select 1 from app.gmail_connections
-    where user_id=app.current_workspace() and state='connected'`)).rowCount === 1;
+  const mailbox = live ? (await db.query<{ id: string }>(`select id from app.gmail_connections
+    where user_id=app.current_workspace() and state='connected'`)).rows[0]?.id : undefined;
   return { cv: profile?.id ?? null, evidence: cvExcerpts(profile?.structured_cv, profile?.full_name),
-    rules, paused: profile?.paused ?? true, live: connected,
+    rules, paused: profile?.paused ?? true, live: !!mailbox, mailbox,
     targets: mailAlerts && profile?.id && !profile.paused ? await alertTargets(db, ids) : [] };
 }

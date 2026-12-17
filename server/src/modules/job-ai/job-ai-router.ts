@@ -1,4 +1,5 @@
 import type { Router } from "express";
+import { deadline } from "./auto-apply.js";
 import { HttpError } from "../../http/errors.js";
 import type { createSearchSession, SearchRun } from "./search-session.js";
 
@@ -8,6 +9,8 @@ export type Handler = {
   bind: (run: SearchRun) => Promise<void>;
   search: (run: SearchRun, valid: () => boolean) => Promise<void>;
   analyze: (run: SearchRun, valid: () => boolean, charge: () => void) => Promise<boolean>;
+  release?: () => Promise<void>;
+  deliveries?: () => Promise<{ pending: number; submitted: number; uncertain: number; held: number } | undefined>;
   results: () => unknown;
   recent: () => Promise<unknown[]>;
 };
@@ -17,6 +20,8 @@ export function jobController(session: Session, handler: Handler) {
   let active: Operation | undefined;
   let timer: NodeJS.Timeout | undefined;
   let failure: string | undefined;
+  let closing: Promise<void> | undefined;
+  session.onStop(() => { closing = handler.release?.(); });
   const status = () => {
     const state = session.status();
     return { state, searched, analyzed, searchLimit, limit, failure, active, selectedAlerts,
@@ -27,6 +32,7 @@ export function jobController(session: Session, handler: Handler) {
     clearTimeout(timer);
     timer = undefined;
     session.stop(reason);
+    return closing;
   }
   function schedule(delay: number) {
     if (timer || active || !session.active()) return;
@@ -38,12 +44,16 @@ export function jobController(session: Session, handler: Handler) {
     const generation = session.generation();
     if (!run || active) return;
     const valid = () => session.active() === run && generation === session.generation();
-    const operation = searched < searchLimit && Date.now() >= next ? "search" : "analyze";
+    const operation = !run.auto_apply && searched < searchLimit && Date.now() >= next ? "search" : "analyze";
     active = operation;
     let delay = 5_000;
     let charged = false;
     try {
-      await session.validate(run.rule.id, run.rule.version, run.cv, run.targets);
+      if (run.auto_apply && Date.now() >= deadline(run)) { await stop("complete"); return; }
+      const { snapshot } = await session.validate(run.rule.id, run.rule.version, run.cv, run.targets);
+      if (run.auto_apply && (!snapshot.live || !snapshot.licensed || snapshot.mailbox !== run.mailbox)) {
+        throw new HttpError(409, "search_changed", "Application channel unavailable.");
+      }
       if (!valid()) return;
       if (operation === "search") {
         searched++;
@@ -51,13 +61,19 @@ export function jobController(session: Session, handler: Handler) {
         await handler.search(run, valid);
         if (valid()) next = Date.now() + 3_600_000;
       } else {
+        if (run.auto_apply && analyzed >= limit) {
+          if (!(await handler.deliveries?.())?.pending && valid()) await stop("analysis_limit");
+          return;
+        }
         const more = await handler.analyze(run, valid, () => {
           if (charged || analyzed >= limit || !valid()) throw new Error("Inactive analysis");
           charged = true;
           analyzed++;
         });
         if (!valid()) return;
-        if (analyzed >= limit) stop("analysis_limit");
+        if (run.auto_apply) {
+          if (!more) delay = 15_000;
+        } else if (analyzed >= limit) stop("analysis_limit");
         else if (!more && searched >= searchLimit) stop("complete");
         else if (!more) delay = 15_000;
       }
@@ -66,7 +82,7 @@ export function jobController(session: Session, handler: Handler) {
       const code = error instanceof HttpError ? error.code : "";
       if (code === "chatgpt_generation_pending") {
         if (charged) operation === "search" ? searched-- : analyzed--;
-      } else if (code === "discovery_paused") {
+      } else if (code === "discovery_paused" && !run.auto_apply) {
         session.pause({ paused: true });
       } else {
         failure = ["chatgpt_usage_limit", "chatgpt_disconnected", "search_changed", "missing_citations",
@@ -80,11 +96,19 @@ export function jobController(session: Session, handler: Handler) {
   }
   async function start(body: unknown) {
     if (active) throw new HttpError(409, "search_busy", "Wait for the previous request to finish.");
-    const run = await session.start(body, handler.bind);
+    await closing;
+    const run = await session.start(body, async pending => {
+      const generation = session.generation();
+      await handler.bind(pending);
+      if (session.generation() !== generation || session.status() === "disconnected") {
+        await handler.release?.();
+        throw new HttpError(409, "search_changed", "Search stopped.");
+      }
+    });
     next = Date.now();
     searched = analyzed = 0;
     limit = run.analyses;
-    searchLimit = run.searches;
+    searchLimit = run.auto_apply ? 0 : run.searches;
     selectedAlerts = run.targets.length;
     failure = undefined;
     schedule(100);
@@ -102,13 +126,16 @@ export function jobController(session: Session, handler: Handler) {
 
 export function mountJobAi(router: Router, session: Session, handler: Handler) {
   const controller = jobController(session, handler);
-  router.post("/chatgpt/connect", (_req, _res, next) => { controller.stop("disconnected"); next(); });
-  router.delete("/chatgpt/connection", (_req, _res, next) => { controller.stop("disconnected"); next(); });
-  router.get("/job-ai/options", async (_req, res) => { res.json(await session.options([])); });
+  router.post("/chatgpt/connect", async (_req, _res, next) => { await controller.stop("disconnected"); next(); });
+  router.delete("/chatgpt/connection", async (_req, _res, next) => { await controller.stop("disconnected"); next(); });
+  router.get("/job-ai/options", async (_req, res) => {
+    const { mailbox: _mailbox, ...options } = await session.options([]);
+    res.json(options);
+  });
   router.get("/job-ai/recent", async (_req, res) => { res.json({ items: await handler.recent() }); });
   router.post("/job-ai/preview", async (req, res) => { res.json(await session.preview(req.body)); });
-  router.get("/job-ai", (_req, res) => { res.json(controller.status()); });
+  router.get("/job-ai", async (_req, res) => { res.json({ ...controller.status(), deliveries: await handler.deliveries?.() }); });
   router.post("/job-ai", async (req, res) => { res.json(await controller.start(req.body)); });
   router.patch("/job-ai", (req, res) => { res.json(controller.pause(req.body)); });
-  router.delete("/job-ai", (_req, res) => { controller.stop(); res.json(controller.status()); });
+  router.delete("/job-ai", async (_req, res) => { await controller.stop(); res.json(controller.status()); });
 }

@@ -19,6 +19,7 @@ const previewRequest = z.strictObject({
   engagement: z.enum(["contract", "part_time", "employment", "internship"]), consent: z.literal(true),
 });
 const startRequest = z.strictObject({
+  auto_apply: z.strictObject({ channel: z.literal("email"), daily_cap: z.int().min(1).max(5) }).optional(),
   preview: z.uuid(), sharing: z.literal(true), sending: z.boolean(), hourly: z.boolean(),
   searches: z.int().min(1).max(24), analyses: z.int().min(1).max(50),
   evidence: z.array(z.int().nonnegative()).min(1).max(30).refine(items => new Set(items).size === items.length),
@@ -31,11 +32,11 @@ export type Rule = {
 };
 export type AlertTarget = { id: string; adapter_id: string; platform: string; revision: string;
   title: string; employer: string; link: string };
-export type Options = { cv: string | null; evidence: string[]; rules: Rule[]; paused: boolean; live: boolean; targets?: AlertTarget[] };
+export type Options = { cv: string | null; evidence: string[]; rules: Rule[]; paused: boolean; live: boolean; licensed?: boolean; mailbox?: string; targets?: AlertTarget[] };
 export type SearchCriteria = z.infer<typeof interpretation> & { engagement: z.infer<typeof previewRequest>["engagement"] };
 export type Preview = { id: string; expires: number; rule: Rule; cv: string; criteria: SearchCriteria; targets: AlertTarget[] };
-export type SearchRun = Preview & { evidence: string[]; sending: boolean; searches: number; analyses: number; started: number };
-type PreviewState = Preview & { evidence: string[] };
+export type SearchRun = Preview & { evidence: string[]; sending: boolean; searches: number; analyses: number; started: number; mailbox?: string; auto_apply?: { channel: "email"; daily_cap: number } };
+type PreviewState = Preview & { evidence: string[]; mailbox?: string };
 
 export function cvExcerpts(cv: unknown, name: string | null) {
   const result = reviewCvRecord.safeParse(cv);
@@ -72,12 +73,14 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
   let current: SearchRun | undefined;
   let paused = false;
   let reason = "ready";
+  let onStop: (() => void) | undefined;
   const connected = () => !restoreHold && !!plan?.connected(owner);
   function stop(state = "stopped") {
     epoch++;
     current = pending = undefined;
     paused = false;
     reason = state;
+    onStop?.();
   }
   function status() {
     if (!connected() && (current || pending || busy)) stop("disconnected");
@@ -129,7 +132,7 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
           && !criteria.exclusions.some(term => containsPhrase(title, normalizePhrase(term)));
       }).slice(0, 20);
       const result = { id: randomUUID(), expires: Date.now() + 300_000, rule: structuredClone(rule), cv, criteria, targets };
-      pending = { ...result, evidence: [...snapshot.evidence] };
+      pending = { ...result, mailbox: snapshot.mailbox, evidence: [...snapshot.evidence] };
       return result;
     } finally { busy = false; }
   }
@@ -139,7 +142,7 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
     if (current || busy) throw conflict();
     const preview = pending;
     if (!preview || input.data.preview !== preview.id || preview.expires <= Date.now()) throw stale();
-    const { sending, searches, analyses, evidence } = input.data;
+    const { sending, searches, analyses, evidence, auto_apply } = input.data;
     busy = true;
     try {
       const targets = preview.targets.filter(item => input.data.targets.includes(item.id));
@@ -147,7 +150,10 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
       const { snapshot } = await validate(preview.rule.id, preview.rule.version, preview.cv, targets);
       if (pending !== preview || JSON.stringify(snapshot.evidence) !== JSON.stringify(preview.evidence)) throw stale();
       if (evidence.some(i => !preview.evidence[i]) || (sending && (!snapshot.live || preview.rule.mode !== "auto_send"))) throw invalid();
-      const run = { ...preview, targets, evidence: evidence.map(i => preview.evidence[i]), sending, searches, analyses, started: Date.now() };
+      if (auto_apply && (!sending || preview.criteria.engagement !== "part_time" || !snapshot.licensed
+        || !snapshot.mailbox || snapshot.mailbox !== preview.mailbox || targets.length || auto_apply.daily_cap > preview.rule.daily_email_cap)) throw invalid();
+      if (sending && preview.criteria.engagement === "part_time" && !auto_apply) throw invalid();
+      const run = { ...preview, targets, auto_apply, evidence: evidence.map(i => preview.evidence[i]), sending, searches, analyses, started: Date.now() };
       await bind(run);
       if (pending !== preview || !connected()) throw stale();
       pending = undefined;
@@ -159,9 +165,11 @@ export function createSearchSession(owner: string, plan: Pick<ChatgptPlan, "conn
     const input = z.strictObject({ paused: z.boolean() }).safeParse(body);
     if (!input.success) throw invalid();
     if (!current || !connected()) throw stale();
+    if (current.auto_apply) throw invalid();
     if (paused !== input.data.paused) epoch++;
     paused = input.data.paused;
   }
   return { preview, start, stop, pause, status, options, validate,
+    onStop(callback: () => void) { onStop = callback; },
     active: () => status() === "running" ? current : undefined, generation: () => epoch };
 }

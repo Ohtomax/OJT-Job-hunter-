@@ -376,3 +376,7 @@ An owner-configured rule selects incoming job alerts. The local producer checks 
 ### Direct board search
 
 The owner enables the approved LinkedIn or JobStreet PH part-time search in Job sources. The scheduler checks the first public page and linked descriptions, then records accepted observations, duplicate counts and failures. Recent links are visible from the source. The normal CV evaluator routes qualified roles to the dashboard and portal queue. A separately approved AI run can assess matching part-time jobs and tailor their letters with selected CV evidence. The owner submits through the original portal.
+
+### Automatic part-time application run
+
+Select the rule, evidence, time window and email limit once. Monitor verified new postings, assess, check supported answers and queue only explicit employer email applications. Recheck the running session before handoff. Stop prevents new handoffs. Keep pending receipts under reconciliation, and display blocked or skipped outcomes in the run summary.

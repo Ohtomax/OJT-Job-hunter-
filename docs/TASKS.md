@@ -220,3 +220,9 @@ Start with a failing acceptance case for the intended change. Then run the affec
 **JOB-PAGES-01 evidence** — On 17 December 2026, 48 selected configuration, API, worker, AI and browser tests passed without skips in an isolated copy. All 52 migrations and both discovery SQL suites passed on disposable PostgreSQL 17. Domain, server, worker and local client builds and type checks passed. No lint script is configured. Synthetic postings exercised two rules, one scan per platform, duplicate replay, CV qualification, manual portal review and zero dispatches.
 
 **Live coverage remains unverified.** The first scheduled check at 08:05 Manila time on 17 December 2026 recorded a LinkedIn rate limit and a JobStreet PH authorization denial. It saved zero postings. An earlier LinkedIn index returned 60 cards, which did not establish access to the descriptions. No live AI assessment or submission was tested. See [local controls](LOCAL_WORKSPACE.md#part-time-web-developer-scans).
+
+### Automatic job applications
+
+- [x] **JOB-AUTO-01** Verify the [approved workflow](JOB_AUTO_APPLY_PROPOSAL.md), scoped run limits, supported submission, blocked platforms, cancellation, restart, outcome tracking and delivery safeguards.
+
+**JOB-AUTO-01 evidence** — 63 selected tests passed with zero skips, including explicit consent, licensed source checks, AI assessment, portal fallback, prior postings, disclosure questions, changed CV and mailbox, a shared daily cap, session loss, synthetic email receipts, uncertain delivery and browser controls. Verified all 53 migrations on disposable PostgreSQL 17, both discovery SQL suites, TypeScript checks and domain, server, worker and local client builds. No lint script is configured. No production delivery was attempted. Live portal submission remains unavailable on LinkedIn and JobStreet PH. See [local setup](LOCAL_WORKSPACE.md#auto-apply-for-part-time-web-development).

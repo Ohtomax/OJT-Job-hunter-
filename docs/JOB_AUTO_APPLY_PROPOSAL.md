@@ -1,6 +1,6 @@
 # Automatic applications for part-time web development
 
-**Proposed scope. Awaiting implementation approval.** The current [job search design](AI_JOB_SEARCH_PROPOSAL.md) and [portal workflow](SYSTEM_FLOW.md#11-assisted-portal-review) remain in force until the approved changes are verified.
+**Implementation approved on 17 December 2026.** The current [job search design](AI_JOB_SEARCH_PROPOSAL.md) and [portal workflow](SYSTEM_FLOW.md#11-assisted-portal-review) remain in force until the approved changes are verified.
 
 ## User experience
 
@@ -19,7 +19,13 @@ Keep the current 70% minimum or a stricter selected rule. Default to at most fiv
 
 ## Implementation and acceptance
 
-- [ ] Reconcile FR-04, FR-10 and FR-18, the AI run contract, application states, data model and dashboard flow. Document supported operations and access limitations separately for each platform.
-- [ ] Implement run consent, evidence checks, shared limits, duplicate protection and stop controls. Preserve existing approval workflows outside the selected run.
-- [ ] Verify each adapter against isolated fixtures for success, denied access, layout changes, missing answers, changed CV, cancellation, duplicate requests, restart and ambiguous acceptance. Leave unavailable channels disabled.
-- [ ] Test dashboard and tracker outcomes, existing email and manual portal regressions, migrations, types and builds. Record actual platform readiness separately. Do not send real applications as a test.
+- [x] Reconcile FR-04, FR-10 and FR-18, the AI run contract, application states, data model and dashboard flow. Document supported operations and access limitations separately for each platform.
+- [x] Implement run consent, evidence checks, shared limits, duplicate protection and stop controls. Preserve existing approval workflows outside the selected run.
+- [x] Verify supported delivery and manual fallback against isolated fixtures for success, denied access, layout changes, missing answers, changed CV, cancellation, duplicate requests, restart and ambiguous acceptance. Leave unavailable channels disabled.
+- [x] Test dashboard and tracker outcomes, existing email and manual portal regressions, migrations, types and builds. Record actual platform readiness separately. Do not send real applications as a test.
+
+## Verified channel boundaries
+
+LinkedIn returned a rate limit on public search and JobStreet PH denied the public request. Neither currently supplies a verified candidate submission flow. [LinkedIn Apply Connect](https://learn.microsoft.com/en-us/linkedin/talent/apply-connect?view=li-lts-2025-06) and [SEEK Optimised Apply](https://developer.seek.com/use-cases/application-export) document employer integrations for receiving applications. Neither establishes a candidate submission endpoint for this workspace. Treat both portals as unsupported and keep their drafts available. Do not collect login details, infer recipients from the public page or claim a portal receipt.
+
+The automatic channel accepts verified direct employer email instructions from current licensed LinkedIn and JobStreet listings. It watches incoming matches from the existing scheduler for 1–24 hours, independently of ChatGPT web search. End the run on stop, disconnect, expiry, or exhaustion of analyses after queued work settles. No carry-over to a later run.

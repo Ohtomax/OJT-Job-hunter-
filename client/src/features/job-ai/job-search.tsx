@@ -8,7 +8,7 @@ import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { workflowLabel } from "../tracker/tracker-labels.ts";
 
 type Rule = { id: string; name: string; version: number; mode: string; min_match_score: number; daily_email_cap: number };
-type Options = { rules: Rule[]; cv: string | null; evidence: string[]; paused: boolean; live: boolean };
+type Options = { rules: Rule[]; cv: string | null; evidence: string[]; paused: boolean; live: boolean; licensed?: boolean };
 type AlertTarget = { id: string; title: string; employer: string; platform: "linkedin" | "jobstreet" };
 type Preview = { id: string; rule: Rule; targets?: AlertTarget[]; criteria: { engagement: string; titles: string[]; requirements: string[];
   exclusions: string[]; locations: string[]; modes: string[] } };
@@ -28,7 +28,9 @@ type Hit = { url: string; title: string; application?: string };
 type Recent = { id: string; title: string; company: string; match_score: number; workflow: Workflow;
   hold_reason: string | null; applied_at: string | null; fit: "recommend" | "review" };
 type SearchStatus = { state: keyof typeof labels; failure?: string; active?: string; searched: number; analyzed: number; selectedAlerts: number;
+  deliveries?: { submitted: number; uncertain: number; pending: number; held: number };
   searchLimit: number; limit: number; next: string | null; results: { hits: Hit[]; checked: string | null;
+    automatic?: { until: string; cap: number; reasons: Record<string, number> };
     partial: boolean; drafted: number; skipped: number; queued: number } };
 type Command = (method: "POST" | "PATCH" | "DELETE", body?: object) => Promise<void>;
 
@@ -37,6 +39,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>();
+  const [automatic, setAutomatic] = useState(false);
   const [hourly, setHourly] = useState(false);
   const [selected, setSelected] = useState("");
   const [brief, setBrief] = useState("");
@@ -50,6 +53,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
     setEvidenceCount(0);
     setTargets([]);
     setHourly(false);
+    setAutomatic(false);
     setError(undefined);
     try {
       setPreview(await api.json<Preview>("/job-ai/preview", { method: "POST", body: {
@@ -61,9 +65,10 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   function begin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    void start("POST", { preview: preview?.id, sharing: data.has("sharing"), sending: data.has("sending"),
+    void start("POST", { preview: preview?.id, sharing: data.has("sharing"), sending: automatic || data.has("sending"),
+      ...(automatic && { auto_apply: { channel: "email", daily_cap: Number(data.get("daily_cap")) } }),
       ...(targets.length > 0 && { targets }),
-      hourly, searches: hourly ? Number(data.get("searches")) : 1, analyses: Number(data.get("analyses")),
+      hourly: automatic || hourly, searches: automatic || hourly ? Number(data.get("searches")) : 1, analyses: Number(data.get("analyses")),
       evidence: data.getAll("evidence").map(Number) });
   }
   if (!options.cv || !options.evidence.length) return <p><Link to="/profile">Activate a résumé</Link> with usable skills or project evidence first.</p>;
@@ -88,13 +93,35 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   </form>;
   const criteria = preview.criteria;
   const alerts = preview.targets ?? [];
+  const cap = Math.min(5, preview.rule.daily_email_cap);
+  const ready = options.live && options.licensed && preview.rule.mode === "auto_send" && cap > 0;
   return <form key={preview.id} onSubmit={begin}>
     <h3>{preview.rule.name} · {criteria.engagement.replace("_", "-")}</h3>
     <p>Search terms can broaden discovery. Your saved rule and {preview.rule.min_match_score}% minimum still apply.</p>
     <dl className="summary-list">{[["Role titles", criteria.titles], ["Required", criteria.requirements], ["Excluded", criteria.exclusions],
       ["Locations", criteria.locations], ["Work arrangements", criteria.modes]].map(([label, values]) =>
       <div key={String(label)}><dt>{label}</dt><dd>{Array.isArray(values) && values.length ? values.join(" · ") : "No restriction"}</dd></div>)}</dl>
-    {alerts.length > 0 && <fieldset>
+    {criteria.engagement === "part_time" && <fieldset>
+      <legend>Auto-apply by email</legend>
+      <p>Only new Philippine web development jobs from licensed LinkedIn and JobStreet feeds qualify.
+        Each employer must explicitly accept email applications. The minimum match is {Math.max(70, preview.rule.min_match_score)}%.</p>
+      <p>Public board scans provide portal links only. LinkedIn and JobStreet form submission is unavailable.</p>
+      {!ready && <ul>
+        {!options.licensed && <li>A licensed job feed is required.</li>}
+        {!options.live && <li>Live Gmail is disconnected or in test mode.</li>}
+        {(preview.rule.mode !== "auto_send" || !cap) && <li>This rule requires Auto-Send and a positive email cap.</li>}
+      </ul>}
+      <label className="choice"><input type="checkbox" disabled={!ready} checked={automatic}
+        onChange={event => { setAutomatic(event.target.checked); setTargets([]); }} />
+        Send my CV and tailored cover letter without asking me to review each application.</label>
+      {automatic && <>
+        <label>Daily application limit<input name="daily_cap" type="number" min="1" max={cap} defaultValue={cap} required /></label>
+        <label>Hours to monitor new matches<input name="searches" type="number" min="1" max="24" defaultValue="3" required /></label>
+        <p>Lower profile and rule limits apply. Unknown answers and declarations stop delivery.
+          This run watches incoming matches without a separate AI web search.</p>
+      </>}
+    </fieldset>}
+    {!automatic && alerts.length > 0 && <fieldset>
       <legend>Employer searches from job alerts</legend>
       <p>Include up to 10 recent alerts with matching titles. Only the employer and title join your public search.
         The original email and alert link stay local. {targets.length} selected.</p>
@@ -118,18 +145,19 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
           setEvidenceCount(count => count + delta);
         }} />{text}</label>)}</div>
     </fieldset>
-    <label className="choice"><input type="checkbox" checked={hourly} onChange={event => setHourly(event.target.checked)} />Repeat hourly</label>
-    {hourly && <label>Maximum searches<input name="searches" type="number" defaultValue="3" min="1" max="24" required /></label>}
+    {!automatic && <label className="choice"><input type="checkbox" checked={hourly} onChange={event => setHourly(event.target.checked)} />Repeat hourly</label>}
+    {!automatic && hourly && <label>Maximum searches<input name="searches" type="number" defaultValue="3" min="1" max="24" required /></label>}
     <label>Maximum analyses<input name="analyses" type="number" defaultValue="10" min="1" max="50" required /></label>
     <label className="choice"><input type="checkbox" name="sharing" required />
-      Allow these public search terms and separate analysis of verified postings with my selected evidence using my shared ChatGPT allowance.</label>
+      {automatic ? "Allow ChatGPT to assess new verified matches and tailor letters using my selected CV evidence."
+        : "Allow these public search terms and separate analysis of verified postings with my selected evidence using my shared ChatGPT allowance."}</label>
     {preview.rule.mode === "auto_send" && <>
       <p>New email matches for this rule revision will wait for AI checks or manual review, including after this run ends.</p>
-      {options.live && <label className="choice"><input type="checkbox" name="sending" />
+      {criteria.engagement !== "part_time" && options.live && <label className="choice"><input type="checkbox" name="sending" />
         Allow automatic email applications for verified matches in this run, up to {preview.rule.daily_email_cap} per day within my profile cap.</label>}
     </>}
     <p>Leave sending off for manual review. Portal applications always require your submission.</p>
-    <div className="actions"><button disabled={disabled || evidenceCount < 1 || evidenceCount > 30} className="primary">Start AI search</button>
+    <div className="actions"><button disabled={disabled || evidenceCount < 1 || evidenceCount > 30 || (automatic && !ready)} className="primary">{automatic ? "Start auto-apply" : "Start AI search"}</button>
       <button type="button" disabled={disabled} onClick={() => setPreview(undefined)}>Edit brief</button></div>
   </form>;
 }
@@ -141,6 +169,12 @@ function useSearchStatus() {
     refetchInterval: query => query.state.data?.state === "running" ? 5000 : 30_000 });
 }
 
+const skipLabels: Record<string, string> = {
+  previously_seen: "Previously saved", outside_scope: "Outside this run", requires_answers: "Personal answers required",
+  criteria: "Criteria unmet", evidence: "Insufficient evidence", unsupported_portal: "Manual portal only",
+  ai_review: "AI review required", delivery_checks: "Email delivery unavailable",
+};
+
 function RunSummary({ data }: { data: SearchStatus }) {
   const { results, state } = data;
   return <>
@@ -149,6 +183,21 @@ function RunSummary({ data }: { data: SearchStatus }) {
       {state === "running" && data.active && (data.active === "search" ? "Searching the web" : "Checking verified matches")}
     </div>
     {data.failure && <p className="sync-warning">{failures[data.failure] ?? failures.provider_unavailable}</p>}
+    {results.automatic && <>
+      <h3>Auto-apply by email</h3>
+      <p>Daily limit {results.automatic.cap} · {data.analyzed} of {data.limit} analyses used
+        {state === "running" && " · Ends " + new Date(results.automatic.until).toLocaleString()}</p>
+      <dl className="summary-list job-metrics">
+        <div><dt>Submitted</dt><dd>{data.deliveries?.submitted ?? 0}</dd></div>
+        <div><dt>Pending</dt><dd>{data.deliveries?.pending ?? 0}</dd></div>
+        <div><dt>Uncertain delivery</dt><dd>{data.deliveries?.uncertain ?? 0}</dd></div>
+        <div><dt>Held for review</dt><dd>{data.deliveries?.held ?? 0}</dd></div>
+        <div><dt>Skipped</dt><dd>{results.skipped}</dd></div>
+      </dl>
+      {results.skipped > 0 && <ul>{Object.entries(results.automatic.reasons).map(([key,count]) =>
+        <li key={key}>{skipLabels[key] ?? "Other checks"} · {count}</li>)}</ul>}
+      <p>Board forms require manual submission. <Link to="/tracker">Check application history</Link></p>
+    </>}
     {data.searchLimit > 0 && <>
       <dl className="summary-list job-metrics">
         <div><dt>Search requests</dt><dd>{data.searched} / {data.searchLimit}</dd></div>
@@ -167,11 +216,24 @@ function RunSummary({ data }: { data: SearchStatus }) {
 
 export function JobSearchSummary() {
   const status = useSearchStatus();
+  const api = useWorkspace();
+  const [stopping, setStopping] = useState(false);
+  const [error, setError] = useState<unknown>();
+  async function stop() {
+    setStopping(true);
+    setError(undefined);
+    try { await api.json("/job-ai", { method: "DELETE" }); }
+    catch (cause) { setError(cause); }
+    finally { await status.refetch(); setStopping(false); }
+  }
   return <section className="panel job-summary">
     <div className="page-heading">
       <h2>AI job search</h2><Link to="/job-search">View search and results</Link>
     </div>
     {status.error ? <p>Search status unavailable.</p> : status.data?.state && <RunSummary data={status.data} />}
+    <Feedback error={error} />
+    {status.data?.results?.automatic && status.data.state === "running" &&
+      <button disabled={stopping} onClick={() => void stop()}>Stop auto-apply</button>}
     {status.data?.results?.checked && <p className="field-guidance">
       {status.data.results.hits.length} web leads in the latest run. Only verified applications enter the daily totals.</p>}
   </section>;
@@ -214,7 +276,7 @@ function Results({ data }: { data?: SearchStatus }) {
     </Panel>
     <Panel title="Recent assessments" icon="tracker">
       <p>Up to 20 current drafts from verified sources across runs. Open a role for evidence and gaps.</p>
-      {!!results?.skipped && <p className="field-guidance">{results.skipped} skipped this run due to search criteria or insufficient evidence.</p>}
+      {!results?.automatic && !!results?.skipped && <p className="field-guidance">{results.skipped} skipped this run due to search criteria or insufficient evidence.</p>}
       <Feedback error={recent.error} />
       {recent.data && (recent.data.items.length ? <ul className="activity-list">{recent.data.items.map(item =>
         <li key={item.id}>
@@ -259,7 +321,11 @@ export function JobSearch() {
     {data && <RunSummary data={data} />}
     {data?.state === "disabled" && <p>Start your local app with <code>CHATGPT_PLUS_LOCAL=1</code> to enable ChatGPT.</p>}
     {enabled && <div className="actions"><ChatgptControls disabled={pending} onChange={() => void status.refetch()} /></div>}
-    {running && <>
+    {running && data.results.automatic && <>
+      <button disabled={pending} onClick={() => void change("DELETE")}>Stop auto-apply</button>
+      <p>Stopping prevents new submissions. An email already handed off may still arrive.</p>
+    </>}
+    {running && !data.results.automatic && <>
       <div className="actions"><button disabled={pending} onClick={() => void change("PATCH", { paused: data.state === "running" })}>
         {data.state === "paused" ? "Resume search" : "Pause search"}</button>
         <button disabled={pending} onClick={() => void change("DELETE")}>Stop search</button></div>

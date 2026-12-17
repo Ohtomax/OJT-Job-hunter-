@@ -178,3 +178,7 @@ Use an optional local rule producer outside the API. Process only the matched me
 ### Direct job page searches
 
 Use the local registered discovery worker, scoped browser slot, Playwright document interception, pinned public HTTPS reader and Cheerio. Bind each fixed search to a platform, exact URL including any query, canonical numeric job paths and a bounded sequential detail budget. Restrict each follow-up to an ID from the admitted index. Never send CV data, free-form rule text or account state to either site. Keep the existing independent job alert, AI consent, manual portal and application controls.
+
+### Automatic email run lifecycle
+
+One dedicated database connection holds a run-scoped advisory lock for an explicitly authorized part-time email session. The API records a draft-specific intent in the same transaction as the AI finding and dispatch job. The worker checks the lock owner, deadline, active CV, mailbox, rule, source revision, pause state and shared dispatch ledger during admission. Failure rolls back the reservation and returns the draft to review. Browser search, portal assistance and email submission remain separate capabilities.

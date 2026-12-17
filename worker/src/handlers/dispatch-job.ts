@@ -128,7 +128,8 @@ export function createDispatchWorker(pool: Pick<Pool, "connect" | "query">, opti
         return result;
       });
     } catch (error) {
-      await defer(error instanceof GmailReauthorization ? "gmail_reauth" : "dispatch_preflight_unavailable", context);
+      const stopped = error instanceof Error && "code" in error && error.code === "PJA01";
+      await defer(stopped ? "review_unresolved" : error instanceof GmailReauthorization ? "gmail_reauth" : "dispatch_preflight_unavailable", context);
       return true;
     }
 

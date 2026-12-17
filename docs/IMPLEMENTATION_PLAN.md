@@ -117,3 +117,9 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 1. Add two fixed browser catalog entries, constrained index and detail extraction and one hourly cycle per platform. Check duplicates, eligibility, access barriers and stop behavior.
 2. Expose opt-in controls and recent links, then integrate part-time AI engagement with the existing CV, dashboard, letter and portal flows.
 3. Exercise synthetic pages, database scheduling, local API, UI, builds and type checks before scoped public checks. Record actual coverage for each platform separately.
+
+### Approved automatic job applications
+
+1. Extend the bounded job session and add channel eligibility checks.
+2. Bind queued drafts to live run consent and reuse dispatch admission, limits and receipts.
+3. Add dashboard and stop controls. Exercise the approval, manual portal and email regressions on isolated data.

@@ -63,3 +63,7 @@ No deployment, credential handling, live application or personal-data transfer i
 ### Approved extension for part-time roles
 
 LinkedIn and JobStreet PH public web developer page scans supply local portal opportunities. The Part-time engagement option accepts explicit part-time employment or contract evidence. The existing ChatGPT search domain list, evidence selection, request caps and application review still apply. Local scans operate independently of a ChatGPT run.
+
+### Bounded automatic email run
+
+The [approved part-time extension](JOB_AUTO_APPLY_PROPOSAL.md) uses the existing public preview and selected CV evidence. An explicit email run watches the licensed job intake. It skips web queries and alert target sharing. Its stop action revokes queued automatic handoffs before dispatch admission. Existing search-only runs and unsupported portal forms retain their ordinary workflows.

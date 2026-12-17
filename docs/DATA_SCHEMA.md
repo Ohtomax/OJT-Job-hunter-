@@ -331,3 +331,7 @@ Keep brief interpretation, selected excerpts, counters, search links and timers 
 ### Fixed job searches
 
 Use discovery_sources for each board search and one registered discovery run per fixed query per due cycle. An enabled rule anchors the lease. Local qualification still checks every enabled rule. Hold a blocked source revision until a new enablement. Reuse listing_sources for canonical numeric posting identities, published evidence, observation times and portal links. No raw HTML or session data is persisted.
+
+### Automatic job email consent
+
+A job_auto_intents row binds an automatically queued draft to its run, application, source revision, consent deadline, connected mailbox ID, daily cap and local API session. The dispatch transaction checks this binding while holding the existing quota locks. The existing dispatch ledger counts accepted, in-flight and uncertain handoffs together.
