@@ -7,7 +7,11 @@ const workspace = /^http:\/\/127\.0\.0\.1:\d+\/job-search(?:[?#]|$)/.test(tab?.u
 let link = (await chrome.storage.session.get("workspace")).workspace;
 let selected, until = 0;
 const valid = () => link && link.until > Date.now();
-if (link && !valid()) {
+const expiredAtOpen = !!link && !valid();
+const expiredMessage = "The workspace link expired. Relink the AI job search tab.";
+const disconnectedMessage = "The workspace is not linked. Open AI job search at 127.0.0.1 and link it.";
+class WorkspaceLinkError extends Error {}
+if (expiredAtOpen) {
   await chrome.storage.session.remove("workspace");
   link = undefined;
 }
@@ -22,14 +26,20 @@ async function run(target,func,args) {
   return frame;
 }
 async function local(action,payload) {
-  if (!valid()) throw new Error();
-  const current = (await chrome.storage.session.get("workspace")).workspace;
-  if (current?.documentId !== link.documentId || current.until !== link.until) throw new Error();
-  const { result } = await run({ tabId: link.tabId, documentIds: [link.documentId] },workspaceTab,[action,payload]);
-  if (action === "load") {
-    const latest = (await chrome.storage.session.get("workspace")).workspace;
-    if (!valid() || latest?.documentId !== link.documentId || latest.until !== link.until) throw new Error();
+  async function verifyLink() {
+    const current = (await chrome.storage.session.get("workspace")).workspace;
+    if (!link || !current || current.tabId !== link.tabId || current.documentId !== link.documentId ||
+        current.until !== link.until) throw new WorkspaceLinkError(disconnectedMessage);
+    if (!valid()) throw new WorkspaceLinkError(expiredMessage);
   }
+  await verifyLink();
+  let result;
+  try {
+    ({ result } = await run({ tabId: link.tabId, documentIds: [link.documentId] },workspaceTab,[action,payload]));
+  } catch {
+    throw new WorkspaceLinkError("The linked workspace page is unavailable. Open AI job search and relink it.");
+  }
+  if (action === "load") await verifyLink();
   return result;
 }
 async function job(action,letter = "") {
@@ -47,17 +57,23 @@ function action(id,callback) {
   el(id).onclick = async () => {
     for (const button of document.querySelectorAll("button")) button.disabled = true;
     try { await callback(); }
-    catch {
+    catch (error) {
       clearLetter();
-      notice("The tab or link is unavailable. Link the local AI job search tab again.");
+      notice(error instanceof WorkspaceLinkError ? error.message
+        : "The selected tab or letter changed. Reopen the posting and check the letter approval.");
     } finally {
       for (const button of document.querySelectorAll("button")) button.disabled = false;
     }
   };
 }
 action("link",async () => {
-  const frame = await run({ tabId: tab.id },workspaceTab,["link"]);
-  if (!frame.result.ready) throw new Error();
+  let frame;
+  try {
+    frame = await run({ tabId: tab.id },workspaceTab,["link"]);
+    if (!frame.result.ready) throw new Error();
+  } catch {
+    throw new WorkspaceLinkError("AI job search is unavailable. Wait for the Chrome assistant panel and try again.");
+  }
   link = { tabId: tab.id, documentId: frame.documentId, until: Date.now()+600000 };
   await chrome.storage.session.set({ workspace: link });
   el("unlink").hidden = false;
@@ -90,13 +106,13 @@ action("load",async () => {
   notice("Check your letter before filling. The site can read text once inserted. Submit the application yourself.");
 });
 action("fill",async () => {
-  if (!valid() || until <= Date.now() || (await local("load",selected.result.url)).letter !== el("letter").value) throw new Error();
+  if ((await local("load",selected.result.url)).letter !== el("letter").value || until <= Date.now()) throw new Error();
   const result = await job("fill",el("letter").value);
   if (result?.result.filled) notice("Letter inserted. Check the field and finish the application yourself.");
 });
 action("copy",async () => {
   if (!await job("identify")) { clearLetter(); return; }
-  if (!valid() || until <= Date.now() || (await local("load",selected.result.url)).letter !== el("letter").value) throw new Error();
+  if ((await local("load",selected.result.url)).letter !== el("letter").value || until <= Date.now()) throw new Error();
   try { await navigator.clipboard.writeText(el("letter").value); notice("Letter copied."); }
   catch { el("letter").select(); notice("Press Command+C to copy your letter."); }
 });
@@ -108,7 +124,7 @@ if (workspace) {
   el("link").hidden = false;
   notice("Link this AI job search tab to transfer a public posting and retrieve its approved letter.");
 } else if (!valid()) {
-  notice("First open AI job search at 127.0.0.1 and click this extension to link the workspace.");
+  notice(expiredAtOpen ? expiredMessage : disconnectedMessage);
 } else {
   try {
     selected = await job("identify");

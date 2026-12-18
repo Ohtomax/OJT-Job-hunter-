@@ -17,7 +17,7 @@ export function selectedTab(action, expected, letter) {
   const linkedin = url.startsWith("https://www.linkedin.com/");
   if (expected && expected !== url) return fail("The selected job changed.");
   const canonical = document.querySelectorAll('link[rel="canonical"]');
-  if (canonical.length > 1 || (canonical.length && identity(new URL(canonical[0].href)) !== url)) {
+  if (canonical.length > 1 || (canonical.length && (!canonical[0].href || identity(new URL(canonical[0].href)) !== url))) {
     return fail("The page identifies a different job.");
   }
   const visible = element => element.getClientRects().length > 0 && getComputedStyle(element).visibility === "visible";
@@ -30,23 +30,131 @@ export function selectedTab(action, expected, letter) {
   }
   if (action === "identify") return { url };
   if (action === "read" || action === "fill") {
-    const text = selector => {
-      const elements = [...document.querySelectorAll(selector)].filter(visible);
-      if (elements.length !== 1 || elements[0].querySelector("input,textarea,form,[contenteditable]")) return "";
-      const content = elements[0].innerText.trim();
-      if (content.length > 12000) return "";
-      return content.replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n")
-        .replace(/(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\+?\d(?:[ ().-]*\d){6,}/gi,"[omitted]");
+    const ignored = "aside,nav,footer,[role='complementary'],[role='dialog'],[aria-hidden='true'],[inert]," +
+      "[data-view-name*='recommend'],.jobs-similar-jobs,[data-automation='similarJobs']";
+    const controls = "input,textarea,form,[contenteditable],select";
+    const fields = linkedin ? {
+      layout: '[data-view-name="job-details"],.jobs-details,.job-view-layout',
+      header: ".job-details-jobs-unified-top-card,.jobs-unified-top-card,.top-card-layout",
+      title: ".top-card-layout__title,.job-details-jobs-unified-top-card__job-title,.jobs-unified-top-card__job-title",
+      employer: ".topcard__org-name-link,.job-details-jobs-unified-top-card__company-name,.jobs-unified-top-card__company-name",
+      location: ".topcard__flavor--bullet,.jobs-unified-top-card__bullet",
+      description: ".show-more-less-html__markup,#job-details",
+    } : {
+      layout: '[data-automation="job-detail"]',
+      header: "header",
+      title: '[data-automation="job-detail-title"]',
+      employer: '[data-automation="advertiser-name"]',
+      location: '[data-automation="job-detail-location"]',
+      description: '[data-automation="jobAdDetails"]',
     };
-    const title = text(linkedin ? ".top-card-layout__title,.job-details-jobs-unified-top-card__job-title" : '[data-automation="job-detail-title"]');
-    const company = text(linkedin ? ".topcard__org-name-link,.job-details-jobs-unified-top-card__company-name" : '[data-automation="advertiser-name"]');
-    const location = text(linkedin ? ".topcard__flavor--bullet" : '[data-automation="job-detail-location"]');
-    const description = text(linkedin ? ".show-more-less-html__markup,#job-details" : '[data-automation="jobAdDetails"]');
-    if (!title || !company || Math.max(title.length,company.length,location.length)>255 || description.length<30 ||
-        description.length>12000 || /no longer accepting applications|this job has expired/i.test(description)) {
-      return fail("Could not verify a single open job description on this page.");
+    const excluded = ignored+","+controls;
+    const candidates = (scope, selector) => [...scope.querySelectorAll(selector)]
+      .filter(node => visible(node) && !node.closest(excluded));
+    const layouts = candidates(document,fields.layout);
+    const roots = layouts.filter(node => !layouts.some(other => other !== node && other.contains(node)));
+    if (roots.length > 1) return fail("Multiple conflicting posting layouts were detected.");
+    const root = roots[0];
+    const scope = root ?? document;
+    const titles = candidates(scope,fields.title);
+    const employers = candidates(scope,fields.employer);
+    const locations = candidates(scope,fields.location);
+    const descriptions = candidates(scope,fields.description);
+    const headingText = /^(?:about the job|job description|about the role)$/i;
+    const isHeading = node => node.matches("h2,h3,[role='heading']") && headingText.test(node.innerText.trim());
+    if (document.readyState === "loading" || candidates(scope,"main[aria-busy='true'],article[aria-busy='true']").length ||
+        root?.getAttribute("aria-busy") === "true") {
+      return fail("The job page is still loading. Wait and try again.");
     }
-    if (action === "read") return { job: { url, board: linkedin ? "linkedin" : "jobstreet", title, company, location: location || null, description } };
+    if (root) {
+      const headers = candidates(root,fields.header);
+      if (headers.length === 1) {
+        const header = headers[0];
+        if (!titles.length) titles.push(...candidates(header,"h1,[role='heading'][aria-level='1']"));
+        if (linkedin && !employers.length) {
+          employers.push(...candidates(header,'a[href^="/company/"],a[href^="https://www.linkedin.com/company/"]'));
+        }
+      }
+      if (!descriptions.length) {
+        for (const heading of candidates(root,"section > h2,section > h3,section > [role='heading']")) {
+          if (isHeading(heading)) descriptions.push(heading.parentElement);
+        }
+      }
+    }
+    if (!root && !titles.length && !employers.length && !descriptions.length) {
+      return fail("Unsupported job page layout. Open a supported individual posting.");
+    }
+
+    const id = url.split("/").pop();
+    const identityAttributes = ["data-job-id","data-job-posting-id"];
+    const identityMarkers = "[data-job-id],[data-job-posting-id]";
+    const matchesId = value => value === null || value === id || (linkedin && value === "urn:li:jobPosting:"+id);
+    function matchesIdentity(node) {
+      for (let marker = node.closest(identityMarkers); marker; marker = marker.parentElement?.closest(identityMarkers)) {
+        if (identityAttributes.some(attribute => !matchesId(marker.getAttribute(attribute)))) return false;
+      }
+      return true;
+    }
+    for (const node of [root,...titles,...employers,...locations,...descriptions].filter(Boolean)) {
+      if (!matchesIdentity(node)) return fail("The page identifies a different job.");
+    }
+    for (const title of titles) {
+      const links = [...title.querySelectorAll("a[href]")];
+      const wrapper = title.closest("a[href]");
+      if (wrapper) links.push(wrapper);
+      if (links.some(link => {
+        if (!(link instanceof HTMLAnchorElement)) return false;
+        const linkedJob = identity(new URL(link.href,loc));
+        return linkedJob && linkedJob !== url;
+      })) return fail("The page identifies a different job.");
+    }
+    const normalize = value => value.replace(/[ \t]+/g," ").replace(/\n{3,}/g,"\n\n").trim();
+    const redact = value => value
+      .replace(/(?:https?:\/\/|www\.)\S+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|\+?\d(?:[ ().-]*\d){6,}/gi,"[omitted]");
+    const values = (nodes, extract) => {
+      const distinct = new Map();
+      for (const node of nodes) {
+        if (node.querySelector(excluded)) continue;
+        const value = normalize(extract(node));
+        if (value) distinct.set(value.replace(/\s+/g," "),value);
+      }
+      return [...distinct.values()];
+    };
+    function descriptionText(node) {
+      const text = node.innerText.trim();
+      const first = node.firstElementChild;
+      if (first && isHeading(first) && text.startsWith(first.innerText.trim()+"\n")) {
+        return text.slice(first.innerText.trim().length);
+      }
+      return text;
+    }
+    const collapsed = candidates(scope,"button[aria-expanded='false'],.show-more-less-html__button--more").some(button =>
+      descriptions.some(node => (node.id && button.getAttribute("aria-controls") === node.id) ||
+        ((node.contains(button) || node.closest(".show-more-less-html")?.contains(button)) &&
+          /^(?:see|show|read) more\b/i.test(button.innerText.trim()))));
+    if (collapsed) return fail("Expand the full job description and try again.");
+    function field(nodes,name,limit,minimum,extract = node => node.innerText) {
+      const content = values(nodes,extract);
+      if (extract === descriptionText && content.some(value =>
+        /no longer accepting applications|this job has expired/i.test(value))) return fail("This posting is closed or expired.");
+      if (content.length > 1) return fail("Multiple conflicting "+name+" values were detected.");
+      if (content[0]?.length > limit) return fail("The "+name+" is too long for the workspace.");
+      const value = redact(content[0] ?? "");
+      if (value.length > limit) return fail("The "+name+" is too long for the workspace.");
+      if (value.length < minimum) return fail("The "+name+" is unavailable on this page.");
+      return { value };
+    }
+    const title = field(titles,"job title",255,1);
+    const company = field(employers,"employer",255,1);
+    const location = field(locations,"location",255,0);
+    const description = field(descriptions,"job description",12000,30,descriptionText);
+    for (const result of [title,company,location,description]) {
+      if (result.error) return result;
+    }
+    if (action === "read") return { job: {
+      url, board: linkedin ? "linkedin" : "jobstreet", title:title.value, company:company.value,
+      location:location.value || null, description:description.value,
+    } };
   }
   if (action !== "fill" || !expected || typeof letter !== "string" || !letter.trim() || letter.length > 12000) {
     return fail("Select a current approved letter.");
@@ -71,8 +179,10 @@ export async function workspaceTab(command, payload) {
   if (!root) return;
   if (command === "link") return { ready: true };
   if (command === "send") {
+    // Chrome's script argument serialization can omit null object properties.
+    const job = { ...payload, location:payload.location ?? null };
     const accepted = !root.dispatchEvent(new CustomEvent("job-hunter-posting", {
-      cancelable: true, detail: JSON.stringify(payload),
+      cancelable: true, detail: JSON.stringify(job),
     }));
     return { accepted };
   }

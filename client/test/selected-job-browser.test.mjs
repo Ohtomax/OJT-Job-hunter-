@@ -24,7 +24,7 @@ test("selected posting needs consent, matching evidence, matching job ID and sep
   const exchange = (action,payload) => page.evaluate(({action,payload}) => window.workspaceTab(action,payload),{action,payload});
   await page.evaluate("window.workspaceTab = " + workspaceTab.toString());
   const job = { board:"linkedin", url:"https://www.linkedin.com/jobs/view/42", title:"Web Developer", company:"Studio",
-    location:"Manila", description:"Part-time web development. Required skills: React." };
+    location:null, description:"Part-time web development. Required skills: React." };
   assert.equal((await exchange("link")).ready,true);
   assert.equal((await exchange("send",{ ...job,url:"https://other.example.test/" })).accepted,false);
   assert.equal((await exchange("send",job)).accepted,true);
@@ -84,4 +84,82 @@ test("both Chrome job adapters read visible descriptions and only fill a single 
     await page.evaluate(() => {document.title="Security check";});
     assert.ok((await action("read")).error);
   }
+});
+
+test("LinkedIn reads one scoped posting with sticky headings and nested descriptions", browserOptions, async t => {
+  const { page } = await startBrowserFixture(t, ({reply}) => reply({},404), undefined, {local:true});
+  const url = "https://www.linkedin.com/jobs/view/123";
+  const title = '<h1 class="job-details-jobs-unified-top-card__job-title"><a href="/jobs/view/123/">Web Developer</a></h1>';
+  const company = '<div class="job-details-jobs-unified-top-card__company-name">Studio</div>';
+  const description = "Part-time · Remote\nBuild a React booking site.";
+  const sidebar = '<aside data-job-id="999"><h1 class="top-card-layout__title">Recommended job</h1>' +
+    '<a class="topcard__org-name-link">Other employer</a><p class="show-more-less-html__markup">Unrelated roles should stay out of this request.</p></aside>';
+  await page.route(/^https:/, route => route.fulfill({contentType:"text/html; charset=utf-8",body:
+    '<link rel="canonical" href="'+url+'/"><main data-job-id="123">'+title+company+
+    '<div class="job-details-jobs-unified-top-card__job-title">Web Developer</div>'+
+    '<div id="job-details"><h2>About the job</h2><div class="show-more-less-html__markup">Part-time · Remote<br>Build a React booking site.</div></div>'+
+    sidebar+'</main>'}));
+  await page.goto(url+"/?ref=sample");
+  const read = () => page.evaluate(selectedTab,"read");
+  assert.deepEqual((await read()).job,{url,board:"linkedin",title:"Web Developer",company:"Studio",location:null,description});
+  await page.locator("main").evaluate(node => node.insertAdjacentHTML("beforeend",
+    '<h1 class="top-card-layout__title">Conflicting title</h1>'));
+  assert.match((await read()).error,/conflicting.*title/i);
+  await page.locator("main > .top-card-layout__title").evaluate(node => node.remove());
+  await page.locator("main h1 a").evaluate(node => node.setAttribute("href","/jobs/view/999/"));
+  assert.match((await read()).error,/different job/i);
+});
+
+test("LinkedIn reads the About the job section in a recognized detail layout", browserOptions, async t => {
+  const { page } = await startBrowserFixture(t, ({reply}) => reply({},404), undefined, {local:true});
+  const markup = '<main><article data-view-name="job-details" data-job-id="456">' +
+    '<div class="job-details-jobs-unified-top-card"><h1>Web Developer</h1><a href="/company/studio/">Studio</a></div>' +
+    '<section aria-labelledby="about-job"><h2 id="about-job">About the job</h2>' +
+    '<p>Part-time remote role. Build a booking site with React.</p></section></article></main>';
+  await page.route(/^https:/, route => route.fulfill({contentType:"text/html",body:markup}));
+  await page.goto("https://www.linkedin.com/jobs/view/456/");
+  const read = () => page.evaluate(selectedTab,"read");
+  assert.equal((await read()).job?.company,"Studio");
+  assert.equal((await read()).job?.description,"Part-time remote role. Build a booking site with React.");
+  await page.locator("article").evaluate(node => node.removeAttribute("data-view-name"));
+  assert.match((await read()).error,/unsupported.*layout/i);
+});
+
+test("posting diagnostics distinguish loading, missing fields, long descriptions, conflicts and barriers", browserOptions, async t => {
+  const { page } = await startBrowserFixture(t, ({reply}) => reply({},404), undefined, {local:true});
+  const title = '<h1 data-automation="job-detail-title">Web Developer</h1>';
+  const company = '<p data-automation="advertiser-name">Studio</p>';
+  const description = '<div data-automation="jobAdDetails" id="description">Build a React booking site part-time.</div>';
+  const posting = title+company+description;
+  const url = "https://ph.jobstreet.com/job/789";
+  await page.route(/^https:/, route => route.fulfill({contentType:"text/html",body:"<main></main>"}));
+  await page.goto(url);
+  const checks = [
+    ['<main aria-busy="true">'+title+'</main>',/still loading/i],
+    ['<main>'+company+description+'</main>',/title.*unavailable/i],
+    ['<main>'+title+description+'</main>',/employer.*unavailable/i],
+    ['<main>'+title+company+'</main>',/description.*unavailable/i],
+    ['<main>'+posting+'<button aria-expanded="false" aria-controls="description">Show more</button></main>',/expand the.*description/i],
+    ['<main>'+title+company+'<div data-automation="jobAdDetails">'+'a'.repeat(12001)+'</div></main>',/description.*too long/i],
+    ['<main>'+posting+'<p data-automation="jobAdDetails">A different description with unrelated requirements.</p></main>',/conflicting.*description/i],
+    ['<main data-job-id="999">'+posting+'</main>',/different job/i],
+    ['<main>'+posting+'<div data-automation="expiredJob">Expired</div></main>',/closed/i],
+    ['<main>'+posting+'</main><form id="challenge-form">Verify you are human</form>',/security check/i],
+  ];
+  for (const [html,message] of checks) {
+    await page.setContent(html);
+    const result = await page.evaluate(selectedTab,"read");
+    assert.match(result.error??"",message);
+    assert.equal(result.job,undefined);
+  }
+  await page.setContent("<main>"+posting+"</main>");
+  assert.equal((await page.evaluate(selectedTab,"read")).job?.url,url);
+  await page.setContent('<main data-automation="job-detail"><header><h1>Web Developer</h1>'+company+
+    '</header><section><h2>About the role</h2><p>Build a React booking site part-time.</p></section></main>');
+  const {job} = await page.evaluate(selectedTab,"read");
+  assert.equal(job?.company,"Studio");
+  assert.equal(job?.description,"Build a React booking site part-time.");
+  await page.goto("https://ph.jobstreet.com/web-developer-jobs");
+  await page.setContent("<main>"+posting+"</main>");
+  assert.match((await page.evaluate(selectedTab,"read")).error,/individual.*posting/i);
 });

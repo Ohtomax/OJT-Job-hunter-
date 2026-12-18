@@ -66,6 +66,7 @@ test("unpacked Chrome popup links two explicit tabs, releases one draft and stop
   });
   const local = "http://127.0.0.1:9123/job-search";
   const url = "https://ph.jobstreet.com/job/123";
+  const linkedin = "https://www.linkedin.com/jobs/view/456";
   const match = "a1234567-89ab-4cde-8123-456789abcdef";
   let available = true;
   await context.route(/^https?:/, route => {
@@ -74,6 +75,10 @@ test("unpacked Chrome popup links two explicit tabs, releases one draft and stop
       return route.fulfill({ status:available ? 200 : 404,
         json:{ id:match, url, revision:"a".repeat(64), letter:"Prepared letter",valid_until:new Date(Date.now()+120000).toISOString() } });
     }
+    if (href === linkedin) return route.fulfill({contentType:"text/html",body:
+      '<main><article data-view-name="job-details" data-job-id="456">'+
+      '<div class="job-details-jobs-unified-top-card"><h1>Web Developer</h1><a href="/company/studio/">Studio</a></div>'+
+      '<section><h2>About the job</h2><p>Part-time developer needed to build a React site.</p></section></article></main>'});
     if (href !== local && href !== url) return route.abort();
     return route.fulfill({ contentType: "text/html", body: href === local ?
       '<details id="selected-job-assistant"></details>' :
@@ -111,6 +116,10 @@ test("unpacked Chrome popup links two explicit tabs, releases one draft and stop
   });
   assert.match(await popup.click("load"), /Check your letter/);
   assert.equal(await job.locator("textarea").inputValue(), "");
+  await popup.evaluate(`Object.defineProperty(navigator,"clipboard",{configurable:true,
+    value:{writeText:async text=>{window.copiedLetter=text}}}) && true`);
+  assert.match(await popup.click("copy"), /Letter copied/);
+  assert.equal(await popup.evaluate("window.copiedLetter"),"Test letter");
   assert.match(await popup.click("fill"), /Letter inserted/);
   assert.equal(await job.locator("textarea").inputValue(), "Test letter");
   await workspace.evaluate(() => { document.querySelector("section").dataset.until = "0"; });
@@ -127,6 +136,23 @@ test("unpacked Chrome popup links two explicit tabs, releases one draft and stop
   assert.equal(await popup.evaluate("document.getElementById('letter').value"),"Prepared letter");
   available = false;
   assert.match(await popup.click("load"), /Approve the letter/);
-  await popup.click("unlink");
-  assert.deepEqual(await popup.evaluate("chrome.storage.session.get(null)"), {});
+  await popup.close();
+  const secondJob = await context.newPage();
+  await secondJob.goto(linkedin);
+  const linkedinPopup = await openPopup(client,id,secondJob);
+  assert.match(await linkedinPopup.click("load"), /Approve the letter/);
+  assert.match(await linkedinPopup.click("send"), /Posting sent/);
+  assert.deepEqual(JSON.parse(await workspace.evaluate(() => JSON.stringify(window.received))), {
+    url:linkedin,board:"linkedin",title:"Web Developer",company:"Studio",location:null,
+    description:"Part-time developer needed to build a React site."
+  });
+  await linkedinPopup.evaluate("chrome.storage.session.set({workspace:{..."+JSON.stringify(saved.workspace)+",until:0}})");
+  await linkedinPopup.close();
+  const expired = await openPopup(client,id,secondJob);
+  assert.match(await expired.evaluate("document.getElementById('status').textContent"), /workspace link expired/i);
+  assert.equal(await expired.evaluate("document.getElementById('send').hidden"), true);
+  assert.deepEqual(await expired.evaluate("chrome.storage.session.get(null)"), {});
+  await expired.close();
+  const disconnected = await openPopup(client,id,secondJob);
+  assert.match(await disconnected.evaluate("document.getElementById('status').textContent"), /workspace is not linked/i);
 });
