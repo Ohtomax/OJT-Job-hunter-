@@ -29,3 +29,7 @@ Keep the current 70% minimum or a stricter selected rule. Default to at most fiv
 LinkedIn returned a rate limit on public search and JobStreet PH denied the public request. Neither currently supplies a verified candidate submission flow. [LinkedIn Apply Connect](https://learn.microsoft.com/en-us/linkedin/talent/apply-connect?view=li-lts-2025-06) and [SEEK Optimised Apply](https://developer.seek.com/use-cases/application-export) document employer integrations for receiving applications. Neither establishes a candidate submission endpoint for this workspace. Treat both portals as unsupported and keep their drafts available. Do not collect login details, infer recipients from the public page or claim a portal receipt.
 
 The automatic channel accepts verified direct employer email instructions from current licensed LinkedIn and JobStreet listings. It watches incoming matches from the existing scheduler for 1–24 hours, independently of ChatGPT web search. End the run on stop, disconnect, expiry, or exhaustion of analyses after queued work settles. No carry-over to a later run.
+
+### Phase 1 boundary · 18 December 2026
+
+New LinkedIn and JobStreet public page and Mail observations belong to [discovery only](PHASE_1_JOB_DISCOVERY.md). Do not create an application, tailor, enqueue email, upload files or invoke a portal from these items. The discovery agent has no sending option. This supersedes earlier expectations of portal-ready drafts for these four sources. Existing licensed and manual workflows keep their own independent gates.

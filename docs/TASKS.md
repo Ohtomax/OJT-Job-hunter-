@@ -4,7 +4,7 @@
 
 Routes below are relative to `/api/v1`, apart from the two absolute health probes. The [HTTP contract](SPECIFICATION.md) owns request and response shapes, [DATA_SCHEMA.md](DATA_SCHEMA.md) owns constraints and privileges, [SYSTEM_FLOW.md](SYSTEM_FLOW.md) owns transition and retry behavior, and [ARCHITECTURE.md](ARCHITECTURE.md) owns the local runtime and trust boundaries. Run acceptance cases with synthetic data or explicitly designated test mailboxes.
 
-**Next work.** The owner approved [the discovery implementation plan](IMPLEMENTATION_PLAN.md) on 15 December 2026. Phases 0–3 record prior implementation under the original sign-in design. Phase 4 records the local conversion and its fixture acceptance. Those results do not verify any new live source.
+**Next work.** The [Phase 1 discovery plan](PHASE_1_JOB_DISCOVERY.md) including AI-led search was approved on 18 December 2026. See the [implementation tasks](#phase-1--automatic-job-discovery-and-analysis). The owner approved [the earlier discovery implementation plan](IMPLEMENTATION_PLAN.md) on 15 December 2026. Phases 0–3 record prior implementation under the original sign-in design. Phase 4 records the local conversion and its fixture acceptance. Those results do not verify any new live source.
 
 ## Phase 0 — Setup and database
 
@@ -247,3 +247,21 @@ Start with a failing acceptance case for the intended change. Then run the affec
 - [x] **JOB-AI-RUN-01** Verify [stopped AI job runs](SPECIFICATION.md#stopped-ai-job-runs) preserve the operation and safe reason for failure without retrying.
 
 **JOB-AI-RUN-01 evidence** — Both failing cases passed after implementation. All 61 selected tests passed without skips, including simulated response failures, a failed database connection, privacy, single-attempt behavior, clearing on restart and browser messages. Verified TypeScript and all workspace builds, 53 migrations and both discovery SQL suites on isolated PostgreSQL 17. No lint script is configured. The previous run discarded its precise error. No live ChatGPT search or delivery was attempted.
+
+## Phase 1 — Automatic job discovery and analysis
+
+**Approved for implementation.** The [audit and specification](PHASE_1_JOB_DISCOVERY.md) defines the decisions, acceptance checks and baseline. Previous fixture results and approvals do not establish live readiness. Keep Gmail in fixture mode. No submission work.
+
+- [ ] **P1-DISC-01** After approval, synchronize the canonical contracts and capture failing safety and behavior regressions. Verify rule scope, privacy controls and the distinction between real and simulated results.
+- [ ] **P1-DISC-02** Isolate discovery from applications and add owner-scoped persistence. Verify migrations, permissions, legacy records, mixed-source matches and zero drafting or dispatch on ingestion and re-evaluation.
+- [ ] **P1-DISC-03** Persist per-method operating state and suspension, safe failure stages and evidence. Verify cadence, backoff, cancellation, source isolation, restart and history cleanup without unintended reactivation.
+- [ ] **P1-DISC-04** Normalize permitted job fields and unify identities across observations and previews. Verify safe links, sparse leads, expiry, concurrent intake, conflicting listings, upgrades and replay.
+- [ ] **P1-DISC-05** Validate both Mail channels and display delivery diagnostics. Verify authenticated handoff, rejection reasons, receipt recovery and deduplication. Record real delivery separately under P1-DISC-10 and P1-DISC-11.
+- [ ] **P1-DISC-06** Diagnose the confined readers independently. Test LinkedIn layout stages and JobStreet HTTP refusal handling. Change parsing only with evidence. Preserve blocked state where no permitted read exists.
+- [ ] **P1-DISC-07** Implement the approved discovery criteria and deterministic decisions. Verify all requested titles, PH remote eligibility, explicit part-time variants, exclusions, missing facts and the 70% boundary. Preserve existing rules and CVs.
+- [ ] **P1-DISC-08** Add consented, assessment-only ChatGPT processing. Verify grounding, caps, disconnection, stale evidence, restart and recovery with discovery continuing independently.
+- [ ] **P1-DISC-08A** Add autonomous AI search, adaptation and bounded scheduling. Verify public queries, cited results, prior outcome handling, privacy, cancellation and independent source limits.
+- [ ] **P1-DISC-09** Deliver the Jobs dashboard, source status, searchable opportunity list, details and local notices. Verify counts, keyboard access, refresh, performance, stale states and one notice per qualified vacancy.
+- [ ] **P1-DISC-10** Prove LinkedIn discovery using the [live acceptance checklist](PHASE_1_JOB_DISCOVERY.md#live-acceptance-for-each-platform). Record separate direct and alert outcomes and every unmet gate.
+- [ ] **P1-DISC-11** Prove JobStreet PH discovery with the same checklist, independently of LinkedIn. Verify genuine intake, recurring discovery, matching, dashboard results, duplicates and zero submissions.
+- [ ] **P1-DISC-12** Audit all docs and existing flows, run regression and production build checks, review security and Git differences, and provide the final evidence, runbook and readiness matrix. Leave incomplete live checks open.

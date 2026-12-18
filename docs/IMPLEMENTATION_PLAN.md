@@ -148,3 +148,7 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 1. Reproduce the loss of response and database errors in a running search.
 2. Carry typed ChatGPT failures through web search. Identify local database failures separately and show the operation and safe reason in the existing run summary.
 3. Verify privacy, restart, stale results, limits, no retries and browser recovery in isolated tests. Restart the local workspace when idle after verification.
+
+### Automatic job discovery and AI search · 18 December 2026
+
+The owner approved the [Phase 1 plan](PHASE_1_JOB_DISCOVERY.md), including autonomous query refinement, with [separate acceptance tasks](TASKS.md#phase-1--automatic-job-discovery-and-analysis). Establish the application boundary before processing board matches. Verify the pure search policy, owner-scoped persistence, bounded session and local UI separately and together. Keep real LinkedIn and JobStreet verification separate from fixture acceptance.
