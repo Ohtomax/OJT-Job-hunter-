@@ -4,7 +4,7 @@ import { HttpError } from "../../http/errors.js";
 import type { ChatgptPlan } from "../../integrations/chatgpt-plan.js";
 import { InferenceError } from "../../integrations/chatgpt-response.js";
 import { safeText } from "./search-session.js";
-import { searchWeb } from "./web-search.js";
+import { searchWeb, UnverifiedSearch } from "./web-search.js";
 import { assessmentInput, assessmentResult, chooseRoles, fitInstructions, planInput, planningInstructions,
   publicCriteria, type SearchOutcome } from "./discovery-policy.js";
 import type { discoveryStore } from "./discovery-store.js";
@@ -18,7 +18,8 @@ const request = z.strictObject({
   web: z.boolean(), include_targets: z.boolean(),
 }).refine(input => input.web || !input.include_targets);
 type Run = z.infer<typeof request>;
-type Outcome = SearchOutcome & { at: string; partial: boolean; employers: number };
+type Outcome = SearchOutcome & { at: string; partial: boolean; employers: number;
+  issue?: "missing_citations" | "search_unavailable" };
 type Store = ReturnType<typeof discoveryStore>;
 type Provider = Pick<ChatgptPlan, "connected" | "generate" | "search">;
 type Step = "planning" | "searching" | "assessing" | "checking";
@@ -80,12 +81,17 @@ export function createDiscoveryAgent(owner: string, provider: Provider | undefin
         if (!valid()) return;
         charge = "web";
         searched++;
-        const { hits, partial } = await searchWeb(provider,owner,publicCriteria(titles),targets);
+        const result = await searchWeb(provider,owner,publicCriteria(titles),targets).catch(error => {
+          // An unusable public search consumes this round. Never suppress a provider or consent failure.
+          if (error instanceof UnverifiedSearch) return { issue: error.issue, hits: [], partial: true } as const;
+          throw error;
+        });
         if (!valid()) return;
-        const added = await store.saveHits(input,targets,hits,valid);
+        const added = "issue" in result ? 0 : await store.saveHits(input,targets,result.hits,valid);
         if (!valid()) return;
         const at = Date.now();
-        history.push({ titles, found: hits.length, added, at: new Date(at).toISOString(), partial, employers: targets.length });
+        history.push({ titles, found: result.hits.length, added, at: new Date(at).toISOString(), partial: result.partial,
+          employers: targets.length, ...("issue" in result && { issue: result.issue }) });
         due = at + hour;
         roles = undefined;
         return;

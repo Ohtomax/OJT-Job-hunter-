@@ -36,9 +36,18 @@ const message = z.object({ type: z.literal("message"), role: z.literal("assistan
   content: z.array(z.object({ type: z.literal("output_text"), annotations: z.array(z.unknown()) })) });
 const citation = z.object({ type: z.literal("url_citation"), title: z.string().trim().min(3).max(300), url: z.string() });
 
+// Only unusable search results may be skipped by the independent discovery agent.
+export class UnverifiedSearch extends HttpError {
+  constructor(readonly issue: "search_unavailable" | "missing_citations") {
+    const absent = issue === "search_unavailable";
+    super(absent ? 503 : 502, issue, absent ? "No completed web search was returned."
+      : "Search returned no usable employer citations.");
+  }
+}
+
 export function citedJobs({ text, items }: { text: string; items: unknown }) {
   if (!Array.isArray(items) || !items.some(item => call.safeParse(item).success)) {
-    throw new HttpError(503, "search_unavailable", "No completed web search was returned.");
+    throw new UnverifiedSearch("search_unavailable");
   }
   const hits = new Map<string, WebHit>();
   let partial = items.some(item => item?.type === "web_search_call" && item.status !== "completed");
@@ -53,7 +62,7 @@ export function citedJobs({ text, items }: { text: string; items: unknown }) {
     }
   }
   if (!hits.size && (text.trim() !== "NO_MATCHES" || partial)) {
-    throw new HttpError(502, "missing_citations", "Search returned no usable employer citations.");
+    throw new UnverifiedSearch("missing_citations");
   }
   return { hits: [...hits.values()], partial };
 }

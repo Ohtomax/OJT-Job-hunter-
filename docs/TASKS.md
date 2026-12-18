@@ -253,7 +253,7 @@ Start with a failing acceptance case for the intended change. Then run the affec
 See the [specification and verification plan](PHASE_2_JOB_ASSISTANT.md). Keep live gates separate.
 
 - [x] **P2-01** Improve authenticated Gmail alert extraction and setup diagnostics for each board. The mixed-description regression failed before the change. All 103 isolated tests then passed including receipt replay, both Mail rules, mobile layout, database controls and builds. Genuine delivery remains unverified.
-- [ ] **P2-02** Isolate employer web search failures from eligible board assessments.
+- [x] **P2-02** Isolate unusable employer search results from eligible board assessments. The new regression reproduced the stopped run. Eight focused tests, including the next hourly search, provider failure and browser warning, passed with type checks and builds.
 - [ ] **P2-03** Prepare opt-in local letters from current recommended matches and approved evidence.
 - [ ] **P2-04** Connect approved letters to the selected-tab assistant without expanding permissions.
 - [ ] **P2-05** Surface automatic email requirements and verify existing email and Tracker protections.

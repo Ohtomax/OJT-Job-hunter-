@@ -69,13 +69,43 @@ test("an immediate round and the next hourly round adapt without sharing CV, han
   assert.equal(agent.status().state,"complete");
 });
 
+test("unusable employer search consumes its hour but qualified board jobs still get assessed", async t => {
+  t.mock.timers.enable({ apis:["Date"], now:1000 });
+  for (const items of [[],[call]]) {
+    let saved = 0, searches = 0;
+    const agent = createDiscoveryAgent("user",{...provider,search:async () => {
+      searches++;
+      return searches === 1 ? {text:"unverified",items} : search();
+    },generate:async (_,__,input) => input.roles ? '{"roles":[0]}' :
+      '{"recommendation":"recommend","matches":[0],"concerns":[]}'},
+    {...store,saveHits:async () => {assert.equal(searches,2); return 1;},
+      next:async () => saved ? undefined : {title:"Web Developer",description:"Required skills: React",
+        evidence:{matched_skills:["React"]}},saveResult:async () => {saved++;}},false);
+    t.after(()=>agent.stop());
+    await agent.start(body);
+    await agent.tick(); await agent.tick();
+    assert.equal(agent.status().state,"running");
+    assert.equal(agent.status().history[0].issue,items.length ? "missing_citations" : "search_unavailable");
+    assert.equal(agent.status().searched,1);
+    await agent.tick();
+    assert.equal(saved,1);
+    assert.equal(searches,1);
+    t.mock.timers.tick(3600000);
+    await agent.tick(); await agent.tick();
+    assert.equal(searches,2);
+    assert.equal(agent.status().history[1].added,1);
+    agent.stop();
+  }
+});
+
 test("withdrawn consent, a changed rule and rate limits prevent side effects and late results", async () => {
-  for (const mode of ["stopped","changed","limited","disconnected","pending"]) {
+  for (const mode of ["stopped","changed","limited","disconnected","pending","provider"]) {
     let saved = false, active = true;
     const agent = createDiscoveryAgent("user",{...provider,connected:()=>active,search:async () => {
       if (mode === "stopped") agent.stop();
       if (mode === "disconnected") active = false;
       if (mode === "limited") throw new HttpError(429,"chatgpt_usage_limit","Usage limit reached.");
+      if (mode === "provider") throw new Error("Unexpected provider error");
       if (mode === "pending") throw new HttpError(409,"chatgpt_generation_pending","Busy.");
       return search();
     }},{...store,validate:async (run,targets) => {
@@ -87,7 +117,7 @@ test("withdrawn consent, a changed rule and rate limits prevent side effects and
     assert.equal(saved,false);
     const state = agent.status();
     if (mode === "pending") assert.equal(state.searched,0);
-    assert.equal(state.state,mode === "pending" ? "running" : ["limited","changed"].includes(mode) ? "failed" : mode);
+    assert.equal(state.state,mode === "pending" ? "running" : ["limited","changed","provider"].includes(mode) ? "failed" : mode);
     agent.stop();
   }
 });

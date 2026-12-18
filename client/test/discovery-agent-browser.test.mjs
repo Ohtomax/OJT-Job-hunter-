@@ -25,7 +25,7 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
       if (request.method()==="DELETE") state="stopped";
       return reply({ state,hours:state==="ready" ? 0 : 8,planned:1,searched:1,analyzed:0,limit:10,
         next:state==="running" ? at:null, until:state==="running" ? at:null,
-        history:state==="ready" ? [] : [{at,titles:["React Developer"],found:1,added:1,employers:0}],
+        history:state==="ready" ? [] : [{at,titles:["React Developer"],found:0,added:0,employers:0,issue:"missing_citations"}],
         leads:state==="ready" ? [] : [{url:"https://jobs.lever.co/company/11111111-1111-4111-a111-111111111111",
           title:"Part-time React role",last_seen_at:at}] });
     }
@@ -45,6 +45,7 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
   await page.getByLabel(/Share these excerpts/).check();
   await start.click();
   await page.getByRole("link",{name:"Part-time React role"}).waitFor();
+  await page.getByText(/No usable employer links returned.*Board assessments can continue/).waitFor();
   assert.deepEqual(writes,[["POST","/discovery/job-analysis",{cv,rule,version:2,hours:8,analyses:10,
     web:true,include_targets:false,evidence:["My CV lists React"],sharing:true}]]);
   assert.ok(await page.getByRole("button",{name:"Search and draft"}).isDisabled());

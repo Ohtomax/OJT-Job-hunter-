@@ -72,4 +72,6 @@ The [approved part-time extension](JOB_AUTO_APPLY_PROPOSAL.md) uses the existing
 
 ### Approved discovery agent · 18 December 2026
 
+When the optional employer search lacks a completed search or usable citations, record the issue in hourly history and continue checking eligible local jobs. Count the failed search toward the session limit. Retain the original stop conditions for invalid evidence, provider limits, pause and disconnection.
+
 Under the [Phase 1 scope](PHASE_1_JOB_DISCOVERY.md) the owner may start a separate discovery-only session from AI job search. The agent uses selected evidence and previous search outcomes to choose up to three approved role variants per hour. Keep private evidence out of web queries. Restrict the public search to the provider's existing employer boards. Optionally target current public employer and title pairs from approved PH notifications. Neither a citation nor a planning decision changes board access or verification. Independently assess qualified current board jobs with grounded excerpts. Each hourly round permits at most one planning call and one web search. Per-session assessment limits are separate. No letters or submissions. Require explicit restart after a stop, expired session, connection loss or discovery pause.

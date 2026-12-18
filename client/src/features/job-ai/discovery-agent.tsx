@@ -13,7 +13,8 @@ type Status = {
   state: string; active?: string; until: string | null; next: string | null; web?: boolean;
   planned: number; searched: number; analyzed: number; skipped: number; hours: number; limit: number;
   failure?: { operation: string; message: string };
-  history: { at: string; titles: string[]; found: number; added: number; employers: number; partial: boolean }[];
+  history: { at: string; titles: string[]; found: number; added: number; employers: number; partial: boolean;
+    issue?: "missing_citations" | "search_unavailable" }[];
   leads: { url: string; title: string; last_seen_at: string }[];
 };
 type Channels = { configured: boolean; active: string[]; sources?: JobChannel[];
@@ -129,7 +130,9 @@ export function DiscoveryAgent({ options, data, refresh }: { options?: Options; 
       {!!data.history.length && <Panel title="Search history" icon="tracker">
         <ul className="activity-list">{[...data.history].reverse().map(row => <li key={row.at}>
           <strong>{row.titles.join(" · ")}</strong>
-          <small>{stamp(row.at)} · {row.found} cited · {row.added} new · {row.employers} alert targets{row.partial && " · Partial coverage"}</small>
+          {row.issue ? <small className="sync-warning">{stamp(row.at)} · {row.issue === "missing_citations"
+            ? "No usable employer links returned" : "Employer web search unavailable"}. Board assessments can continue.</small>
+            : <small>{stamp(row.at)} · {row.found} cited · {row.added} new · {row.employers} alert targets{row.partial && " · Partial coverage"}</small>}
         </li>)}</ul></Panel>}
     </div>
     <div className="job-results">
