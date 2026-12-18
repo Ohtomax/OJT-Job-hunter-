@@ -6,11 +6,12 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { ChatgptControls } from "../../components/ui/chatgpt-controls.tsx";
 import { JobChannelStatus, type JobChannel } from "../discovery/job-channel-status.tsx";
+import { PreparedLetters } from "./prepared-letters.tsx";
 
 type Options = { cv: string | null; paused: boolean; evidence: string[];
   rules: { id: string; name: string; version: number; min_match_score: number }[] };
 type Status = {
-  state: string; active?: string; until: string | null; next: string | null; web?: boolean;
+  state: string; active?: string; until: string | null; next: string | null; web?: boolean; prepare_letters?: boolean;
   planned: number; searched: number; analyzed: number; skipped: number; hours: number; limit: number;
   failure?: { operation: string; message: string };
   history: { at: string; titles: string[]; found: number; added: number; employers: number; partial: boolean;
@@ -50,7 +51,7 @@ function AgentForm({ options, canTarget, pending, start }: { options: Options; c
     const data = new FormData(event.currentTarget);
     start({ cv: options.cv, rule: rule.id, version: rule.version, evidence: selected, sharing: data.has("sharing"),
       hours: Number(data.get("hours")), analyses: Number(data.get("analyses")), web,
-      include_targets: web && canTarget && data.has("targets") });
+      include_targets: web && canTarget && data.has("targets"), ...(data.has("letters") && { prepare_letters: true }) });
   };
   return <form onSubmit={submit}>
     <label>Discovery rule<select value={rule.id} onChange={event => setRuleId(event.target.value)}>
@@ -76,6 +77,8 @@ function AgentForm({ options, canTarget, pending, start }: { options: Options; c
           disabled={selected.length >= 30 && !selected.includes(text)}
           onChange={event => setSelected(event.target.checked ? [...selected,text] : selected.filter(item => item !== text))} />{text}</label>)}</div>
     </fieldset>
+    <label className="choice"><input name="letters" type="checkbox" />
+      Prepare cover letters locally for verified jobs ChatGPT recommends. Use only my selected evidence.</label>
     <label className="choice"><input name="sharing" required type="checkbox" />
       Share these excerpts and qualifying job details with ChatGPT for this session. My CV stays out of public queries.</label>
     <button type="submit" className="primary" disabled={pending || !selected.length}>Start discovery agent</button>
@@ -122,11 +125,13 @@ export function DiscoveryAgent({ options, data, refresh }: { options?: Options; 
           {data.next && <p>Next search · {stamp(data.next)}</p>}
           {data.until && <p>Session ends · {stamp(data.until)}</p>}
         </>}
-        {running ? <p><Link to="/dashboard?module=jobs">View ranked matches and notices</Link></p>
+        {running ? <p>{data.prepare_letters && "Preparing letters for verified recommendations. "}
+          <Link to="/dashboard?module=jobs">View ranked matches and notices</Link></p>
           : options && !["disabled","restore_hold","disconnected"].includes(data.state) &&
           <AgentForm key={options.cv + JSON.stringify(options.rules) + JSON.stringify(options.evidence)} options={options}
             canTarget={!!channels.data?.active.length} pending={pending} start={body => void change(body)} />}
       </Panel>
+      {data.state !== "restore_hold" && <PreparedLetters running={running} />}
       {!!data.history.length && <Panel title="Search history" icon="tracker">
         <ul className="activity-list">{[...data.history].reverse().map(row => <li key={row.at}>
           <strong>{row.titles.join(" · ")}</strong>

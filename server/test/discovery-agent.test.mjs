@@ -163,6 +163,28 @@ test("real database admission, durable leads, isolated AI decisions and no draft
   assert.equal(stored.recommendation,"recommend");
   assert.equal(stored.assessment.matches[0].evidence,"My CV lists React");
   assert.doesNotMatch(JSON.stringify(stored),/PHP|Cruz/);
+  assert.deepEqual(await storage.letters(),[]);
+  agent.stop();
+  const prepare = createDiscoveryAgent(owner,{...provider,generate:async () => assert.fail("Reused assessment should be local")},storage,false);
+  t.after(()=>prepare.stop());
+  await prepare.start({...input,web:false,prepare_letters:true});
+  await prepare.tick();
+  assert.equal(prepare.status().failure,undefined);
+  const [letter] = await storage.letters();
+  assert.equal(letter.url,"https://www.linkedin.com/jobs/view/123");
+  assert.match(letter.letter,/Web Developer role at Example/);
+  assert.match(letter.letter,/My CV lists React\./);
+  assert.doesNotMatch(letter.letter,/PHP/);
+  assert.deepEqual(await storage.letters(candidate.id),[letter]);
+  assert.deepEqual(await storage.letters(randomUUID()),[]);
+  assert.equal(await storage.next({...input,prepare_letters:true},[]),undefined);
+  assert.deepEqual((await admin.query("select assessed_at from app.discovery_job_assessments")).rows[0].assessed_at,stored.assessed_at);
+  assert.doesNotMatch(JSON.stringify((await admin.query("select assessment from app.discovery_job_assessments")).rows),/Dear hiring team|Cruz/);
+  await admin.query("update app.discovery_sources set suspended_reason='browser_layout_unavailable' where user_id=$1",[owner]);
+  assert.deepEqual(await storage.letters(),[]);
+  await admin.query("update app.discovery_sources set suspended_reason=null where user_id=$1",[owner]);
+  await admin.query("update app.discovery_job_assessments set assessment=jsonb_set(assessment,'{matches,0,evidence}',to_jsonb('Fabricated'::text))");
+  assert.deepEqual(await storage.letters(),[]);
   await admin.query("update app.discovery_sources set enabled=false where user_id=$1",[owner]);
   await assert.rejects(storage.saveResult(input,candidate,stored.assessment,()=>true),{ code:"search_changed" });
   for (const table of ["applications","drafts","dispatches"]) {

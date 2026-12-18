@@ -43,6 +43,8 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 
 ## AI job search
 
+For local cover letters, check **Prepare cover letters locally** before starting Automatic discovery. Leave it unchecked for assessment only. **Prepared letters** shows up to 50 current recommendations, each tied to the original posting. An identical current recommendation can be reused without another AI request and counts toward the assessment limit. A changed résumé, rule or listing, a suspended source, or a discovery pause can make a letter unavailable. Gmail alerts alone cannot supply a verified opening. No discovery letter queues an application.
+
 ### Automatic discovery
 
 1. Use the existing workspace and Docker volumes. To load an update, end the local launcher normally when no runs are active. Start from the repository root with `OJT_GMAIL_MODE=fixture OJT_JOB_ALERTS=1 CHATGPT_PLUS_LOCAL=1 npm run local:start`. The launcher builds the client, API and workers and applies outstanding migrations. No image rebuild or volume reset is required. A restart ends AI sessions.

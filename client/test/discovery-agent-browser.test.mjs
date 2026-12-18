@@ -3,6 +3,42 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { browserOptions, startBrowserFixture } from "./browser-fixture.mjs";
 
+test("current AI recommendation supports explicit local preparation and no application writes", browserOptions, async t => {
+  const cv = randomUUID(), rule = randomUUID(), id = randomUUID();
+  const url = "https://www.linkedin.com/jobs/view/42";
+  const item = {id,revision:"a".repeat(64),url,company:"Acme",title:"Web Developer",score:85,
+    valid_until:new Date(Date.now()+120000).toISOString(),letter:"Dear hiring team,\n\nI built a React project."};
+  const writes = [];
+  let running = false;
+  const { page } = await startBrowserFixture(t, ({request,path,reply}) => {
+    if (request.method() !== "GET") writes.push([path,request.postDataJSON()]);
+    if (path === "/chatgpt/connection") return reply({ connected:true, enabled:true });
+    if (path === "/job-ai") return reply({ state:"ready",results:{ hits:[] } });
+    if (path === "/job-ai/options") return reply({cv,evidence:["My CV lists React"],
+      rules:[{id:rule,version:1,name:"Part-time",min_match_score:70}],paused:false,live:false});
+    if (path === "/job-ai/recent") return reply({items:[]});
+    if (path === "/discovery/job-alerts") return reply({configured:false,active:[]});
+    if (path === "/discovery/job-letters") return reply({items:[item]});
+    if (path === "/discovery/job-analysis") {
+      if (request.method()==="POST") running=true;
+      return reply({state:running?"running":"ready",hours:0,history:[],leads:[],prepare_letters:running});
+    }
+    return reply({},404);
+  },undefined,{local:true});
+  await page.goto("/job-search");
+  await page.getByRole("button",{name:"Select listed skills"}).click();
+  await page.getByLabel(/Prepare cover letters locally/).check();
+  await page.getByLabel(/Share these excerpts/).check();
+  await page.getByRole("button",{name:"Start discovery agent"}).click();
+  await page.getByText(/Preparing letters for verified/).waitFor();
+  assert.equal(await page.getByLabel("Prepared cover letter").inputValue(),item.letter);
+  assert.equal(await page.getByRole("link",{name:"Open original job"}).getAttribute("href"),url);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0][0],"/discovery/job-analysis");
+  assert.equal(writes[0][1].prepare_letters,true);
+  assert.equal(writes[0][1].sending,undefined);
+});
+
 test("discovery requires evidence and distinct sharing consent, shows blocked channels, and never invokes drafting", browserOptions, async t => {
   const cv = randomUUID(), rule = randomUUID();
   const at = new Date().toISOString();
@@ -15,6 +51,7 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
     if (path === "/job-ai/options") return reply({ cv, evidence:["My CV lists React","Built a small project."],
       rules:[{id:rule,version:2,name:"Part-time",min_match_score:70}], paused:false, live:false });
     if (path === "/job-ai/recent") return reply({items:[]});
+    if (path === "/discovery/job-letters") return reply({items:[]});
     if (path === "/discovery/job-alerts") return reply({ configured:true,active:["linkedin_mail_ph"],
       rules:[{id:"linkedin_mail_ph",name:"LinkedIn",sender:"jobalerts-noreply@linkedin.com"}],sources:[
       { id:"one",name:"LinkedIn PH",version:2,method:"browser",operating_state:"blocked",enabled:true,
@@ -39,6 +76,7 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
   await page.getByText("linkedin_mail_ph.scpt").waitFor();
   await page.getByText("jobalerts-noreply@linkedin.com").waitFor();
   assert.equal(await start.isEnabled(),false);
+  assert.equal(await page.getByLabel(/Prepare cover letters locally/).isChecked(),false);
   await page.getByRole("button",{name:"Select listed skills"}).click();
   await start.click();
   assert.equal(writes.length,0);

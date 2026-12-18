@@ -254,7 +254,7 @@ See the [specification and verification plan](PHASE_2_JOB_ASSISTANT.md). Keep li
 
 - [x] **P2-01** Improve authenticated Gmail alert extraction and setup diagnostics for each board. The mixed-description regression failed before the change. All 103 isolated tests then passed including receipt replay, both Mail rules, mobile layout, database controls and builds. Genuine delivery remains unverified.
 - [x] **P2-02** Isolate unusable employer search results from eligible board assessments. The new regression reproduced the stopped run. Eight focused tests, including the next hourly search, provider failure and browser warning, passed with type checks and builds.
-- [ ] **P2-03** Prepare opt-in local letters from current recommended matches and approved evidence.
+- [x] **P2-03** Prepare opt-in local letters from current recommended matches and approved evidence. The 105-test isolated run included both boards, consent, suspension, invalid evidence, and zero application or delivery writes from discovery. Fifteen checks passed again after preserving the original assessment date on reuse.
 - [ ] **P2-04** Connect approved letters to the selected-tab assistant without expanding permissions.
 - [ ] **P2-05** Surface automatic email requirements and verify existing email and Tracker protections.
 - [ ] **P2-06** Verify both real sources, live AI and supported submission methods separately. Preserve P1-DISC-10 through P1-DISC-12 until proven.

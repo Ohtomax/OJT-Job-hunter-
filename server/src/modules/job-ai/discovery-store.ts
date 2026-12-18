@@ -7,9 +7,10 @@ import { searchOptions } from "./options.js";
 import { currentTargets, safeText, type AlertTarget } from "./search-session.js";
 import { postingUrl, type WebHit } from "./web-search.js";
 import type { assessmentResult, CandidateJob } from "./discovery-policy.js";
+import { readDiscoveryLetters } from "./discovery-letters.js";
 
 export type Approval = {
-  rule: string; version: number; cv: string; evidence: string[]; include_targets: boolean;
+  rule: string; version: number; cv: string; evidence: string[]; include_targets: boolean; prepare_letters?: true;
 };
 const changed = () => new HttpError(409, "search_changed", "Discovery inputs changed. Check the active rule and résumé.");
 const selection = (run: Approval) => createHash("sha256").update(JSON.stringify(run.evidence)).digest("hex");
@@ -55,13 +56,31 @@ export function discoveryStore(pool: Pick<Pool,"connect">, userId: string, mailA
   function next(run: Approval, skipped: string[]) {
     return tx(identity, async db => {
       await check(db,run);
-      return (await db.query<CandidateJob>(`select d.id,d.digest,l.title,l.description,l.location,d.evidence
+      return (await db.query<CandidateJob & { previous: boolean }>(
+        `select d.id,d.digest,l.title,l.description,l.location,d.evidence,a.match_id is not null as previous
         from app.discovery_job_decisions d join app.listing_sources l on l.user_id=d.user_id and l.id=d.listing_id
+        left join app.discovery_job_assessments a on a.user_id=d.user_id and a.match_id=d.id
+          and a.digest=d.digest and a.selection_hash=$6
         where d.user_id=$1 and d.eligible and d.rule_id=$2 and d.rule_version=$3 and d.cv_version_id=$4
-          and not d.id=any($5::uuid[]) and not exists(select from app.discovery_job_assessments a
-            where a.user_id=d.user_id and a.match_id=d.id and a.digest=d.digest and a.selection_hash=$6)
+          and not d.id=any($5::uuid[]) and (a.match_id is null or ($7 and a.recommendation='recommend'
+            and a.assessment->>'letter_prepared' is distinct from 'true'))
         order by d.score desc,d.first_seen_at desc,d.id limit 1`,
-        [userId,run.rule,run.version,run.cv,skipped,selection(run)])).rows[0];
+        [userId,run.rule,run.version,run.cv,skipped,selection(run),!!run.prepare_letters])).rows[0];
+    });
+  }
+  function prepareExisting(run: Approval, job: CandidateJob, valid: () => boolean) {
+    return tx(identity, async db => {
+      await check(db,run);
+      if (!run.prepare_letters || !valid()) throw changed();
+      // Keep the original assessment timestamp and do not overwrite a newer result.
+      const saved = await db.query(`update app.discovery_job_assessments a
+        set assessment=a.assessment||'{"letter_prepared":true}'::jsonb from app.discovery_job_decisions d
+        where d.user_id=$1 and d.id=$2 and d.digest=$3 and d.eligible
+          and a.user_id=d.user_id and a.match_id=d.id and a.digest=d.digest
+          and a.selection_hash=$4 and a.recommendation='recommend'
+          and d.rule_id=$5 and d.rule_version=$6 and d.cv_version_id=$7`,
+      [userId,job.id,job.digest,selection(run),run.rule,run.version,run.cv]);
+      if (!saved.rowCount || !valid()) throw changed();
     });
   }
   function saveResult(run: Approval, job: CandidateJob, result: ReturnType<typeof assessmentResult>, valid: () => boolean) {
@@ -75,9 +94,12 @@ export function discoveryStore(pool: Pick<Pool,"connect">, userId: string, mailA
             and d.rule_id=$7 and d.rule_version=$8 and d.cv_version_id=$9
         on conflict(user_id,match_id) do update set digest=excluded.digest,selection_hash=excluded.selection_hash,
           recommendation=excluded.recommendation,assessment=excluded.assessment,assessed_at=statement_timestamp()`,
-      [userId,job.id,job.digest,selection(run),result.recommendation,result,run.rule,run.version,run.cv]);
+      [userId,job.id,job.digest,selection(run),result.recommendation,
+        run.prepare_letters && result.recommendation === "recommend" ? { ...result, letter_prepared: true } : result,
+        run.rule,run.version,run.cv]);
       if (!saved.rowCount || !valid()) throw changed();
     });
   }
-  return { validate, saveHits, recent, next, saveResult };
+  const letters = (id?: string) => tx(identity, db => readDiscoveryLetters(db,userId,id));
+  return { validate, saveHits, recent, next, saveResult, prepareExisting, letters };
 }

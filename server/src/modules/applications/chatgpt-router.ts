@@ -64,19 +64,25 @@ export function suggestion(text: string, input: ReturnType<typeof previewInput>,
     used.add(evidence.id);
     return { requirement: requirement.text, cv_evidence: evidence.text };
   });
-  const introduction = `I’m applying for the ${context.source.title} role at ${context.source.company}.`;
-  const name = context.full_name;
-  const coverLetter = matches.length ? ["Dear hiring team,",
-    ...(supportedStatements(context, [introduction]) ? [introduction] : []),
-    ...matches.map(match => `${match.cv_evidence}${/[.!?]$/u.test(match.cv_evidence) ? "" : "."}`),
-    "Thank you for your consideration.", ...(name && !invalidHeader.test(name) ? [`Sincerely,\n${name}`] : []),
-  ].join("\n\n") : null;
-  if (coverLetter && !supportedStatements(context, [coverLetter])) throw invalid;
+  const coverLetter = groundedLetter(context, matches.map(match => match.cv_evidence));
+  if (matches.length && !coverLetter) throw invalid;
   return { cover_letter: coverLetter, matches,
     unmatched_requirements: input.requirements.filter(item => !matched.has(item.id)).map(item => item.text),
     inline: context.source.application_method === "direct_email" && context.source.cover_letter_required === true
       && context.source.instructions.letter_format === "inline",
   };
+}
+
+export function groundedLetter(context: LetterContext, evidence: string[]) {
+  if (!evidence.length) return null;
+  const introduction = `I’m applying for the ${context.source.title} role at ${context.source.company}.`;
+  const name = context.full_name;
+  const letter = ["Dear hiring team,",
+    ...(supportedStatements(context, [introduction]) ? [introduction] : []),
+    ...evidence.map(text => `${text}${/[.!?]$/u.test(text) ? "" : "."}`),
+    "Thank you for your consideration.", ...(name && !invalidHeader.test(name) ? [`Sincerely,\n${name}`] : []),
+  ].join("\n\n");
+  return supportedStatements(context, [letter]) ? letter : null;
 }
 
 export function mountChatgptDraft(router: Router, pool: Pick<Pool, "connect">, plan?: ChatgptPlan) {

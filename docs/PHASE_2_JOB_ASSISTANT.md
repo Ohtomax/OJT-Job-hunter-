@@ -2,7 +2,7 @@
 
 ## Decision and audit · 18 December 2026
 
-The owner requested the six steps in the Phase 2 recommendation. Continue the [discovery plan](PHASE_1_JOB_DISCOVERY.md) and keep live verification separate from implementation. The change to the Phase 1 letter boundary requires approval before code. Treat launch permission, access to accounts, permission to share CV evidence and submission consent as separate decisions.
+The owner requested the six steps in the Phase 2 recommendation and approved opt-in preparation and Chrome handoff for current recommendations. Continue the [discovery plan](PHASE_1_JOB_DISCOVERY.md) and keep live verification separate from implementation. Treat launch permission, access to accounts, permission to share CV evidence and submission consent as separate decisions.
 
 The last working service reported LinkedIn layout failure, JobStreet access refusal, zero alert deliveries, disconnected ChatGPT, two approval rules and fixture Gmail. On resumption Docker Desktop was paused. After the engine resumed the local readiness check still returned 503. The active engine showed no existing containers, images or volumes and the other context was unreachable. Preserve existing state. Do not initialize a replacement workspace. Both compiled Mail scripts were present and Mail was closed. No active rule, genuine alert, accessible job or platform submission has been verified.
 

@@ -181,7 +181,7 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   [{ cv_version_id: cv, score: 100, eligible: true, notified: true, duplicate_count: 1 }]);
   const agent = "/discovery/job-analysis";
   const {rows:[{rule_id:rule}]} = await admin.query("select rule_id from app.discovery_job_decisions where user_id=$1",[owner]);
-  const consent = {rule,cv,version:1,web:false,include_targets:false,sharing:true,
+  const consent = {rule,cv,version:1,web:false,include_targets:false,sharing:true,prepare_letters:true,
     analyses:2,hours:1,evidence:["My CV lists React"]};
   assert.equal((await call(agent,"POST",{...consent,sending:true})).status,422);
   assert.equal((await call(agent,"POST",consent)).status,200);
@@ -199,12 +199,22 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   assert.equal(assessments.length,1);
   assert.equal(assessments[0].pairs.length,1);
   assert.equal(assessments[0].pairs[0].evidence,"My CV lists React");
+  const letters = "/discovery/job-letters";
+  const { items:[letter] } = await (await call(letters)).json();
+  assert.equal(letter.id,item.id);
+  assert.equal(letter.url,item.listing_url);
+  assert.match(letter.letter,/My CV lists React\./);
+  assert.doesNotMatch(letter.letter,/TypeScript/);
+  assert.deepEqual(await (await call(letters+"/"+item.id)).json(),letter);
+  assert.equal((await call(letters+"/invalid")).status,404);
   const notices = await (await call("/discovery/notices")).json();
   assert.equal(notices.items.length,1);
   assert.equal(notices.items[0].id,item.id);
   const status = await (await call("/automation")).json();
   assert.equal((await call("/automation","PATCH",{expected_version:status.version,discovery_paused:true})).status,200);
   assert.equal((await (await call(agent)).json()).state,"paused");
+  assert.equal((await call(letters+"/"+item.id)).status,404);
+  assert.deepEqual((await (await call(letters)).json()).items,[]);
   assert.equal((await call(agent,"POST",consent)).status,409);
   assert.equal((await admin.query("select * from app.applications where user_id=$1",[owner])).rowCount,0);
   assert.equal((await admin.query("select * from app.drafts where user_id=$1",[owner])).rowCount,0);

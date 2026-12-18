@@ -112,4 +112,6 @@ Report the stage, HTTP status when available, parser version, index card count, 
 
 ### Visible job searches and selected tabs
 
+With [Phase 2 preparation](PHASE_2_JOB_ASSISTANT.md) enabled, an eligible current recommendation can also supply a local letter. The selected evidence hash must match for reuse, which counts against the session limit. An incomplete employer search round consumes its hourly slot. Record a warning and continue independent checks. Stop for provider failures or invalidated consent.
+
 Visible mode displays the approved index and up to eight admitted posting documents inside the existing isolated Playwright session. The main frame receives each description once from the bounded reader with scripts and form actions blocked. The mode adds no requests to the board. Source suspensions and cancellation still apply. The optional [Chrome popup](LOCAL_WORKSPACE.md#selected-job-in-chrome) acts only on explicit user requests and cannot change the scheduler, authorize a scan or submit an application.

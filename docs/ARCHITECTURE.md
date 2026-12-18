@@ -191,4 +191,6 @@ The local React panel accepts a single bounded posting event as untrusted input.
 
 ### Discovery-only processing · 18 December 2026
 
+The [Phase 2 exception](PHASE_2_JOB_ASSISTANT.md) adds an optional local cover letter from a current, recommended assessment. The API checks the discovery decision and approved CV evidence again. The extension may request the exact released letter from its linked workspace for up to ten minutes. Discovery workers retain their existing authority.
+
 [Phase 1](PHASE_1_JOB_DISCOVERY.md) separates PH browser and mail observations from the application worker. A workspace-scoped decision and notice are durable even without AI. The local API owns one bounded, opt-in discovery agent. Private planning has no tools. The web tool receives only catalog terms and optional approved public employer/title pairs. Database transactions are closed across inference. Refresh version and authority checks on both sides of each call. The browser catalog, network limits, credentials boundary and selected-tab permissions are unchanged. Public web citations are leads with independent retention. No path from the agent to application or delivery writes exists.

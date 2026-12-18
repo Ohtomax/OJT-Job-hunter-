@@ -32,4 +32,6 @@ The automatic channel accepts verified direct employer email instructions from c
 
 ### Phase 1 boundary · 18 December 2026
 
+The [Phase 2 exception](PHASE_2_JOB_ASSISTANT.md) permits local cover letters for supported recommendations under explicit preparation consent. Neither the letter nor a Chrome handoff qualifies a posting for the licensed email run.
+
 New LinkedIn and JobStreet public page and Mail observations belong to [discovery only](PHASE_1_JOB_DISCOVERY.md). Do not create an application, tailor, enqueue email, upload files or invoke a portal from these items. The discovery agent has no sending option. This supersedes earlier expectations of portal-ready drafts for these four sources. Existing licensed and manual workflows keep their own independent gates.

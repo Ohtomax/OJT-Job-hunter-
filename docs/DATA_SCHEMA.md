@@ -338,6 +338,8 @@ A job_auto_intents row binds an automatically queued draft to its run, applicati
 
 ### Phase 1 board discovery
 
+The [Phase 2 extension](PHASE_2_JOB_ASSISTANT.md) permits the optional boolean `letter_prepared` in the owner-scoped assessment JSON. An absent flag is false. The existing digest binds source content, board revision, CV, policy and rule. Render supported text from the matched evidence at read time. No new tables, permissions, application drafts, additional CV copies or delivery intents.
+
 Only `linkedin_web_ph`, `jobstreet_web_ph`, `linkedin_mail_ph` and `jobstreet_mail_ph` enter this path. Each current observation keeps its adapter, external key, canonical numeric URL and employer/title opportunity. `listing_sources.board_revision` records the source version seen at intake. Nullable `employment_type`, `salary` and `experience` come from explicit public facts. Only a new open browser observation establishes `last_verified_at`. Historical rows retain unknown verification. A closed observation invalidates the recommendation immediately.
 
 `app.discovery_job_matches` has one stable UUID per owner and canonical URL. The unique URL combines the platform and numeric posting ID. Different IDs remain separate even under one opportunity. A sparse notification remains in `job_alert_previews` for up to seven days. When details arrive, keep its attribution, first observation and duplicate count and show the richer result once. Concurrent merges serialize on the owner and URL. A weaker alert cannot reopen or replace an observed browser posting. A repeated observation updates last seen and duplicate counts. An already processed delivery does neither.

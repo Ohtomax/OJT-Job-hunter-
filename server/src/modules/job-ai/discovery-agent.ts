@@ -15,7 +15,7 @@ const request = z.strictObject({
   evidence: z.array(z.string().min(3).max(340).refine(safeText)).min(1).max(30)
     .refine(items => new Set(items).size === items.length),
   hours: z.int().min(1).max(24), analyses: z.int().min(1).max(50),
-  web: z.boolean(), include_targets: z.boolean(),
+  web: z.boolean(), include_targets: z.boolean(), prepare_letters: z.literal(true).optional(),
 }).refine(input => input.web || !input.include_targets);
 type Run = z.infer<typeof request>;
 type Outcome = SearchOutcome & { at: string; partial: boolean; employers: number;
@@ -47,7 +47,7 @@ export function createDiscoveryAgent(owner: string, provider: Provider | undefin
     if (run && Date.now() >= until) stop("complete");
     return { state: restoreHold ? "restore_hold" : !provider ? "disabled" : !available() ? "disconnected"
       : state === "disconnected" ? "ready" : state, active, planned, searched, analyzed, skipped: skipped.length,
-      history, limit, hours, failure, until: run ? new Date(until) : null, web: run?.web,
+      history, limit, hours, failure, until: run ? new Date(until) : null, web: run?.web, prepare_letters: !!run?.prepare_letters,
       next: run?.web && due < until && !roles && !active ? new Date(due) : null };
   }
   function schedule(delay: number) {
@@ -107,6 +107,12 @@ export function createDiscoveryAgent(owner: string, provider: Provider | undefin
       const context = assessmentInput(job,input.evidence);
       if (!context) { skipped.push(job.id); return; }
       active = "assessing";
+      if (job.previous && input.prepare_letters) {
+        // Reuse the same match, decision digest and selected evidence without another provider call.
+        await store.prepareExisting(input,job,valid);
+        analyzed++;
+        return;
+      }
       charge = "assessment";
       analyzed++;
       const raw = await provider.generate(owner,fitInstructions,context);
@@ -153,7 +159,8 @@ export function createDiscoveryAgent(owner: string, provider: Provider | undefin
     schedule(100);
     return status();
   }
-  return { status, start, stop, tick, recent: store.recent };
+  return { status, start, stop, tick, recent: store.recent,
+    letters: (id?: string) => restoreHold ? [] : store.letters(id) };
 }
 
 export function mountDiscoveryAgent(router: Router, agent: ReturnType<typeof createDiscoveryAgent>, legacy: Session) {
@@ -169,6 +176,13 @@ export function mountDiscoveryAgent(router: Router, agent: ReturnType<typeof cre
   });
   router.post("/chatgpt/connect", (_req,_res,next) => { agent.stop("disconnected"); next(); });
   router.delete("/chatgpt/connection", (_req,_res,next) => { agent.stop("disconnected"); next(); });
+  router.get("/discovery/job-letters", async (_req,res) => { res.json({ items: await agent.letters() }); });
+  router.get("/discovery/job-letters/:id", async (req,res) => {
+    const id = z.uuid().safeParse(req.params.id);
+    const [item] = id.success ? await agent.letters(id.data) : [];
+    if (!item) throw new HttpError(404,"letter_unavailable","This job or its supporting evidence is no longer current.");
+    res.json(item);
+  });
   router.get("/discovery/job-analysis", async (_req,res) => {
     const leads = await agent.recent();
     res.json({ ...agent.status(), leads });
