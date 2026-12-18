@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { ApiError } from "../../api/candidate.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
@@ -7,16 +7,17 @@ import { EmptyState, Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { Icon } from "../../components/ui/icon.tsx";
 import { modules, type Module } from "../discovery/automation-page.tsx";
 import { JobSearchSummary } from "../job-ai/job-search.tsx";
+import { DiscoveredJobs, type JobMetrics } from "./discovered-jobs.tsx";
+import { JobChannelStatus, type JobChannel } from "../discovery/job-channel-status.tsx";
 
 const moduleKeys = Object.keys(modules) as Module[];
 type Counts = { observed: number; matched: number; actions: number; incomplete: number;
   active: number; replied: number; won: number; lost: number; due: number };
-type SourceHealth = { id: string; module: Module; name: string; simulated: boolean; health: string; coverage: string;
-  reason: string | null; last_success_at: string | null; last_delivery_at: string | null; empty_result: boolean };
+type SourceHealth = JobChannel & { module: Module; simulated: boolean; health: string; empty_result: boolean };
 type Card = { module: Module; entity_id: string; event_at: string; title: string; state: string;
   source_names: string[]; simulated: boolean };
 type Dashboard = { as_of: string; date: string; time_zone: string; counts: Record<Module, { live: Counts; simulated: Counts }>;
-  sources: SourceHealth[]; items: Card[]; next_cursor: string | null };
+  discovery?: JobMetrics; sources: SourceHealth[]; items: Card[]; next_cursor: string | null };
 
 const actionLabel = { jobs: "Submitted", freelancer: "Bids recorded", facebook: "Contacts recorded" };
 const matchedLabel = { jobs: "New applications", freelancer: "New project matches", facebook: "New client matches" };
@@ -53,6 +54,7 @@ function cardLink(card: Card) {
 
 export function DashboardPage() {
   const api = useWorkspace();
+  const cache = useQueryClient();
   const [module, setModule] = useState<Module | "">("");
   const [source, setSource] = useState("");
   const [date, setDate] = useState("");
@@ -69,12 +71,17 @@ export function DashboardPage() {
       if (cursor) params.set("cursor", cursor);
       return api.json<Dashboard>(`/dashboard?${params}`, { signal });
     },
-    refetchInterval: 45_000, refetchOnMount: "always", refetchOnWindowFocus: "always", refetchOnReconnect: "always",
+    refetchInterval: query => query.state.data?.sources.some(item => item.operating_state === "running") ? 5_000 : 45_000,
+    refetchOnMount: "always", refetchOnWindowFocus: "always", refetchOnReconnect: "always",
   });
   const { refetch, data } = query;
   useEffect(() => {
     function connectivity() { setOffline(!navigator.onLine); }
-    function focus() { if (document.visibilityState === "visible") void refetch({ cancelRefetch: false }); }
+    function focus() {
+      if (document.visibilityState !== "visible") return;
+      void refetch({ cancelRefetch: false });
+      void cache.refetchQueries({ queryKey: ["discovered-jobs", api.owner], type: "active" }, { cancelRefetch: false });
+    }
     window.addEventListener("online", connectivity);
     window.addEventListener("offline", connectivity);
     window.addEventListener("focus", focus);
@@ -83,7 +90,7 @@ export function DashboardPage() {
       window.removeEventListener("offline", connectivity);
       window.removeEventListener("focus", focus);
     };
-  }, [refetch]);
+  }, [refetch, cache, api.owner]);
 
   const sourceOptions = data?.sources ?? [];
   const visibleSources = sourceOptions.filter(item => !source || item.id === source);
@@ -109,7 +116,10 @@ export function DashboardPage() {
         <option value="">All sources</option>{source && !sourceOptions.some(item => item.id === source) && <option value={source}>Selected source</option>}
         {sourceOptions.map(item => <option key={item.id} value={item.id}>{item.name}{item.simulated ? " (simulated)" : ""}</option>)}
       </select></label>
-      <button type="button" className="primary" disabled={query.isFetching || offline} onClick={() => void refetch()}><Icon name="refresh" />Refresh dashboard</button>
+      <button type="button" className="primary" disabled={query.isFetching || offline} onClick={() => {
+        void refetch();
+        void cache.refetchQueries({ queryKey: ["discovered-jobs", api.owner], type: "active" });
+      }}><Icon name="refresh" />Refresh dashboard</button>
     </div>
     <Feedback error={query.error} />
     {query.error instanceof ApiError && query.error.code === "invalid_cursor" && <button type="button" onClick={() => setCursors([""])}>Start at first page</button>}
@@ -119,6 +129,8 @@ export function DashboardPage() {
       <p className={offline || query.isRefetchError ? "sync-warning" : "snapshot-time"} role="status">
         {offline || query.isRefetchError ? "Showing saved data. " : ""}Last refreshed {format(data.as_of)} ({data.time_zone}).
       </p>
+      {data.discovery && <DiscoveredJobs key={source} metrics={data.discovery} source={source} date={data.date}
+        format={value => value ? format(value) : "Unknown"} offline={offline} />}
       <Panel title={`Activity for ${data.date}`}>
         <CountTable counts={data.counts} selected={module ? [module] : moduleKeys} />
       </Panel>
@@ -140,12 +152,14 @@ export function DashboardPage() {
         </Panel>
         <Panel title="Source health" icon="sources">
           {visibleSources.length ? <ul className="activity-list">{visibleSources.map(item => <li key={item.id}>
+            {item.module === "jobs" && item.operating_state && !item.simulated
+              ? <JobChannelStatus source={item} format={format} /> : <>
             <div className="source-line"><strong>{item.name}</strong>{item.simulated && <span className="simulated">Simulated</span>}
               <span className="health" data-state={item.health}>{item.health.replaceAll("_", " ")}</span>
             </div>
             <small>{item.coverage} coverage{item.reason && ` · ${item.reason.replaceAll("_", " ")}`}
               {item.last_success_at && <> · {item.empty_result ? "0 results" : "Last success"} {format(item.last_success_at)}</>}
-              {item.last_delivery_at && <> · Last delivery {format(item.last_delivery_at)}</>}</small>
+              {item.last_delivery_at && <> · Last delivery {format(item.last_delivery_at)}</>}</small></>}
           </li>)}</ul> : <EmptyState>No sources are registered for this view.</EmptyState>}
         </Panel>
       </div>

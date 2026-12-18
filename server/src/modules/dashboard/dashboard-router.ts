@@ -7,6 +7,8 @@ import { createCandidateTransaction } from "../../integrations/candidate-transac
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
 import { dashboardSources, sourceProjection } from "../discovery/discovery-repository.js";
 import { dashboardDay, dashboardSnapshot, type DigestCard } from "./dashboard-repository.js";
+import { jobMetrics } from "./jobs-repository.js";
+import { mountJobs } from "./jobs-router.js";
 
 const moduleName = z.enum(["jobs", "freelancer", "facebook"]);
 const dashboardQuery = z.strictObject({ date: z.iso.date().refine(date => !date.startsWith("0000")).optional(),
@@ -31,6 +33,7 @@ function nextCursor(scope: string, last: DigestCard) {
 
 export function mountDashboard(router: Router, pool: Pick<Pool, "connect">, restoreHold: boolean) {
   const transact = createCandidateTransaction(pool);
+  mountJobs(router, transact, restoreHold);
   router.get("/dashboard", async (request, response) => {
     const parsed = dashboardQuery.safeParse(request.query);
     if (!parsed.success) throw new HttpError(422, "invalid_dashboard_input", "Choose a valid day, module and source.");
@@ -48,7 +51,9 @@ export function mountDashboard(router: Router, pool: Pick<Pool, "connect">, rest
         module, sourceId: source_id, limit: limit + 1, anchor: readAnchor(cursor, scope),
       });
       const sources = rows.filter(source => !module || source.module === module).map(source => sourceProjection(source, restoreHold));
-      return { ...day, counts, sources, items: items.slice(0, limit),
+      const discovery = (!module || module === "jobs") && (!source_id || sources.some(row => row.id === source_id && row.operating_state))
+        ? await jobMetrics(db, identity.userId, day, source_id) : undefined;
+      return { ...day, counts, sources, discovery, items: items.slice(0, limit),
         next_cursor: items.length > limit ? nextCursor(scope, items[limit - 1]) : null };
     }, "repeatable read");
     response.json(snapshot);

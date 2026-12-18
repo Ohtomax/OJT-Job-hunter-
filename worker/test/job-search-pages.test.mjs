@@ -118,7 +118,17 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   const webOrigin = `http://127.0.0.1:${server.address().port}`;
+  const assessments = [];
+  const chatgptPlan = {
+    connected: id => id === owner,
+    generate: async (_,instructions,input) => {
+      assessments.push(input);
+      return '{"recommendation":"recommend","matches":[0],"concerns":[]}';
+    },
+    search: async () => { throw new Error("Web search is off in this session"); },
+  };
   server.on("request", createApp({ pool: api, webOrigin, rateStore: { retryAfter: async () => 0 },
+    chatgptPlan,
     local: { workspaceId: owner, frontend: ".", ready: async () => {}, gmailMode: "fixture" } }));
   const call = (path, method = "GET", body, origin = webOrigin) => fetch(`${webOrigin}/api/v1${path}`, {
     method, headers: { Origin: origin, ...(body ? { "Content-Type": "application/json" } : {}) },
@@ -169,6 +179,35 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   assert.deepEqual((await admin.query(`select cv_version_id,score,eligible,notice_at is not null as notified,duplicate_count
     from app.discovery_job_decisions where user_id=$1`, [owner])).rows,
   [{ cv_version_id: cv, score: 100, eligible: true, notified: true, duplicate_count: 1 }]);
+  const agent = "/discovery/job-analysis";
+  const {rows:[{rule_id:rule}]} = await admin.query("select rule_id from app.discovery_job_decisions where user_id=$1",[owner]);
+  const consent = {rule,cv,version:1,web:false,include_targets:false,sharing:true,
+    analyses:2,hours:1,evidence:["My CV lists React"]};
+  assert.equal((await call(agent,"POST",{...consent,sending:true})).status,422);
+  assert.equal((await call(agent,"POST",consent)).status,200);
+  assert.equal((await call("/job-ai","POST",{})).status,409);
+  let item;
+  for (let attempt=0; attempt<40; attempt++) {
+    const jobs = await (await call("/discovery/jobs")).json();
+    assert.equal(jobs.items.length,1);
+    item = jobs.items[0];
+    if (item.ai_state === "recommend") break;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  assert.equal(item.ai_state,"recommend");
+  assert.equal(item.listing_url,"https://ph.jobstreet.com/job/123");
+  assert.equal(assessments.length,1);
+  assert.equal(assessments[0].pairs.length,1);
+  assert.equal(assessments[0].pairs[0].evidence,"My CV lists React");
+  const notices = await (await call("/discovery/notices")).json();
+  assert.equal(notices.items.length,1);
+  assert.equal(notices.items[0].id,item.id);
+  const status = await (await call("/automation")).json();
+  assert.equal((await call("/automation","PATCH",{expected_version:status.version,discovery_paused:true})).status,200);
+  assert.equal((await (await call(agent)).json()).state,"paused");
+  assert.equal((await call(agent,"POST",consent)).status,409);
+  assert.equal((await admin.query("select * from app.applications where user_id=$1",[owner])).rowCount,0);
+  assert.equal((await admin.query("select * from app.drafts where user_id=$1",[owner])).rowCount,0);
   const { rows: sends } = await admin.query("select id from app.dispatches where user_id=$1", [owner]);
   assert.deepEqual(sends, []);
 });

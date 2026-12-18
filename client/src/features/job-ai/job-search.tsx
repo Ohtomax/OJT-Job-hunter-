@@ -6,6 +6,8 @@ import { useWorkspace } from "../../app/workspace.tsx";
 import { ChatgptControls } from "../../components/ui/chatgpt-controls.tsx";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { SelectedJob } from "./selected-job.tsx";
+import { DiscoveryAgent, useAgentStatus, useJobChannels } from "./discovery-agent.tsx";
+import { JobChannelStatus } from "../discovery/job-channel-status.tsx";
 import { workflowLabel } from "../tracker/tracker-labels.ts";
 
 type Rule = { id: string; name: string; version: number; mode: string; min_match_score: number; daily_email_cap: number };
@@ -222,6 +224,7 @@ function RunSummary({ data }: { data: SearchStatus }) {
 
 export function JobSearchSummary() {
   const status = useSearchStatus();
+  const agent = useAgentStatus();
   const api = useWorkspace();
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<unknown>();
@@ -236,7 +239,10 @@ export function JobSearchSummary() {
     <div className="page-heading">
       <h2>AI job search</h2><Link to="/job-search">View search and results</Link>
     </div>
-    {status.error ? <p>Search status unavailable.</p> : status.data?.state && <RunSummary data={status.data} />}
+    {agent.data?.state === "running" ? <p role="status">Discovery agent running · {agent.data.searched} web searches
+      {" · "}{agent.data.analyzed} assessments · {agent.data.leads.length} recent web leads</p>
+      : status.error ? <p>Search status unavailable.</p> : status.data?.state && <RunSummary data={status.data} />}
+    {agent.data?.failure && <p className="sync-warning">Discovery agent · {agent.data.failure.message}</p>}
     <Feedback error={error} />
     {status.data?.results?.automatic && status.data.state === "running" &&
       <button disabled={stopping} onClick={() => void stop()}>Stop auto-apply</button>}
@@ -248,8 +254,7 @@ export function JobSearchSummary() {
 function Results({ data }: { data?: SearchStatus }) {
   const api = useWorkspace();
   const results = data?.results;
-  const channels = useQuery({ queryKey: ["job-alert-channels", api.owner], retry: false, refetchInterval: 30_000,
-    queryFn: ({ signal }) => api.json<{ configured: boolean; active: string[] }>("/discovery/job-alerts", { signal }) });
+  const channels = useJobChannels();
   const recent = useQuery({ queryKey: ["job-ai-recent", api.owner, results?.drafted], retry: false,
     queryFn: ({ signal }) => api.json<{ items: Recent[] }>("/job-ai/recent", { signal }), refetchInterval: 30_000 });
   return <div className="job-results">
@@ -258,12 +263,12 @@ function Results({ data }: { data?: SearchStatus }) {
         {" "}<Link to="/sources?module=jobs">configured job sources</Link> before it can become an application.</p>
       <h3>LinkedIn and JobStreet</h3>
       <p>Enable the part-time web developer scans in <Link to="/sources?module=jobs">Job sources</Link>.
-        They check public listings independently of ChatGPT. Choose Part-time to analyze matches.</p>
-      <h4>Optional email alerts</h4>
-      {channels.data?.configured && <div className="source-line">
+        They check public listings independently of ChatGPT. Use Automatic discovery to analyze board matches.</p>
+      {channels.data?.sources?.map(source => <JobChannelStatus source={source} key={source.id} />)}
+      {channels.data?.configured && !channels.data.sources && <div className="source-line">
         {["linkedin", "jobstreet"].map(platform => {
           const active = channels.data.active.includes(platform + "_mail_ph");
-          return <span className="health" key={platform} data-state={active ? "ready" : "paused"}>
+          return <span className="health" key={platform} data-state={active ? "waiting" : "paused"}>
             {platform === "linkedin" ? "LinkedIn" : "JobStreet"} · {active ? "Enabled" : "Inactive"}</span>;
         })}
       </div>}
@@ -302,8 +307,12 @@ export function JobSearch() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>();
   const status = useSearchStatus();
+  const agent = useAgentStatus();
+  const [manual, setManual] = useState(false);
   const data = status.data;
   const running = data?.state === "running" || data?.state === "paused";
+  const discovering = agent.data?.state === "running";
+  const useDiscovery = agent.data && !running && (discovering || !manual);
   const enabled = !!data && !["disabled", "restore_hold"].includes(data.state);
   const options = useQuery({ queryKey: ["job-ai-options", api.owner], retry: false, gcTime: 0,
     enabled: enabled && !running && data?.state !== "disconnected",
@@ -321,8 +330,17 @@ export function JobSearch() {
       <div className="actions"><Link className="button" to="/rules">Matching rules</Link>
         <Link className="button" to="/sources?module=jobs">Job sources</Link></div>
     </div>
-    {enabled && api.owner === "local" && <SelectedJob options={!running && data?.state !== "disconnected" ? options.data : undefined} />}
-    <div className="automation-lists">
+    {agent.data && <div className="actions" role="group" aria-label="Search mode">
+      <button aria-pressed={!!useDiscovery} disabled={running} onClick={() => setManual(false)}>Automatic discovery</button>
+      <button aria-pressed={!useDiscovery} disabled={discovering} onClick={() => setManual(true)}>Search and draft</button>
+    </div>}
+    {agent.error && <p className="sync-warning">Discovery agent status unavailable. Refresh to check the local workspace.</p>}
+    {enabled && api.owner === "local" && <SelectedJob options={!running && !discovering && data?.state !== "disconnected" ? options.data : undefined} />}
+    {useDiscovery && agent.data ? <>
+      <Feedback error={options.error ?? status.error} />
+      <DiscoveryAgent data={agent.data} options={options.data}
+        refresh={() => { void agent.refetch(); void status.refetch(); }} />
+    </> : <div className="automation-lists">
     <Panel title={running ? "Current search" : "Search setup"} icon="rules">
     <Feedback error={error ?? status.error ?? options.error} />
     {data && <RunSummary data={data} />}
@@ -342,6 +360,6 @@ export function JobSearch() {
       <Setup key={options.data.cv + JSON.stringify(options.data.rules)} options={options.data} start={change} disabled={pending} />}
     </Panel>
     <Results data={data} />
-    </div>
+    </div>}
   </main>;
 }

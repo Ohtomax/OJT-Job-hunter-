@@ -136,3 +136,23 @@
 .selected-job[open] { display: grid; gap: .9rem; }
 .selected-job textarea { width: 100%; resize: vertical; }
 .selected-job > button { justify-self: start; }
+
+.job-channel { display: grid; gap: 0.2rem; overflow-wrap: anywhere; }
+.job-channel small, .activity-list .job-channel small { margin: 0; font-size: 0.83rem; }
+.job-channel + .job-channel { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+.health:is([data-state="backoff"], [data-state="partial"], [data-state="stale"]) { color: #83530b; background: #fff3d8; }
+
+.discovered-jobs { margin-bottom: 1.35rem; }
+.discovered-jobs .job-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr)); }
+.discovered-jobs form, .discovered-jobs .actions { margin: 1rem 0; }
+.discovered-jobs summary { cursor: pointer; }
+.discovered-jobs .filter-fields, .discovered-jobs .tracker-table-scroll { margin-top: 0.6rem; }
+.discovered-jobs [aria-pressed="true"] { background: var(--accent-light); border-color: var(--accent); color: var(--accent); }
+.jobs-table { overflow-wrap: anywhere; }
+.jobs-table .health { min-width: max-content; }
+.jobs-table th[scope="row"] { min-width: 12rem; }
+.agent-limits { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); gap: 1rem; }
+.agent-limits label, .agent-limits input { min-width: 0; }
+.job-search .actions + form { margin-top: 1.25rem; }
+.job-search .actions + .job-evidence { margin-top: 0.95rem; }
+.job-search .actions button[aria-pressed="true"] { color: var(--accent); background: var(--accent-light); }

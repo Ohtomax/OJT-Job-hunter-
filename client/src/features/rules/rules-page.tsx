@@ -84,6 +84,15 @@ function RuleForm({ api, rule, profileCap, onSaved, reload }: { api: CandidateAp
       <label>Minimum match score<input name="min_match_score" type="number" min={0} max={100} step={1} required defaultValue={rule?.min_match_score ?? 70} />
         <FieldError error={error} field="min_match_score" /></label>
     </fieldset>
+    {api.owner === "local" && rule && <details className="field-guidance">
+      <summary>LinkedIn and JobStreet discovery criteria</summary>
+      <p>{rule.enabled ? "Enabled for evaluation" : "Disabled"} · {Math.max(70, rule.min_match_score)}% minimum skill coverage.
+        Discovery requires part-time web development, remote work and eligibility in the Philippines.
+        It checks related web developer titles and accepts Philippine locations beyond the saved city.
+        Your required and excluded keywords still apply.</p>
+      <p>Central Luzon and flexible hours get priority. Missing evidence remains visible.
+        These boards never use the sending settings below.</p>
+    </details>}
     <fieldset><legend>Application sending</legend>
       <div className="choices" role="radiogroup" aria-label="Execution mode">{(Object.entries(modeLabel) as [ExecutionMode, string][]).map(([value, label]) =>
         <label className="choice" key={value}><input name="mode" type="radio" value={value} checked={mode === value}

@@ -97,3 +97,87 @@ test("dashboard filters, keeps its snapshot offline, refreshes on focus and open
   await page.clock.fastForward(46_000);
   await page.getByRole("link", { name: label }).waitFor();
 });
+
+test("board discovery exposes each channel, evidence, keyboard filters and explicit notice acknowledgement", browserOptions, async context => {
+  const id = randomUUID(), at = "2026-12-18T01:00:00Z";
+  const counters = { observed: 0, matched: 0, actions: 0, incomplete: 0, active: 0, replied: 0, won: 0, lost: 0, due: 0 };
+  const counts = Object.fromEntries(["jobs", "freelancer", "facebook"].map(key => [key, { live: counters, simulated: counters }]));
+  const base = { module: "jobs", enabled: true, coverage: "unverified", last_listing_at: null, version: 1,
+    discovered_count: 0, qualified_count: 0, rejected_count: 0, incomplete_count: 0 };
+  const sources = [
+    { ...base, id: randomUUID(), name: "JobStreet PH", method: "browser", operating_state: "blocked",
+      reason: "provider_authorization_required", diagnostics: { stage: "index", http_status: 403, cards: 0, details: 0, parser: "test" },
+      recovery_action: "Review permission before retrying." },
+    { ...base, id: randomUUID(), name: "JobStreet alerts", method: "alert", operating_state: "waiting" },
+    { ...base, id: randomUUID(), name: "LinkedIn", method: "browser", operating_state: "scheduled",
+      coverage: "verified", last_listing_at: at, discovered_count: 1, qualified_count: 1 },
+    { ...base, id: randomUUID(), name: "LinkedIn alerts", method: "alert", operating_state: "partial" },
+  ];
+  const posting = { id, title: "Node.js Developer", company: "Example", platform: "linkedin", methods: ["browser"],
+    status: "qualified", score: 85, ai_state: "recommend", verification: "verified", posted_at: null, work_mode: "remote",
+    employment_type: "part_time", notice_at: at, listing_url: "https://www.linkedin.com/jobs/view/99" };
+  let acknowledged = false, filtered = false, stale = false;
+  const { page } = await startBrowserFixture(context, ({ path, request, reply, url }) => {
+    if (path === "/dashboard") return reply({ date: "2026-12-18", as_of: at, time_zone: "Asia/Manila", counts,
+      sources, items: [], discovery: { retained: 1, first_seen: 1, qualified: 1, pending: 0, recommended: 1,
+        duplicates: 2, expired: 0, incomplete: 0, unread: acknowledged ? 0 : 1 } });
+    if (path === "/job-ai") return reply({ state: "complete", searchLimit: 1, searched: 1, limit: 10, analyzed: 0,
+      results: { checked: at, hits: [], partial: false, drafted: 0, queued: 0, skipped: 0 } });
+    if (path === "/discovery/jobs") {
+      if (stale) return reply({ error: { message: "Results unavailable." } }, 503);
+      filtered = url.searchParams.get("q") === "Node.js" && url.searchParams.get("work_mode") === "remote"
+        && url.searchParams.get("sort") === "ai";
+      return reply({ items: [posting], as_of: at });
+    }
+    if (path === `/discovery/jobs/${id}`) return reply({ ...posting, first_seen_at: at, last_seen_at: at,
+      reason: "meets_criteria", sources: ["LinkedIn"], evidence: { threshold: 70, hard_checks: { remote: true },
+        matched_skills: ["TypeScript"], missing_skills: ["Postgres"], concerns: [], experience_references: ["Project 1"] },
+      assessment: { summary: "Skills supported", concerns: "Check availability", gaps: "Postgres",
+        matches: [{ requirement: "Build APIs", evidence: "Created an API in TypeScript." }] } });
+    if (path === "/discovery/notices") return reply({ as_of: at,
+      items: acknowledged && url.searchParams.get("unread") ? [] : [{ ...posting, read_at: acknowledged ? at : null }] });
+    if (path === `/discovery/notices/${id}`) {
+      assert.equal(request.method(), "PATCH");
+      assert.deepEqual(request.postDataJSON(), { read: true });
+      acknowledged = true;
+      return reply({ id, read_at: at });
+    }
+    return reply({}, 404);
+  }, undefined, { local: true });
+
+  await page.goto("/dashboard");
+  await page.getByText("Waiting for first delivery").waitFor();
+  await page.getByText(/index · HTTP 403/).waitFor();
+  await page.getByText("Review permission before retrying.").waitFor();
+  await page.getByRole("button", { name: posting.title }).waitFor();
+  assert.equal(await page.getByRole("link", { name: /Original posting/ }).getAttribute("href"), posting.listing_url);
+  await page.setViewportSize({ width: 375, height: 800 });
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.getByLabel("Find a job").fill("Node.js");
+  await page.getByLabel("Order by").selectOption("ai");
+  await page.getByText("More filters").press("Enter");
+  await page.getByLabel("Work mode").selectOption("remote");
+  await page.getByRole("button", { name: "Search jobs" }).press("Enter");
+  await page.getByRole("button", { name: posting.title }).waitFor();
+  assert.equal(filtered, true);
+  stale = true;
+  await page.getByRole("button", { name: "Refresh dashboard" }).press("Enter");
+  await page.getByText("Results may be outdated.").waitFor();
+  await page.getByRole("button", { name: posting.title }).waitFor();
+  stale = false;
+  await page.getByRole("button", { name: "Unread (1)" }).press("Enter");
+  await page.getByRole("button", { name: /Node.js Developer · Example/ }).press("Enter");
+  const drawer = page.getByRole("dialog", { name: posting.title });
+  await drawer.getByText("Created an API in TypeScript.").waitFor();
+  await drawer.getByText("Eligibility checks").press("Enter");
+  await drawer.getByText("remote · Met").waitFor();
+  await page.keyboard.press("Escape");
+  await drawer.waitFor({ state: "hidden" });
+  assert.equal(acknowledged, false);
+  await page.getByRole("button", { name: "Mark read" }).press("Enter");
+  await page.getByRole("button", { name: "Unread (0)" }).waitFor();
+  await page.getByText("No notices in this view.").waitFor();
+  await page.getByRole("button", { name: "All notices" }).press("Enter");
+  await page.getByText("Read", { exact: true }).waitFor();
+  assert.equal(await page.getByRole("button", { name: "Mark read" }).count(), 0);
+});

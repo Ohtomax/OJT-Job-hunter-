@@ -303,7 +303,9 @@ flowchart TD
     Validate -->|Insufficient| Limited["Record reason and safe job preview if possible"]
     Validate -->|Job| Role["Merge job source and queue evaluation"]
     Validate -->|Project or client| Lead["Merge lead and queue separate evaluation"]
-    Role --> Match["Apply job rules and CV evidence"]
+    Role -->|LinkedIn or JobStreet PH scan or alert| Board["Evaluate and store a discovery decision"]
+    Board --> Digest
+    Role -->|Application-eligible employer source| Match["Apply job rules and CV evidence"]
     Match -->|Qualified| Existing["Continue section 3 with pinned evidence"]
     Lead --> Filter["Check buyer intent and module preferences"]
     Filter -->|Matched| Proposal["Explain fit and prepare a permitted draft"]
@@ -314,7 +316,7 @@ flowchart TD
 
 1. The user can enable project pages, public group pages or supported notifications independently of employer sources and job rules. The dashboard indicates missing prerequisites. A blocked Facebook source does not delay job or project discovery.
 2. For an employer pull, reserve the due source and rule revision once. For project and group pages, reserve the source revision without job rules. Read the next page outside the database transaction. For an alert, claim a sealed local delivery by source and fingerprint. Check that the source still permits the operation. A source pause prevents new reads. At commit, discard results of stale or cancelled work.
-3. For jobs, use the existing company and role identity and preserve board attribution. An incomplete alert with employer, role and a safe link can appear as a preview. A later complete observation replaces that preview. Alert text cannot introduce an email recipient. Re-evaluate against active rules and CV evidence. Without a ready CV, retain valid observations and show the setup requirement. Schedule evaluation on activation for current eligible observations before reporting coverage as matched.
+3. For jobs, preserve the existing company and role identity and board attribution. Use the canonical posting link for individual LinkedIn and JobStreet PH vacancies. Follow the [discovery-only dashboard flow](#local-board-discovery-dashboard) for those four channels. An incomplete alert with employer, role and a safe link can appear as a preview. A later complete observation replaces that preview. Alert text cannot introduce an email recipient. Re-evaluate against active rules and CV evidence. Without a ready CV, retain valid observations and show the setup requirement. Schedule evaluation on activation for current eligible observations before reporting coverage as matched.
 4. For projects and group posts, route by the registered source module. Reject an item that attempts to reclassify itself. The entire bounded receipt, its reason counts, resulting records and follow-on work commit together. Remove the local delivery only after commit. Reclaiming an expired lease must reuse the receipt key.
 5. Commit each board page with source changes, dependent jobs and the expected checkpoint. If the worker crashes before commit, replay that page. After commit, a repeated page preserves decisions. Resume from the last committed point after sleep. Do not count incomplete snapshots as successful empty searches.
 
@@ -341,7 +343,7 @@ Open the dashboard for the profile's current day, optionally changing date, modu
 
 | Event | Required result |
 | --- | --- |
-| Job board returns a valid empty list | Display zero for that board, the check time and successful coverage. |
+| Job board returns a valid empty list | Display zero results and the check time. Keep verified listing evidence separate from a successful check. |
 | Notification reader runs without any deliveries | Keep prior delivery time or show unverified. Do not claim there were no available jobs or clients. |
 | Unsupported markup, expired permission or unsafe URL | Record the source-specific reason, stop unsafe work and retain the last successful view. |
 | Throttling or offline computer | Defer with a next attempt time. Other sources continue within their budgets. |
@@ -371,11 +373,19 @@ Select a rule and sharing scope → preview public criteria → authorize a boun
 
 ### LinkedIn and JobStreet notifications
 
-An owner-configured rule selects incoming job alerts. The local producer checks the workspace channel, validates trusted delivery and sender evidence and extracts bounded public fields. Only a sanitized notification enters the private handoff. The worker uses the existing source lease and receipt transaction. Missing requirements go to Sources. Complete listings enter qualification without a recipient. The owner can include public employer and role pairs in a bounded AI search. A web citation needs independent verification before AI drafting. No link or mail is opened by this handoff.
+An owner-configured rule selects incoming job alerts. The local producer checks the workspace channel, validates trusted delivery and sender evidence and extracts bounded public fields. Only a sanitized notification enters the private handoff. The worker uses the existing source lease and receipt transaction. Safe incomplete alerts appear in Sources and Dashboard. Detailed alerts enter the discovery-only evaluator with unverified availability. Alerts never create application records or authorize submission. The owner can include public employer and role pairs in a bounded AI search. A web citation needs independent verification before AI drafting. No link or mail is opened by this handoff.
 
 ### Direct board search
 
-The owner enables the approved LinkedIn or JobStreet PH part-time search in Job sources. The scheduler checks the first public page and linked descriptions, then records accepted observations, duplicate counts and failures. Recent links are visible from the source. The normal CV evaluator routes qualified roles to the dashboard and portal queue. A separately approved AI run can assess matching part-time jobs and tailor their letters with selected CV evidence. The owner submits through the original portal.
+The owner enables the approved LinkedIn or JobStreet PH part-time search in Job sources. The scheduler checks the first public page and linked descriptions, then records accepted observations, duplicate counts and failures. Recent links are visible from the source. Keep barriers across cleanup and restart. Review the reason and the approved method before re-enabling a suspended board. A successful alert never clears a browser block.
+
+### Local board discovery dashboard
+
+1. A board observation or authenticated alert enters the [discovery-only workflow](PHASE_1_JOB_DISCOVERY.md). Combine observations by owner, board and canonical job link. Preserve the contributing methods, upgrade incomplete evidence and retain different job IDs separately. Exclude simulated activity. Keep existing applications unchanged, including when a board shares an employer and title with another source.
+2. Evaluate enabled rules against the active CV using the discovery policy. Require explicit part-time work, remote PH eligibility, relevant web development, a verified opening and at least 70% skill coverage. Show the effective minimum, failed checks, missing facts and skill gaps. Store results without waiting for ChatGPT. New qualifying vacancies receive one in-app notice. Rule or CV changes, stale observations and expired listings suppress outdated advice and notices.
+3. Open **Dashboard → Discovered jobs**. The selected day uses the profile time zone and applies to first discoveries and the existing application digest. Other discovery metrics and the list cover retained vacancies. The source filter follows original observations. Shared vacancies count once across methods. Review operating state, per-channel evidence, latest check, delivery and recovery steps in **Source health** or **Sources**. A scheduled check or an enabled mail channel cannot prove a listing arrived.
+4. Search job titles, companies and descriptions. Choose filters or sort by rank, score, first discovery, company, title or pending AI. Select a title or notice to open the same evidence drawer. Inspect the original posting, dates, missing requirements, current score and any grounded assessment. **Mark read** acknowledges the notice locally. Opening the drawer or receiving an assessment leaves its read state unchanged. Dashboard data refreshes on focus and within 45 seconds, with five-second polling for running checks. Failed refreshes label saved results as potentially outdated.
+5. In **AI job search**, select a rule and evidence, choose the optional web search and explicitly start a bounded analysis session. Keep employer web leads separately attributed and unverified. Direct retrieval and deterministic matching remain independent of the session. AI results update the existing vacancy only when its evidence is still current. Stopping, disconnecting or restarting requires renewed consent before another provider call. This flow creates no applications, drafts, emails or portal actions.
 
 ### Automatic part-time application run
 

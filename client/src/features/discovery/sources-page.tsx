@@ -6,12 +6,10 @@ import { profileQuery } from "../../api/profile.ts";
 import { Feedback, Panel } from "../../components/ui/feedback.tsx";
 import { Icon } from "../../components/ui/icon.tsx";
 import { modules, RunActivity, timeLabel, type Module, type Run } from "./automation-page.tsx";
+import { JobChannelStatus, type JobChannel } from "./job-channel-status.tsx";
 
-type Source = {
-  id: string; version: number; name: string; scope: string; module: Module; method: string;
-  search_url?: string; simulated: boolean; enabled: boolean; health: string; coverage: string; reason: string | null;
-  interval_minutes: number | null; last_attempt_at: string | null; last_success_at: string | null;
-  last_delivery_at: string | null; next_check_at: string | null;
+type Source = JobChannel & {
+  scope: string; module: Module; search_url?: string; simulated: boolean; health: string; interval_minutes: number | null;
 };
 type Page<T> = { items: T[]; next_cursor: string | null };
 type SourcePage = Page<Source> & { auto_send_rules: string[] };
@@ -74,6 +72,8 @@ function SourceCard({ source, autoSendRules, refresh }: {
   });
   const projectPage = source.method === "browser" && source.module === "freelancer";
   const jobPage = source.method === "browser" && source.module === "jobs" && !source.simulated;
+  const channel = source.operating_state && source.module === "jobs" && !source.simulated
+    && (jobPage || source.method === "alert");
   const warn = source.module === "jobs" && autoSendRules.length > 0;
   const suspended = jobPage && source.enabled && source.health === "blocked";
   const previewLabel = jobPage ? "recent job listings" : "incomplete job alerts";
@@ -110,6 +110,7 @@ function SourceCard({ source, autoSendRules, refresh }: {
   return <Panel title={source.name} icon={source.module === "jobs" ? "tracker" : source.module}>
     <p>{modules[source.module]} · {source.scope} · {source.method}
       {source.simulated && <span className="simulated">Simulated</span>}</p>
+    {channel ? <JobChannelStatus source={source} heading={false} /> : <>
     <div className="source-line">
       <span className="health" data-state={source.health}>{source.health.replaceAll("_", " ")}</span>
       <span>{source.coverage} coverage{source.reason && <> · {source.reason.replaceAll("_", " ")}</>}</span>
@@ -119,8 +120,10 @@ function SourceCard({ source, autoSendRules, refresh }: {
       <div><dt>Last success</dt><dd>{timeLabel(source.last_success_at)}</dd></div>
       {source.method === "alert" && <div><dt>Last delivery</dt><dd>{timeLabel(source.last_delivery_at)}</dd></div>}
       {source.next_check_at && <div><dt>Next check</dt><dd>{timeLabel(source.next_check_at)}</dd></div>}
-    </dl>
-    {source.health === "blocked" && source.method === "browser" && !source.simulated &&
+    </dl></>}
+    {channel && <p className="field-guidance">Discovery only. <Link to="/dashboard">Review discovered jobs</Link>.
+      This channel never sends applications.</p>}
+    {!channel && source.health === "blocked" && source.method === "browser" && !source.simulated &&
       <p role="status">Automatic checks stopped. After resolving the issue, pause and enable this source to retry.</p>}
     {jobPage && source.reason === "provider_throttled" && source.health === "deferred" &&
       <p role="status">The platform rate-limited this search. The worker will retry automatically.</p>}
@@ -130,7 +133,6 @@ function SourceCard({ source, autoSendRules, refresh }: {
       {source.search_url && <div className="actions">
         <a className="button" target="_blank" rel="noopener noreferrer" href={source.search_url}>Open public search</a>
         <Link to="/job-search">AI assessment</Link>
-        <Link to="/portal">Portal queue</Link>
       </div>}
       {suspended && <p className="field-guidance">Opening the search yourself does not restart the scanner or share your browser session.</p>}
       {!source.enabled && <label className="choice"><input type="checkbox" checked={confirmEnable}
@@ -146,7 +148,7 @@ function SourceCard({ source, autoSendRules, refresh }: {
     </p>}
     {warn && !source.enabled && <label className="choice"><input type="checkbox" checked={acknowledged}
       onChange={event => setAcknowledged(event.currentTarget.checked)} />
-      I understand these Auto-Send rules may act on eligible matches: {autoSendRules.join(", ")}</label>}
+      I understand these Auto-Send rules may act on eligible matches{channel ? " from other sources" : ""}. {autoSendRules.join(", ")}</label>}
     {source.interval_minutes !== null && !suspended && <form className="interval-form" key={source.version} onSubmit={updateInterval}>
       <label>Minutes between scans<input type="number" name="interval" min={60} max={1440} step={1}
         defaultValue={source.interval_minutes} required /></label>
@@ -188,7 +190,7 @@ export function SourcesPage() {
   const [module, setModule] = useState(initial in modules ? initial : "");
   const profile = useQuery(profileQuery(api));
   const sources = useInfiniteQuery({
-    queryKey: ["discovery-sources", api.owner, module], refetchInterval: 15_000,
+    queryKey: ["discovery-sources", api.owner, module], refetchInterval: 5_000, refetchOnWindowFocus: "always",
     initialPageParam: "",
     queryFn: ({ pageParam, signal }) => {
       const query = new URLSearchParams();
@@ -221,6 +223,7 @@ export function SourcesPage() {
         Check Last delivery after your next alert. <Link to="/job-search">Open AI job search</Link></p>
     </details>}
     {module === "facebook" && <AddGroup refresh={() => sources.refetch()} />}
+    {sources.isRefetchError && <p className="sync-warning" role="status">Showing saved source status. Refresh failed.</p>}
     <Feedback error={sources.error} />
     {sources.isLoading && <p>Loading sources…</p>}
     {sources.isSuccess && !rows.length && <p>No registered sources for this view.</p>}

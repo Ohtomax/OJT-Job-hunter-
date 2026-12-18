@@ -39,9 +39,22 @@ macOS uses Keychain for Gmail wrapping keys. Linux requires an unlocked Secret S
 1. Run the local workspace on macOS and keep it awake. In [Job sources](http://127.0.0.1:3000/sources?module=jobs), find **LinkedIn · Part-time web developers** and **JobStreet PH · Part-time web developers**. Confirm platform permission and enable each authorized source. No mail rules or ChatGPT connection are needed for page checks.
 2. Keep a web developer matching rule enabled. Each source checks the first Philippine results page once per interval (60 minutes by default) and reads up to eight relevant public job descriptions. Multiple rules share the same scan. Search terms are fixed. Changing a rule changes qualification only.
 3. Use **Show recent job listings** for open part-time roles seen within seven days, including roles below your threshold. Check the source history for access failures. A blocked source stops automatic checks. After resolving access, pause and re-enable the source. The worker never signs into the board.
-4. Activate your CV for matching. The existing score and evidence checks apply. Review qualifying roles in [Portal](http://127.0.0.1:3000/portal) and submit on the original site yourself. For optional analysis and letters, choose **Part-time** in AI job search and approve the CV excerpts.
+4. Activate your CV for matching. Open [Dashboard](http://127.0.0.1:3000/dashboard?module=jobs) for new job notices, coverage, original links and reasons. These four board and email channels do not create applications or send anything. The existing portal and letter workflows remain separate.
 
 ## AI job search
+
+### Automatic discovery
+
+1. Use the existing workspace and Docker volumes. To load an update, end the local launcher normally when no runs are active. Start from the repository root with `OJT_GMAIL_MODE=fixture OJT_JOB_ALERTS=1 CHATGPT_PLUS_LOCAL=1 npm run local:start`. The launcher builds the client, API and workers and applies outstanding migrations. No image rebuild or volume reset is required. A restart ends AI sessions.
+2. Keep the Mac awake. For mail delivery, leave Apple Mail open and check the [two matching rules](#linkedin-and-jobstreet-job-alerts). Direct scans and mail operate independently. If a source is blocked, check the failure stage in Sources. Leave it suspended until the issue is resolved and access is confirmed. A website login in Chrome does not change the reader.
+3. In [AI job search](http://127.0.0.1:3000/job-search), choose **Automatic discovery**. Connect ChatGPT yourself. Select the active part-time web rule and review up to 30 CV excerpts. **Select listed skills** chooses up to 30 skill lines locally. Review them before sharing. Choose 1–24 hours and 1–50 assessments, check consent and select **Start discovery agent**.
+4. With web search enabled, the agent privately plans up to three roles per round, searches Lever and Greenhouse now and then hourly and adapts to results. The optional alert setting shares recent public employer and role pairs. Public web queries exclude résumé text. Without web search the agent watches qualifying local jobs only. A valid citation appears in **Web leads** and does not prove that the job is still open.
+5. Check **Search history** for the actual queries, results and new links. Open **Dashboard → Discovered jobs** for both PH boards. Inspect a role for its evidence, eligibility and AI recommendation. A score from an alert remains provisional until availability is verified. An empty scan only verifies the check. An enabled source with no delivery remains unverified.
+6. Use **Stop agent** to stop new AI work. A provider error, disconnection, discovery pause, session expiry or restart requires fresh consent. If web search is unavailable, start a session with web search unchecked to assess existing qualified jobs. Saved matches and independent source activity do not require ChatGPT.
+
+### Search and draft
+
+Select **Search and draft** for the earlier brief and application workflow. It cannot run at the same time as Automatic discovery.
 
 If a previously used workspace is unreachable, first check the Docker context and the original database and Storage volumes. When those volumes are missing, locate the existing data or backup before starting the launcher. A new installation provisions an empty workspace.
 
@@ -150,7 +163,7 @@ Set `OJT_ALERT_INTAKE_PATH` to an absolute, canonical directory outside the repo
 | Source | Verified local fixture | Live delivery |
 | --- | --- | --- |
 | LinkedIn | A sparse direct link appeared in incomplete alerts. | Owner rule and real alert still need verification. |
-| JobStreet | A complete alert produced a portal-only match with no email recipient. | Owner rule and real alert still need verification. |
+| JobStreet | A complete alert produced a discovery record with no application or recipient. | Owner rule and real alert still need verification. |
 | Freelancer | A newsletter preview with project URL, scope and budget produced one project. | Newsletter delivery requires a verified, permitted sample. Site-only alerts provide no local delivery. |
 | Facebook | A group-specific preview with a direct post URL, scope and contact instructions produced one lead. | Delivery and acceptable preview fields must be verified per group. |
 
