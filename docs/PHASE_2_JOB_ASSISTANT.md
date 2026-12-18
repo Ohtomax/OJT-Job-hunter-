@@ -43,3 +43,7 @@ The standard local launcher started all six supporting containers on a fresh wor
 | Submission | Gmail in fixture mode, no licensed feed. Both portals require manual submission. | Keep live sending off. Never use a discovery result as permission to send. |
 
 Keep P2-06 open. Follow the [live checklist](PHASE_1_JOB_DISCOVERY.md#live-acceptance-for-each-platform) for each board. An empty workspace, successful health probe or simulated result cannot establish live coverage.
+
+## Overnight preparation
+
+[Overnight Agent](OVERNIGHT_AGENT.md) can prepare local letters using the same Phase 2 checks and the active run's approved résumé evidence. Only the exact current recommendation can release a letter to the Chrome assistant. Verified Freelancer projects can have a separate proposal suggestion. Neither action grants permission to submit.

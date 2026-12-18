@@ -157,3 +157,12 @@ test("page worker handles independent schedules, drafts, replay, stop and login 
   assert.equal((await admin.query("select id from app.leads")).rowCount, 2);
   assert.equal((await admin.query("select id from app.jobs where kind not in ('ingest_alert','evaluate_lead')")).rowCount, 0);
 });
+
+test("only explicit project-card status establishes open availability on the Freelancer category page", () => {
+  const listing = card();
+  const status = (value) => listing.replace('<div class="JobSearchCard-item">',
+    `<div class="JobSearchCard-item" data-project-status="${value}">`);
+  assert.equal(parseLeadPage(project,status("open")).entries[0].availability,"open");
+  assert.equal(parseLeadPage(project,listing.replace("Need a website","Open · Need a website")).entries[0].availability,"unknown");
+  assert.equal(parseLeadPage(project,status("closed")).entries.length,0);
+});

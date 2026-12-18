@@ -30,7 +30,7 @@ type Status = { state: keyof typeof states; failure?: keyof typeof failures;
 const isRunning = (state?: Status["state"]) => state === "watching" || state === "analyzing" || state === "retrying";
 export type Analysis = {
   fit: "strong" | "possible" | "weak"; need: string; evidence: string; rationale: string;
-  gap: string; skills: string[]; question: string; draft: string;
+  gap: string; skills: string[]; question: string; draft: string | null;
 };
 
 export function LeadAutomation({ module }: { module: "freelancer" | "facebook" }) {
@@ -122,7 +122,7 @@ export function AnalysisPanel({ analysis, useDraft }: { analysis: Analysis; useD
     {analysis.skills.length > 0 && <p>Skills in common · {analysis.skills.join(", ")}</p>}
     <h4>What to clarify</h4>
     <p>{analysis.gap}</p>
-    {useDraft && <>
+    {useDraft && analysis.draft && <>
       <h4>Suggested draft</h4>
       <p>{analysis.draft}</p>
       <button type="button" onClick={useDraft}>Use suggestion in editor</button>

@@ -396,3 +396,10 @@ Select the rule, evidence, time window and email limit once. Monitor verified ne
 ### One selected job
 
 The owner [links a workspace tab](LOCAL_WORKSPACE.md#selected-job-in-chrome), opens a public job and sends its visible details. The local panel displays the extracted text before sharing. The owner chooses CV evidence and authorizes one assessment. On success the panel displays findings and a letter. The owner may release the letter for the same job and explicitly copy or insert it. Changed job IDs, unavailable tabs, expired selections and revoked release prevent transfer. Unsupported forms remain manual. Clearing or leaving the workspace page discards the selection. This flow creates no tracker, dispatch or submission event.
+
+### Overnight Agent
+
+1. Open AI job search → Overnight Agent. Select a current CV, saved rule, platform methods, duration, cadence and minimum match. For AI assistance select permitted evidence and confirm sharing for this run. Cover letters and proposal suggestions require the preparation switch.
+2. The journal admits a bounded cycle. Existing source workers and Mail intake keep their own permissions and timing. The cycle records current normalized matches and can include scoped unverified alerts in its report. An optional AI call prioritizes existing opportunities, then assesses eligible items without controlling a personal browser tab.
+3. A verified recommendation can become a local letter or a separate freelance suggestion. Unsupported screening questions remain for the user. Review the result in the workspace and use the selected-job extension only for an explicitly released letter.
+4. The run records pause, stop, partial work and completed cycles. A restart requires AI confirmation again. At the end, review the report, source outcomes and current drafts. See [the full contract](OVERNIGHT_AGENT.md).

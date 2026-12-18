@@ -18,7 +18,7 @@ export function leadPageSource(root = freelancerIndex) {
   return registerSources([{
     id: project ? "freelancer_web" : "fb_" + leadDigest(root).slice(0, 40),
     module, platform: module, name: project ? "Freelancer · Web development" : "Facebook · " + group,
-    scope: root, method: "browser", simulated: false, parser_version: module + "_page_v1",
+    scope: root, method: "browser", simulated: false, parser_version: project ? "freelancer_page_v2" : "facebook_page_v1",
     territory: "Global", permission_reference: "Local owner confirmation for this public page",
     reviewed_at: "2026-12-17T00:00:00+08:00", permitted_fields: ["identity", "title", "link", "description",
       "budget", "skills", "contact_instructions", "dates", "availability"],
@@ -49,9 +49,14 @@ export function parseLeadPage(policy: SourcePolicy, html: string) {
       const description = clean(card.find(".JobSearchCard-primary-description").first().text())
         .replace(/\b[\w.+-]+@[\w.-]+\.[a-z]{2,}\b/gi, "[address omitted]");
       if (employment.test(title + " " + description)) { rejected++; return []; }
+      const status = clean(card.attr("data-project-status") ?? "").toLowerCase();
+      if (["closed", "expired", "awarded", "withdrawn", "cancelled", "canceled"].includes(status)) {
+        rejected++;
+        return [];
+      }
       const href = anchor.attr("href") ?? "";
       const link = href.startsWith("/projects/") ? policy.targets[0].origin + href : href;
-      return [{ title, description, link, kind: "", status: "", posted: "", deadline: "",
+      return [{ title, description, link, kind: "", status: status === "open" ? status : "", posted: "", deadline: "",
         skills: card.find(".JobSearchCard-primary-tagsLink").toArray().map(tag => clean($(tag).text())).join(","),
         // An average bid is not a buyer's budget.
         budget: clean(card.find("[data-project-budget]").first().text()) }];

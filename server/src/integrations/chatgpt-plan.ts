@@ -149,11 +149,12 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
     }
   }
 
-  async function respond(owner: string, instructions: string, input: unknown, mode?: "web" | "lead_analysis") {
+  async function respond(owner: string, instructions: string, input: unknown, mode?: "web" | "lead_analysis", cancel?: AbortSignal) {
     const session = sessionFor(owner);
     if (!session) throw disconnected();
     if (generating.has(owner)) throw new HttpError(409, "chatgpt_generation_pending", "Wait for the current ChatGPT suggestion to finish.");
-    const signal = inferenceSignal(mode);
+    const timeout = inferenceSignal(mode);
+    const signal = cancel ? AbortSignal.any([timeout, cancel]) : timeout;
     generating.add(owner);
     try {
       const headers = { Authorization: `Bearer ${session.token}`, "Content-Type": "application/json" };
@@ -186,8 +187,8 @@ export function createChatgptPlan({ request = fetch, hostId = installationId, id
     } finally { generating.delete(owner); }
   }
 
-  async function generate(owner: string, instructions: string, input: unknown, mode?: "lead_analysis") {
-    return (await respond(owner, instructions, input, mode)).text;
+  async function generate(owner: string, instructions: string, input: unknown, mode?: "lead_analysis", cancel?: AbortSignal) {
+    return (await respond(owner, instructions, input, mode, cancel)).text;
   }
   async function search(owner: string, instructions: string, input: unknown) {
     return respond(owner, instructions, input, "web");

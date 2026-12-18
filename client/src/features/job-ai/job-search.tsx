@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { httpsLink, type Workflow } from "../../api/applications.ts";
 import { useWorkspace } from "../../app/workspace.tsx";
 import { ChatgptControls } from "../../components/ui/chatgpt-controls.tsx";
@@ -9,6 +9,7 @@ import { SelectedJob } from "./selected-job.tsx";
 import { DiscoveryAgent, useAgentStatus, useJobChannels } from "./discovery-agent.tsx";
 import { JobChannelStatus } from "../discovery/job-channel-status.tsx";
 import { workflowLabel } from "../tracker/tracker-labels.ts";
+import { OvernightAgent } from "./overnight-agent.tsx";
 
 type Rule = { id: string; name: string; version: number; mode: string; min_match_score: number; daily_email_cap: number };
 type Options = { rules: Rule[]; cv: string | null; evidence: string[]; paused: boolean; live: boolean; licensed?: boolean };
@@ -320,6 +321,12 @@ function Results({ data }: { data?: SearchStatus }) {
 
 export function JobSearch() {
   const api = useWorkspace();
+  const [params] = useSearchParams();
+  return api.owner === "local" && params.get("mode") === "overnight" ? <OvernightAgent /> : <StandardJobSearch />;
+}
+
+function StandardJobSearch() {
+  const api = useWorkspace();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<unknown>();
   const status = useSearchStatus();
@@ -343,7 +350,8 @@ export function JobSearch() {
   return <main className="job-search">
     <div className="page-heading">
       <h1>AI job search</h1>
-      <div className="actions"><Link className="button" to="/rules">Matching rules</Link>
+      <div className="actions">{api.owner === "local" && <Link className="button" to="/job-search?mode=overnight">Overnight Agent</Link>}
+        <Link className="button" to="/rules">Matching rules</Link>
         <Link className="button" to="/sources?module=jobs">Job sources</Link></div>
     </div>
     {agent.data && <div className="actions" role="group" aria-label="Search mode">

@@ -38,13 +38,15 @@ import { mountSelectedPosting } from "../modules/job-ai/selected-posting.js";
 import { mountJobAi } from "../modules/job-ai/job-ai-router.js";
 import { createDiscoveryAgent, mountDiscoveryAgent } from "../modules/job-ai/discovery-agent.js";
 import { discoveryStore } from "../modules/job-ai/discovery-store.js";
+import { createOvernightAgent, mountOvernightAgent } from "../modules/overnight/agent.js";
 import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
   pool: Pick<Pool, "connect" | "query">;
   authenticate?: CandidateAuthenticator;
   local?: { workspaceId: string; frontend: string; ready: () => Promise<unknown>; gmailMode: LocalGmailMode;
-    discoveryRestoreHold?: boolean; mailAlerts?: boolean; licensedFeeds?: { id: string; until?: string }[]; portalAssist?: ReturnType<typeof createPortalAssist> };
+    discoveryRestoreHold?: boolean; mailAlerts?: boolean; licensedFeeds?: { id: string; until?: string }[];
+    portalAssist?: ReturnType<typeof createPortalAssist>; overnightBackground?: boolean };
   rateStore: RateStore;
   webOrigin: string;
   trustedProxies?: string[];
@@ -89,7 +91,13 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountApplicationReview(candidate, pool, cvStorage);
   const agent = local && createDiscoveryAgent(local.workspaceId, chatgptPlan,
     discoveryStore(pool,local.workspaceId,!!local.mailAlerts), !!local.discoveryRestoreHold);
+  const overnight = local && createOvernightAgent(pool,local.workspaceId,chatgptPlan,!!local.discoveryRestoreHold,!!local.mailAlerts);
   if (local) {
+    if (overnight) {
+      mountOvernightAgent(candidate,overnight);
+      if (local.overnightBackground) overnight.schedule();
+      app.once("overnight:shutdown",overnight.stop);
+    }
     mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
     const transaction = createCandidateTransaction(pool);
     const jobs = createSearchSession(local.workspaceId, chatgptPlan, ids => transaction({ userId: local.workspaceId },
@@ -108,7 +116,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
     mountPortalAssist(candidate, portal);
     mountDashboard(candidate, pool, local.discoveryRestoreHold === true);
     mountDiscovery(candidate, pool, local.discoveryRestoreHold === true, portal.isActive, local.mailAlerts,
-      () => agent?.stop("paused"));
+      () => { agent?.stop("paused"); if (overnight) void overnight.disconnect().catch(() => {}); });
     mountLeads(candidate, pool);
   }
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));

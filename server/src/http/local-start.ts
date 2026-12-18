@@ -60,7 +60,7 @@ async function start() {
     const gmail = localGmail();
     const app = createApp({
       pool, webOrigin, cvStorage, rateStore: createRedisRateStore(redis),
-      local: { workspaceId, frontend, ready, gmailMode: gmail?.mode ?? "fixture",
+      local: { workspaceId, frontend, ready, gmailMode: gmail?.mode ?? "fixture", overnightBackground: true,
         mailAlerts: settings.OJT_JOB_ALERTS === "1",
         licensedFeeds: z.array(z.strictObject({ id: z.string().min(1).max(100), until: z.iso.datetime({ offset: true }).optional() }))
           .max(20).parse(JSON.parse(settings.OJT_PUBLIC_FEED_IDS)),
@@ -79,7 +79,10 @@ async function start() {
     await new Promise<void>((resolve, reject) => {
       listener.once("error", reject);
       for (const signal of ["SIGINT", "SIGTERM"] as const) {
-        process.once(signal, () => listener.close(() => resolve()));
+        process.once(signal, () => {
+          app.emit("overnight:shutdown");
+          listener.close(() => resolve());
+        });
       }
     });
   } finally {

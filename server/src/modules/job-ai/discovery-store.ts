@@ -68,7 +68,7 @@ export function discoveryStore(pool: Pick<Pool,"connect">, userId: string, mailA
         [userId,run.rule,run.version,run.cv,skipped,selection(run),!!run.prepare_letters])).rows[0];
     });
   }
-  function prepareExisting(run: Approval, job: CandidateJob, valid: () => boolean) {
+  function prepareExisting(run: Approval, job: CandidateJob, valid: () => boolean, record?: (db: PoolClient) => Promise<void>) {
     return tx(identity, async db => {
       await check(db,run);
       if (!run.prepare_letters || !valid()) throw changed();
@@ -81,9 +81,12 @@ export function discoveryStore(pool: Pick<Pool,"connect">, userId: string, mailA
           and d.rule_id=$5 and d.rule_version=$6 and d.cv_version_id=$7`,
       [userId,job.id,job.digest,selection(run),run.rule,run.version,run.cv]);
       if (!saved.rowCount || !valid()) throw changed();
+      await record?.(db);
+      if (!valid()) throw changed();
     });
   }
-  function saveResult(run: Approval, job: CandidateJob, result: ReturnType<typeof assessmentResult>, valid: () => boolean) {
+  function saveResult(run: Approval, job: CandidateJob, result: ReturnType<typeof assessmentResult>, valid: () => boolean,
+    record?: (db: PoolClient) => Promise<void>) {
     return tx(identity, async db => {
       await check(db,run);
       if (!valid()) throw changed();
@@ -98,6 +101,8 @@ export function discoveryStore(pool: Pick<Pool,"connect">, userId: string, mailA
         run.prepare_letters && result.recommendation === "recommend" ? { ...result, letter_prepared: true } : result,
         run.rule,run.version,run.cv]);
       if (!saved.rowCount || !valid()) throw changed();
+      await record?.(db);
+      if (!valid()) throw changed();
     });
   }
   const letters = (id?: string) => tx(identity, db => readDiscoveryLetters(db,userId,id));

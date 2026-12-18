@@ -280,3 +280,13 @@ If the popup says the posting is still loading, wait for the title, employer and
 This assistant neither resumes suspended sources nor records an application. Scheduled scans have a separate window. Choose **Automation Center → Visible on this Mac** to see the next permitted scan. The window uses the approved public search and up to eight job descriptions with scripts disabled. It cannot see your tabs.
 
 For an isolated popup test, run `OJT_EXTENSION_FIXTURE=1 node --test client/test/job-extension.test.mjs` with Playwright's matching Chromium installed. The test loads the unpacked folder into a disposable test profile and intercepts both example tabs.
+
+## Overnight Agent
+
+1. Start the updated local app using the [standard launcher](#startup-and-troubleshooting). The startup migration adds run history without resetting saved workspace data or Docker volumes. Keep the Mac awake and the launcher running. Keep Gmail in fixture mode for verification.
+2. In **Sources**, enable the already approved methods you want to use. Enable and verify the specific Apple Mail rules first if you want new LinkedIn or JobStreet alerts. The public category is the currently implemented live Freelancer reader. Its newsletter parser has fixture coverage only. A disabled or suspended reader needs its own source review before it can be used.
+3. Open [Overnight Agent](http://127.0.0.1:3000/job-search?mode=overnight). Select an active CV and matching rule. Choose the platforms, duration, check interval and minimum. Connect ChatGPT and explicitly select résumé excerpts if you want AI prioritization and assessment. Select preparation to produce reviewable letters and freelance suggestions from verified matches.
+4. Choose **Start Overnight Agent**. The first cycle checks local results immediately. The existing workers follow their own source schedules. You may close the dashboard tab. If the API restarts or ChatGPT disconnects, local reports can continue and you can authorize AI again using the same evidence.
+5. Open **Morning report** and **Run opportunities**. Check availability, original links and source failures first. Open verified letters or freelance suggestions for review. The run never sends any submissions. **Stop run** ends that run. Pause independent source scans through **Automation Center**.
+
+The [overnight plan and limitations](OVERNIGHT_AGENT.md) describe the intended live acceptance run.

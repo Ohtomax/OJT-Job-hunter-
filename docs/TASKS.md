@@ -283,3 +283,16 @@ See the [specification and verification plan](PHASE_2_JOB_ASSISTANT.md). Keep li
 - [ ] **P1-DISC-12** Audit all docs and existing flows, run regression and production build checks, review security and Git differences, and provide the final evidence, runbook and readiness matrix. Leave incomplete live checks open.
 
 **Local verification · 18 December 2026.** The checked Phase 1 items cover implementation and isolated tests. All 102 selected tests passed with no skips. The run included the local acceptance workflow before restart recovery, the four board and alert adapters, a two-cycle browser fixture, discovery-only qualification, a simulated ChatGPT assessment, one notice, no application writes from board intake, and isolated UI and latency checks. All 56 migrations and three discovery SQL suites passed. Type checks and builds passed. No lint command is configured. [Readiness and remaining live checks](PHASE_1_JOB_DISCOVERY.md#6-implementation-report).
+
+## Overnight AI Agent
+
+See the [approved scoped plan](OVERNIGHT_AGENT.md). Source permissions, genuine alert delivery and live provider verification remain independent acceptance gates.
+
+- [x] **OVERNIGHT-01** Audit discovery, account capability and source policies. Reuse the registered source methods. Keep Facebook, new employer-site queries, paid API access and external submission outside this release.
+- [x] **OVERNIGHT-02** Add the owner-scoped run journal, cycle leases, source and evidence references, pause and stop. Verify eight simulated hourly checks, overdue-cycle handling, concurrent start rejection, ownership and restart recovery.
+- [x] **OVERNIGHT-03** Integrate local matches, deduplicated alert previews, adaptive AI priorities, bounded assessments and opt-in preparation. Verify explicit availability, exact identities, cancellation, changed source scope, restored-workspace restrictions, edited draft preservation and zero submission writes.
+- [x] **OVERNIGHT-04** Add setup, controls, platform coverage, review links and morning history. Verify the local API and Chromium flow and preserve existing job, leads, extension and automation screens.
+- [ ] **OVERNIGHT-05** Confirm the permitted live methods and the selected ChatGPT account's capabilities. Verify genuine source deliveries independently, including the availability evidence supplied by Freelancer. The current newsletter adapter is simulated. Do not clear an existing source suspension to run a test.
+- [ ] **OVERNIGHT-06** Conduct the separately approved eight-hour Mac acceptance run. Record actual source coverage, missed checks, real AI behavior, drafts, duplicate handling and zero overnight submissions. Keep earlier board and extension live checks open until proven.
+
+**Local evidence · 19 December 2026.** 69 focused checks passed with zero skips, including PostgreSQL-backed run recovery, eight simulated cycles, a scoped alert fixture, Chromium setup and reporting, and the unpacked extension. All 57 migrations and three discovery SQL suites passed on isolated PostgreSQL 17. Workspace builds and TypeScript checks passed. No lint script is configured. The broader server, worker and client suites also passed with optional infrastructure-dependent tests skipped. No live provider, board, mailbox or outbound operation was used.

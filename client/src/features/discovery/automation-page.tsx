@@ -81,7 +81,8 @@ export function AutomationPage() {
   return <main>
     <div className="page-heading">
       <h1>Automation Center</h1>
-      <Link className="button" to="/sources"><Icon name="sources" />Manage discovery sources</Link>
+      <div className="actions"><Link className="button" to="/job-search?mode=overnight">Overnight Agent</Link>
+        <Link className="button" to="/sources"><Icon name="sources" />Manage discovery sources</Link></div>
     </div>
     <Feedback error={query.error} />
     <Feedback error={error} />

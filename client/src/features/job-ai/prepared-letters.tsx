@@ -33,13 +33,14 @@ function LetterPreview({ item }: { item: Letter }) {
   </section>;
 }
 
-export function PreparedLetters({ running }: { running: boolean }) {
+export function PreparedLetters({ running, matchIds }: { running: boolean; matchIds?: string[] }) {
   const api = useWorkspace();
   const [selection,setSelection] = useState("");
   const query = useQuery({ queryKey:["discovery-letters",api.owner], retry:false, gcTime:0,
     refetchInterval:running ? 10_000 : 30_000,
     queryFn:({signal})=>api.json<{ items:Letter[] }>("/discovery/job-letters",{signal}) });
-  const items = query.data?.items.filter(item => /^https:\/\/(?:www\.linkedin\.com\/jobs\/view|ph\.jobstreet\.com\/job)\/[1-9]\d{0,18}$/.test(item.url)) ?? [];
+  const items = query.data?.items.filter(item => (!matchIds || matchIds.includes(item.id))
+    && /^https:\/\/(?:www\.linkedin\.com\/jobs\/view|ph\.jobstreet\.com\/job)\/[1-9]\d{0,18}$/.test(item.url)) ?? [];
   const current = items.find(item=>item.id===selection) ?? items[0];
   return <Panel title="Prepared letters" icon="mail">
     {query.error ? <Feedback error={query.error} retry={() => void query.refetch()} />

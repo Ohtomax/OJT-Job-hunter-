@@ -97,7 +97,7 @@ function LeadDetail({ id, module, close }: { id: string; module: Module; close: 
       {lead.analysis && <AnalysisPanel analysis={lead.analysis}
         useDraft={!busy && lead.decision === "matched" && (lead.state === "new" || lead.state === "saved")
           && lead.contact_instruction !== "blocked" ? () => {
-            setEdit(lead.analysis!.draft);
+            setEdit(lead.analysis?.draft ?? "");
             setNotice("Suggestion added to the editor. Review it before saving.");
           } : undefined} />}
       {lead.decision === "matched" && !terminal.has(lead.state) && lead.contact_instruction !== "blocked"

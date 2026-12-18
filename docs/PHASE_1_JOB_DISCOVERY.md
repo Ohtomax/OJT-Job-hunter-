@@ -269,3 +269,7 @@ The board catalogs still permit only their registered public queries, one index 
 | Restart recovery | Persistent blocks and leads, fresh AI consent | Yes | No restart of the personal workspace |
 
 Follow the [local runbook](LOCAL_WORKSPACE.md#automatic-discovery) to load the changes and monitor **Dashboard → Discovered jobs**, **AI job search** and **Sources**. The owner handles sign-in and confirms saved searches and Apple Mail rules. A first genuine email can verify one intake method. Verified qualification still requires current evidence of availability. Check each remaining item against the [live criteria](#live-acceptance-for-each-platform) before closing Phase 1. No Phase 2 work is included.
+
+## Overnight Agent
+
+The [overnight extension](OVERNIGHT_AGENT.md) uses the existing direct and alert board sources without adding host permissions. Its time window, cycle history and local opportunities survive a restart. AI sharing still expires with the process. The existing Phase 1 source-specific live checks remain open until observed independently.
