@@ -1,4 +1,4 @@
-# Implementation plan for automated discovery
+ -# Implementation plan for automated discovery
 
 **15 December 2026 · Approved implementation plan**
 
