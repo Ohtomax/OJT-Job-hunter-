@@ -36,6 +36,8 @@ import { liveLicenses } from "../modules/job-ai/web-search.js";
 import { createJobHandler } from "../modules/job-ai/job-handler.js";
 import { mountSelectedPosting } from "../modules/job-ai/selected-posting.js";
 import { mountJobAi } from "../modules/job-ai/job-ai-router.js";
+import { createDiscoveryAgent, mountDiscoveryAgent } from "../modules/job-ai/discovery-agent.js";
+import { discoveryStore } from "../modules/job-ai/discovery-store.js";
 import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
 
 export function createApp({ pool, authenticate, rateStore, webOrigin, trustedProxies, googleConsent, gmailRevocation, cvStorage, chatgptPlan, local }: {
@@ -85,6 +87,8 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   mountDocuments(candidate, pool, cvStorage);
   mountRules(candidate, pool);
   mountApplicationReview(candidate, pool, cvStorage);
+  const agent = local && createDiscoveryAgent(local.workspaceId, chatgptPlan,
+    discoveryStore(pool,local.workspaceId,!!local.mailAlerts), !!local.discoveryRestoreHold);
   if (local) {
     mountLeadAnalysis(candidate, createLeadAnalysis(pool, local.workspaceId, chatgptPlan, local.discoveryRestoreHold));
     const transaction = createCandidateTransaction(pool);
@@ -92,6 +96,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
       async db => ({ ...await searchOptions(db, local.gmailMode === "live", !!local.mailAlerts && !local.discoveryRestoreHold, ids),
         licensed: liveLicenses(local.licensedFeeds ?? []).length > 0 })), local.discoveryRestoreHold);
     if (!local.discoveryRestoreHold) mountSelectedPosting(candidate, pool, chatgptPlan);
+    if (agent) mountDiscoveryAgent(candidate, agent, jobs);
     mountJobAi(candidate, jobs, createJobHandler(pool, local.workspaceId, chatgptPlan, local.licensedFeeds ?? [], cvStorage));
   }
   mountChatgptDraft(candidate, pool, chatgptPlan);
@@ -102,7 +107,8 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
     const portal = local.portalAssist ?? createPortalAssist(pool, { restoreHold: local.discoveryRestoreHold });
     mountPortalAssist(candidate, portal);
     mountDashboard(candidate, pool, local.discoveryRestoreHold === true);
-    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true, portal.isActive, local.mailAlerts);
+    mountDiscovery(candidate, pool, local.discoveryRestoreHold === true, portal.isActive, local.mailAlerts,
+      () => agent?.stop("paused"));
     mountLeads(candidate, pool);
   }
   candidate.use("/profile", createProfileRouter(createProfileService(createCandidateTransaction(pool))));
