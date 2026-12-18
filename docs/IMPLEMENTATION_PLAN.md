@@ -152,3 +152,7 @@ Follow [JOB-AI-01 through JOB-AI-05](AI_JOB_SEARCH_PROPOSAL.md#implementation-ta
 ### Automatic job discovery and AI search · 18 December 2026
 
 The owner approved the [Phase 1 plan](PHASE_1_JOB_DISCOVERY.md), including autonomous query refinement, with [separate acceptance tasks](TASKS.md#phase-1--automatic-job-discovery-and-analysis). Establish the application boundary before processing board matches. Verify the pure search policy, owner-scoped persistence, bounded session and local UI separately and together. Keep real LinkedIn and JobStreet verification separate from fixture acceptance.
+
+### Job assistant · 18 December 2026
+
+Follow the [Phase 2 sequence](PHASE_2_JOB_ASSISTANT.md#sequence-and-acceptance) and [verification tasks](TASKS.md#phase-2--job-assistant). Verify alert separation and optional web search failures first. Recheck recommended jobs and CV evidence before preparing letters locally and again on release to the selected Chrome tab. Keep automatic email on its separate licensed intake path. Record live evidence for each board independently.

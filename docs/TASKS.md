@@ -4,7 +4,7 @@
 
 Routes below are relative to `/api/v1`, apart from the two absolute health probes. The [HTTP contract](SPECIFICATION.md) owns request and response shapes, [DATA_SCHEMA.md](DATA_SCHEMA.md) owns constraints and privileges, [SYSTEM_FLOW.md](SYSTEM_FLOW.md) owns transition and retry behavior, and [ARCHITECTURE.md](ARCHITECTURE.md) owns the local runtime and trust boundaries. Run acceptance cases with synthetic data or explicitly designated test mailboxes.
 
-**Next work.** The [Phase 1 discovery plan](PHASE_1_JOB_DISCOVERY.md) including AI-led search was approved on 18 December 2026. See the [implementation tasks](#phase-1--automatic-job-discovery-and-analysis). The owner approved [the earlier discovery implementation plan](IMPLEMENTATION_PLAN.md) on 15 December 2026. Phases 0–3 record prior implementation under the original sign-in design. Phase 4 records the local conversion and its fixture acceptance. Those results do not verify any new live source.
+**Next work.** Verify real LinkedIn and JobStreet coverage and the [Phase 2 assistant](#phase-2--job-assistant) independently of local tests. The [Phase 1 discovery plan](PHASE_1_JOB_DISCOVERY.md) including AI-led search was approved on 18 December 2026. See the [implementation tasks](#phase-1--automatic-job-discovery-and-analysis). The owner approved [the earlier discovery implementation plan](IMPLEMENTATION_PLAN.md) on 15 December 2026. Phases 0–3 record prior implementation under the original sign-in design. Phase 4 records the local conversion and its fixture acceptance. Those results do not verify any new live source.
 
 ## Phase 0 — Setup and database
 
@@ -258,6 +258,8 @@ See the [specification and verification plan](PHASE_2_JOB_ASSISTANT.md). Keep li
 - [x] **P2-04** Connect approved letters to the selected-tab assistant without expanding permissions. Five isolated browser tests passed, including the unpacked popup, mismatch, expiry, withdrawal, changed revision and a refused local recheck. No live portal fill or submission verified.
 - [x] **P2-05** Surface automatic email requirements and verify existing email and Tracker protections. A failing regression exposed unpaid roles passing the automatic filter. All 31 selected checks passed after the fix, including synthetic Gmail attachments, duplicate protection, ambiguous delivery reconciliation, reply polling and Tracker filters.
 - [ ] **P2-06** Verify both real sources, live AI and supported submission methods separately. Preserve P1-DISC-10 through P1-DISC-12 until proven.
+
+**Combined verification · 18 December 2026.** All 129 selected tests passed without skips, along with 56 migrations, three SQL checks, type checks and builds. The fresh workspace passed local health and browser checks in Gmail fixture mode. See [evidence and live gates](PHASE_2_JOB_ASSISTANT.md#verification-and-readiness).
 
 ## Phase 1 — Automatic job discovery and analysis
 

@@ -4,7 +4,7 @@
 
 The owner requested the six steps in the Phase 2 recommendation and approved opt-in preparation and Chrome handoff for current recommendations. Continue the [discovery plan](PHASE_1_JOB_DISCOVERY.md) and keep live verification separate from implementation. Treat launch permission, access to accounts, permission to share CV evidence and submission consent as separate decisions.
 
-The last working service reported LinkedIn layout failure, JobStreet access refusal, zero alert deliveries, disconnected ChatGPT, two approval rules and fixture Gmail. On resumption Docker Desktop was paused. After the engine resumed the local readiness check still returned 503. The active engine showed no existing containers, images or volumes and the other context was unreachable. Preserve existing state. Do not initialize a replacement workspace. Both compiled Mail scripts were present and Mail was closed. No active rule, genuine alert, accessible job or platform submission has been verified.
+The last working service reported LinkedIn layout failure, JobStreet access refusal, zero alert deliveries, disconnected ChatGPT, two approval rules and fixture Gmail. On resumption Docker Desktop was paused. After the engine resumed the local readiness check still returned 503. The active engine showed no existing containers, images or volumes and the other context was unreachable. The owner confirmed that Docker had been deleted and approved a fresh local start using the standard launcher in Gmail fixture mode. No backup was restored. The earlier suspensions remain relevant to any new source setup. Both compiled Mail scripts were present and Mail was closed. No active rule, genuine alert, accessible job or platform submission has been verified.
 
 ## Sequence and acceptance
 
@@ -22,3 +22,20 @@ The last working service reported LinkedIn layout failure, JobStreet access refu
     licensed feed → separate approved email run → confirmed delivery or hold → Tracker
 
 Use the existing local API, candidate transaction, discovery decision view, assessment JSON, Chrome assistant and job search UI. Keep no additional CV file, mailbox content or copy of the candidate's name in discovery storage. Bind preparation to the exact assessment, source, rule and CV. Refuse stale results. No extra service, new OAuth scope, arbitrary navigation or credentials. No changes to Freelancer, Facebook or OJT. Any broader Gmail access or platform control requires a separate architecture and access decision.
+
+## Verification and readiness
+
+On 18 December 2026 the implementation through `5b0dc69` passed 129 selected tests with no skips. Isolated PostgreSQL accepted all 56 migrations and the discovery controls, retention and board suspension SQL suites. TypeScript checks and the domain, API, worker and client builds passed. No lint script is configured. Tests included two board readers, Mail digests, a simulated AI provider, stale approvals, the unpacked Chrome popup, portal safeguards, simulated Gmail attachments, reconciliation, Tracker and dashboard performance. The first dashboard page measured 80.9 ms at p95 with 10,000 applications and 10,000 leads in the test database.
+
+The standard local launcher started all six supporting containers on a fresh workspace. Liveness, readiness, Storage, Auth, Redis and ClamAV responded. Read-only browser checks rendered AI job search, Rules, Job sources and the Jobs dashboard. The letter and assessment endpoints returned HTTP 200. These checks used no live provider or personal browser session.
+
+| Capability | Current evidence | Remaining check |
+| --- | --- | --- |
+| LinkedIn public search | Previous layout failure. Disabled on the fresh workspace. | Resolve the layout issue and verify a permitted read and repeat cycle. |
+| JobStreet PH public search | Previous access refusal. Disabled on the fresh workspace. | Confirm permitted access before any new request. |
+| Job alerts | Intake available, both channels off. | Verify each saved search and [Apple Mail rule](LOCAL_WORKSPACE.md#linkedin-and-jobstreet-job-alerts) with a genuine delivery. |
+| Matching and AI | Remote PH rule at 70% in Approval Queue. No active CV or ChatGPT connection at startup. | Activate a CV, connect ChatGPT and consent to an [Automatic discovery](LOCAL_WORKSPACE.md#automatic-discovery) session. |
+| Letter and extension | Isolated exact-job and revocation checks passed. | Reload the extension. Check the original job and approved letter when a verified recommendation is available. |
+| Submission | Gmail in fixture mode, no licensed feed. Both portals require manual submission. | Keep live sending off. Never use a discovery result as permission to send. |
+
+Keep P2-06 open. Follow the [live checklist](PHASE_1_JOB_DISCOVERY.md#live-acceptance-for-each-platform) for each board. An empty workspace, successful health probe or simulated result cannot establish live coverage.

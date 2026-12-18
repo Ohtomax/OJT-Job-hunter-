@@ -10,6 +10,8 @@ The first start needs internet to download dependencies and images. ClamAV uses 
 
 If startup reports a port conflict, free the required service port. Set `OJT_PORT` to change the browser port. Check `GET /health/ready` on the printed address or run `docker ps -a --filter label=com.docker.compose.project=ojt-job-hunter`. Use `docker logs` with the failing container name for details. After an interrupted launcher, check the PID in `.local/running.lock` and confirm the launcher and its API and workers have stopped before removing the stale lock. Leave `.local/credentials.json` in place while using its volumes.
 
+If readiness returns 503 after reinstalling Docker, check `docker context show`, `docker ps -a --filter label=com.docker.compose.project=ojt-job-hunter` and `docker volume ls --filter label=com.docker.compose.project=ojt-job-hunter`. If the volumes are missing, check the original engine and backups before choosing a fresh start. Downloading images cannot restore a profile, CV, rules or source history. For a new empty workspace, stop the old launcher normally, follow [Automatic discovery](#automatic-discovery) and configure the profile and sources again. Keep previously blocked sources off until the access issue is resolved.
+
 To try the default workflow, save a name, upload and activate a CV containing TypeScript, PostgreSQL and React evidence, and create an approval rule targeting “Software Engineer Intern” and “Full-Stack Developer”. Upload an Endorsement Letter as a submission document, review the draft’s selected attachment, and approve. The tracked email and recruiter reply are synthetic. Open the portal queue to record the simulated portal submission separately.
 
 ## Optional providers
@@ -110,7 +112,7 @@ The default workspace includes [synthetic LinkedIn and JobStreet examples](../wo
 | Browser test board · Playwright | The simulated board and portal form were verified on macOS. Live employer board rendering and live form filling remain unavailable. |
 | Freelancer · Web development | On 17 December 2026 a confined public page read in a disposable workspace processed 50 cards, rejected 3, generated 39 matching drafts and left 8 for review. No bids. Availability and counts can change. |
 | Facebook group pages | Registration, matching, access failures and duplicate checks were tested with synthetic group pages. Live coverage remains unverified until each permitted group is checked locally. |
-| LinkedIn · Part-time web developers | First scheduled check on 17 December 2026 was rate-limited. The worker defers and retries. No verified listing yet. |
+| LinkedIn · Part-time web developers | A rate limit on 17 December 2026 was followed by a layout failure. The previous workspace suspended the source. No verified listing yet. |
 | JobStreet PH · Part-time web developers | The site denied access on 17 December 2026. Checks stopped pending owner review. |
 | LinkedIn and JobStreet PH job notifications | Optional local mail rules. Actual coverage stays unverified until the owner enables each rule and receives usable mail. |
 | Freelancer and Facebook notifications | Synthetic examples only. Live delivery requires an approved rule and a verified sample for each channel or group. |

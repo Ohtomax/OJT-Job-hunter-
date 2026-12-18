@@ -2,6 +2,8 @@
 
 **Approved for implementation · 18 December 2026 · Includes autonomous AI search**
 
+The [Phase 2 decision](PHASE_2_JOB_ASSISTANT.md) adds an optional local letter after a verified recommendation. The original discovery criteria, source suspensions and submission restrictions below still apply.
+
 The goal is to leave the Mac running and return to a ranked list of jobs with evidence, original links and in-app notifications. Once configured, each board works independently without selecting tabs, copying postings or repeatedly pressing Search. This proposal covers LinkedIn and JobStreet Philippines only. No application creation, cover letters, sending, bidding or portal submission belongs to this flow.
 
 **Decision.** Implement the [work sequence](TASKS.md#phase-1--automatic-job-discovery-and-analysis), discovery-only storage and processing, discovery-scoped matching changes, in-app notifications and the search agent below. Keep current access controls. A new provider, broader access or account permissions would require a separate decision. Approval of this plan does not grant AI data sharing or clear an access block.
