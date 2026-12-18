@@ -258,6 +258,8 @@ An existing hosted database is never read by the launcher. Import requires selec
 
 ### Selected job in Chrome
 
+For a discovery letter, reload the unpacked extension, link **AI job search** as below and keep that tab open. Clear any manual selection. Choose one job in **Prepared letters**, review the text and check **Allow the linked Chrome extension**. Choose **Open original job** and select **Get approved letter** in the popup. This avoids transferring the posting back for a second analysis. The extension checks the current local letter each time you retrieve, copy or fill it. Changing the selection or unchecking the box revokes further retrieval. The link and release each last up to ten minutes. File uploads and final submission remain manual.
+
 Use this optional assistant for **one public posting at a time** when you have permission to share its contents. The local workspace must be running with ChatGPT enabled. You need an active, ready CV for analysis. No new environment variables, board credentials or Gmail setup are required.
 
 1. Open `chrome://extensions` in Chrome. Turn on **Developer mode**, choose **Load unpacked**, and select the [job-assistant folder](../extensions/job-assistant) containing `manifest.json`. Pin **Job Hunter · Selected job**. Use **Reload** on this extension after updating its files.

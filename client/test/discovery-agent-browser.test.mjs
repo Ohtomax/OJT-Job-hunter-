@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { browserOptions, startBrowserFixture } from "./browser-fixture.mjs";
+import { workspaceTab } from "../../extensions/job-assistant/tab.mjs";
 
 test("current AI recommendation supports explicit local preparation and no application writes", browserOptions, async t => {
   const cv = randomUUID(), rule = randomUUID(), id = randomUUID();
@@ -10,6 +11,7 @@ test("current AI recommendation supports explicit local preparation and no appli
     valid_until:new Date(Date.now()+120000).toISOString(),letter:"Dear hiring team,\n\nI built a React project."};
   const writes = [];
   let running = false;
+  let current = item;
   const { page } = await startBrowserFixture(t, ({request,path,reply}) => {
     if (request.method() !== "GET") writes.push([path,request.postDataJSON()]);
     if (path === "/chatgpt/connection") return reply({ connected:true, enabled:true });
@@ -19,6 +21,7 @@ test("current AI recommendation supports explicit local preparation and no appli
     if (path === "/job-ai/recent") return reply({items:[]});
     if (path === "/discovery/job-alerts") return reply({configured:false,active:[]});
     if (path === "/discovery/job-letters") return reply({items:[item]});
+    if (path === "/discovery/job-letters/"+id) return reply(current);
     if (path === "/discovery/job-analysis") {
       if (request.method()==="POST") running=true;
       return reply({state:running?"running":"ready",hours:0,history:[],leads:[],prepare_letters:running});
@@ -33,6 +36,22 @@ test("current AI recommendation supports explicit local preparation and no appli
   await page.getByText(/Preparing letters for verified/).waitFor();
   assert.equal(await page.getByLabel("Prepared cover letter").inputValue(),item.letter);
   assert.equal(await page.getByRole("link",{name:"Open original job"}).getAttribute("href"),url);
+  await page.evaluate("window.workspaceTab = "+workspaceTab.toString());
+  const load = (link=url)=>page.evaluate(value=>window.workspaceTab("load",value),link);
+  const release = page.getByLabel(/Allow the linked Chrome extension/);
+  assert.equal((await load()).letter,null);
+  await release.check();
+  assert.equal((await load(url+"7")).letter,null);
+  assert.equal((await load()).letter,item.letter);
+  await release.uncheck();
+  assert.equal((await load()).letter,null);
+  await release.check();
+  current = {...item,revision:"b".repeat(64)};
+  assert.equal((await load()).letter,null);
+  current = {...item,valid_until:new Date(0).toISOString()};
+  assert.equal((await load()).letter,null);
+  await page.setViewportSize({width:375,height:812});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
   assert.equal(writes.length,1);
   assert.equal(writes[0][0],"/discovery/job-analysis");
   assert.equal(writes[0][1].prepare_letters,true);

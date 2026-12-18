@@ -25,7 +25,12 @@ async function local(action,payload) {
   if (!valid()) throw new Error();
   const current = (await chrome.storage.session.get("workspace")).workspace;
   if (current?.documentId !== link.documentId || current.until !== link.until) throw new Error();
-  return (await run({ tabId: link.tabId, documentIds: [link.documentId] },workspaceTab,[action,payload])).result;
+  const { result } = await run({ tabId: link.tabId, documentIds: [link.documentId] },workspaceTab,[action,payload]);
+  if (action === "load") {
+    const latest = (await chrome.storage.session.get("workspace")).workspace;
+    if (!valid() || latest?.documentId !== link.documentId || latest.until !== link.until) throw new Error();
+  }
+  return result;
 }
 async function job(action,letter = "") {
   const [current] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -109,7 +114,7 @@ if (workspace) {
     selected = await job("identify");
     if (selected) {
       el("heading").textContent = selected.result.url.includes("linkedin.com") ? "LinkedIn job" : "JobStreet PH job";
-      notice("Transfer this job’s public title, employer, location, description and link only if permitted.");
+      notice("Choose Get approved letter if discovery prepared one for this job. Otherwise transfer public details only if permitted.");
       el("send").hidden = el("load").hidden = false;
     }
   } catch { notice("Open a supported LinkedIn or JobStreet PH job tab."); }

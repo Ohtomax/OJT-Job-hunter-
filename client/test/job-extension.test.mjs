@@ -66,8 +66,14 @@ test("unpacked Chrome popup links two explicit tabs, releases one draft and stop
   });
   const local = "http://127.0.0.1:9123/job-search";
   const url = "https://ph.jobstreet.com/job/123";
+  const match = "a1234567-89ab-4cde-8123-456789abcdef";
+  let available = true;
   await context.route(/^https?:/, route => {
     const href = route.request().url();
+    if (href === "http://127.0.0.1:9123/api/v1/discovery/job-letters/"+match) {
+      return route.fulfill({ status:available ? 200 : 404,
+        json:{ id:match, url, revision:"a".repeat(64), letter:"Prepared letter",valid_until:new Date(Date.now()+120000).toISOString() } });
+    }
     if (href !== local && href !== url) return route.abort();
     return route.fulfill({ contentType: "text/html", body: href === local ?
       '<details id="selected-job-assistant"></details>' :
@@ -108,6 +114,18 @@ test("unpacked Chrome popup links two explicit tabs, releases one draft and stop
   assert.match(await popup.click("fill"), /Letter inserted/);
   assert.equal(await job.locator("textarea").inputValue(), "Test letter");
   await workspace.evaluate(() => { document.querySelector("section").dataset.until = "0"; });
+  assert.match(await popup.click("load"), /Approve the letter/);
+  await workspace.evaluate(({url,match}) => {
+    document.querySelector("section").remove();
+    const packet = document.createElement("section");
+    packet.id = "prepared-job-assistant";
+    Object.assign(packet.dataset,{ job:url, match, revision:"a".repeat(64), until:String(Date.now()+120000) });
+    packet.innerHTML = '<textarea data-approved-letter readonly>Prepared letter</textarea>';
+    document.body.append(packet);
+  },{url,match});
+  assert.match(await popup.click("load"), /Check your letter/);
+  assert.equal(await popup.evaluate("document.getElementById('letter').value"),"Prepared letter");
+  available = false;
   assert.match(await popup.click("load"), /Approve the letter/);
   await popup.click("unlink");
   assert.deepEqual(await popup.evaluate("chrome.storage.session.get(null)"), {});

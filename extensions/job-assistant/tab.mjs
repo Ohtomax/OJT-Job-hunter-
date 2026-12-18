@@ -65,7 +65,7 @@ export function selectedTab(action, expected, letter) {
   return field.value === letter ? { filled: true } : fail(unsupported);
 }
 
-export function workspaceTab(command, payload) {
+export async function workspaceTab(command, payload) {
   if (location.protocol !== "http:" || location.hostname !== "127.0.0.1" || location.pathname !== "/job-search") return;
   const root = document.getElementById("selected-job-assistant");
   if (!root) return;
@@ -76,10 +76,28 @@ export function workspaceTab(command, payload) {
     }));
     return { accepted };
   }
-  const packet = root.querySelector("section[data-job]");
-  if (command === "load" && packet && packet.dataset.job === payload && Number(packet.dataset.until) > Date.now()) {
-    const field = packet.querySelector("textarea[data-approved-letter]");
-    if (field && field.readOnly) return { letter: field.value, until: Number(packet.dataset.until) };
-  }
-  return { letter: null };
+  const denied = { letter: null };
+  const manual = root.querySelector("section[data-job]");
+  const packet = manual ?? document.getElementById("prepared-job-assistant");
+  const field = packet?.querySelector("textarea[data-approved-letter]");
+  const until = Number(packet?.dataset.until);
+  if (command !== "load" || !packet || packet.dataset.job !== payload || !field?.readOnly ||
+      !Number.isFinite(until) || until <= Date.now()) return denied;
+  if (manual) return { letter: field.value, until };
+  // Read only the approved local match, on a popup action. Recheck again before copy or fill.
+  const { match, revision } = packet.dataset;
+  if (!/^[a-f0-9-]{36}$/.test(match ?? "") || !/^[0-9a-f]{64}$/.test(revision ?? "")) return denied;
+  try {
+    const response = await fetch("/api/v1/discovery/job-letters/"+match, {
+      redirect:"error", credentials:"omit", cache:"no-store", signal:AbortSignal.timeout(3000),
+    });
+    if (!response.ok) return denied;
+    const current = await response.json();
+    const expires = Math.min(until,Date.parse(current.valid_until));
+    if (!(expires > Date.now()) || !packet.isConnected || !field.hasAttribute("data-approved-letter")
+        || root.querySelector("section[data-job]") || Number(packet.dataset.until) !== until
+        || current.id !== match || current.url !== payload || current.revision !== revision
+        || current.letter !== field.value || packet.dataset.job !== payload) return denied;
+    return { letter: current.letter, until: expires };
+  } catch { return denied; }
 }
