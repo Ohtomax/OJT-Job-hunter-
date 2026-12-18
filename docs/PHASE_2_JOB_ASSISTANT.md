@@ -23,6 +23,10 @@ The last working service reported LinkedIn layout failure, JobStreet access refu
 
 Use the existing local API, candidate transaction, discovery decision view, assessment JSON, Chrome assistant and job search UI. Keep no additional CV file, mailbox content or copy of the candidate's name in discovery storage. Bind preparation to the exact assessment, source, rule and CV. Refuse stale results. No extra service, new OAuth scope, arbitrary navigation or credentials. No changes to Freelancer, Facebook or OJT. Any broader Gmail access or platform control requires a separate architecture and access decision.
 
+## Empty search recovery
+
+The first web search stopped before checking local jobs when a completed response contained no usable assistant text. The owner approved recovery limited to Automatic discovery. First reproduce the failure with synthetic completed responses. Then distinguish the parser's empty-text reason inside the optional search step, reuse hourly scheduling and surface the skipped round in Search history. Verify the next round, local assessment, stop conditions and browser messaging. Keep manual search, previews, delivery, sources and data sharing unchanged.
+
 ## Verification and readiness
 
 On 18 December 2026 the implementation through `5b0dc69` passed 129 selected tests with no skips. Isolated PostgreSQL accepted all 56 migrations and the discovery controls, retention and board suspension SQL suites. TypeScript checks and the domain, API, worker and client builds passed. No lint script is configured. Tests included two board readers, Mail digests, a simulated AI provider, stale approvals, the unpacked Chrome popup, portal safeguards, simulated Gmail attachments, reconciliation, Tracker and dashboard performance. The first dashboard page measured 80.9 ms at p95 with 10,000 applications and 10,000 leads in the test database.

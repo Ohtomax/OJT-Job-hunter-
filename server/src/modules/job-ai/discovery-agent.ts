@@ -19,7 +19,7 @@ const request = z.strictObject({
 }).refine(input => input.web || !input.include_targets);
 type Run = z.infer<typeof request>;
 type Outcome = SearchOutcome & { at: string; partial: boolean; employers: number;
-  issue?: "missing_citations" | "search_unavailable" };
+  issue?: UnverifiedSearch["issue"] | "empty_search_text" };
 type Store = ReturnType<typeof discoveryStore>;
 type Provider = Pick<ChatgptPlan, "connected" | "generate" | "search">;
 type Step = "planning" | "searching" | "assessing" | "checking";
@@ -84,6 +84,9 @@ export function createDiscoveryAgent(owner: string, provider: Provider | undefin
         const result = await searchWeb(provider,owner,publicCriteria(titles),targets).catch(error => {
           // An unusable public search consumes this round. Never suppress a provider or consent failure.
           if (error instanceof UnverifiedSearch) return { issue: error.issue, hits: [], partial: true } as const;
+          if (error instanceof InferenceError && error.category === "invalid_response" && error.detail === "empty") {
+            return { issue: "empty_search_text", hits: [], partial: true } as const;
+          }
           throw error;
         });
         if (!valid()) return;

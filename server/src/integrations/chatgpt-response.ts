@@ -31,7 +31,7 @@ const runMessages = {
 export class InferenceError extends HttpError {
   readonly runMessage: string;
 
-  constructor(readonly category: Failure, detail: keyof typeof invalidMessages = "format") {
+  constructor(readonly category: Failure, readonly detail: keyof typeof invalidMessages = "format") {
     const invalid = category === "invalid_response" || category === "interrupted";
     super(invalid ? 502 : 503, invalid ? "chatgpt_result_invalid" : "chatgpt_unavailable",
       category === "interrupted" ? runMessages.interrupted

@@ -10,12 +10,17 @@ import { PreparedLetters } from "./prepared-letters.tsx";
 
 type Options = { cv: string | null; paused: boolean; evidence: string[];
   rules: { id: string; name: string; version: number; min_match_score: number }[] };
+const searchWarnings = {
+  missing_citations: "No usable employer links returned",
+  search_unavailable: "Employer web search unavailable",
+  empty_search_text: "ChatGPT returned no search text. No leads were saved for this round",
+};
 type Status = {
   state: string; active?: string; until: string | null; next: string | null; web?: boolean; prepare_letters?: boolean;
   planned: number; searched: number; analyzed: number; skipped: number; hours: number; limit: number;
   failure?: { operation: string; message: string };
   history: { at: string; titles: string[]; found: number; added: number; employers: number; partial: boolean;
-    issue?: "missing_citations" | "search_unavailable" }[];
+    issue?: keyof typeof searchWarnings }[];
   leads: { url: string; title: string; last_seen_at: string }[];
 };
 type Channels = { configured: boolean; active: string[]; sources?: JobChannel[];
@@ -135,8 +140,7 @@ export function DiscoveryAgent({ options, data, refresh }: { options?: Options; 
       {!!data.history.length && <Panel title="Search history" icon="tracker">
         <ul className="activity-list">{[...data.history].reverse().map(row => <li key={row.at}>
           <strong>{row.titles.join(" · ")}</strong>
-          {row.issue ? <small className="sync-warning">{stamp(row.at)} · {row.issue === "missing_citations"
-            ? "No usable employer links returned" : "Employer web search unavailable"}. Board assessments can continue.</small>
+          {row.issue ? <small className="sync-warning">{stamp(row.at)} · {searchWarnings[row.issue]}. Board assessments can continue.</small>
             : <small>{stamp(row.at)} · {row.found} cited · {row.added} new · {row.employers} alert targets{row.partial && " · Partial coverage"}</small>}
         </li>)}</ul></Panel>}
     </div>

@@ -56,6 +56,8 @@ For local cover letters, check **Prepare cover letters locally** before starting
 5. Check **Search history** for the actual queries, results and new links. Open **Dashboard → Discovered jobs** for both PH boards. Inspect a role for its evidence, eligibility and AI recommendation. A score from an alert remains provisional until availability is verified. An empty scan only verifies the check. An enabled source with no delivery remains unverified.
 6. Use **Stop agent** to stop new AI work. A provider error, disconnection, discovery pause, session expiry or restart requires fresh consent. If web search is unavailable, start a session with web search unchecked to assess existing qualified jobs. Saved matches and independent source activity do not require ChatGPT.
 
+If **Search history** shows “ChatGPT returned no search text”, the response was empty. No new web leads were saved from that attempt. The agent can still assess eligible local jobs. Check **Next search** for the next scheduled time if the session has another round. Check **Job sources** separately if there are no local listings.
+
 ### Search and draft
 
 Select **Search and draft** for the earlier brief and application workflow. It cannot run at the same time as Automatic discovery.

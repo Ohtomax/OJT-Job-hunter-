@@ -31,6 +31,7 @@ test("fit advice is bound to real requirement and approved CV evidence pairs", (
 
 import { randomUUID } from "node:crypto";
 import { HttpError } from "../dist/http/errors.js";
+import { readOutput } from "../dist/integrations/chatgpt-response.js";
 import { createDiscoveryAgent } from "../dist/modules/job-ai/discovery-agent.js";
 import { discoveryStore } from "../dist/modules/job-ai/discovery-store.js";
 import { dbOptions, jobFixture } from "./fixtures/job-search.mjs";
@@ -69,13 +70,24 @@ test("an immediate round and the next hourly round adapt without sharing CV, han
   assert.equal(agent.status().state,"complete");
 });
 
+function completedSearch(...output) {
+  const event = { type:"response.completed", response:{ status:"completed", output } };
+  return readOutput(new Response("data: " + JSON.stringify(event) + "\n\n", {headers:{"Content-Type":"text/event-stream"}}));
+}
+
 test("unusable employer search consumes its hour but qualified board jobs still get assessed", async t => {
   t.mock.timers.enable({ apis:["Date"], now:1000 });
-  for (const items of [[],[call]]) {
+  for (const [issue, firstSearch] of [
+    ["search_unavailable", () => ({text:"unverified",items:[]})],
+    ["missing_citations", () => ({text:"unverified",items:[call]})],
+    ["empty_search_text", () => completedSearch(call,{type:"message",role:"assistant",status:"completed",
+      content:[{type:"output_text",text:"  ",annotations:[citation]}]})],
+    ["empty_search_text", () => readOutput(Response.json({status:"completed",output:[]}))],
+  ]) {
     let saved = 0, searches = 0;
     const agent = createDiscoveryAgent("user",{...provider,search:async () => {
       searches++;
-      return searches === 1 ? {text:"unverified",items} : search();
+      return searches === 1 ? firstSearch() : search();
     },generate:async (_,__,input) => input.roles ? '{"roles":[0]}' :
       '{"recommendation":"recommend","matches":[0],"concerns":[]}'},
     {...store,saveHits:async () => {assert.equal(searches,2); return 1;},
@@ -85,16 +97,47 @@ test("unusable employer search consumes its hour but qualified board jobs still 
     await agent.start(body);
     await agent.tick(); await agent.tick();
     assert.equal(agent.status().state,"running");
-    assert.equal(agent.status().history[0].issue,items.length ? "missing_citations" : "search_unavailable");
+    const status = agent.status();
+    assert.equal(status.history[0].issue,issue);
+    assert.equal(status.history[0].added,0);
+    assert.equal(status.history[0].partial,true);
+    assert.equal(status.failure,undefined);
+    assert.equal(status.next.getTime(),Date.now()+3600000);
     assert.equal(agent.status().searched,1);
     await agent.tick();
     assert.equal(saved,1);
     assert.equal(searches,1);
-    t.mock.timers.tick(3600000);
+    t.mock.timers.tick(3599999);
+    await agent.tick();
+    assert.equal(searches,1);
+    t.mock.timers.tick(1);
     await agent.tick(); await agent.tick();
     assert.equal(searches,2);
     assert.equal(agent.status().history[1].added,1);
     agent.stop();
+  }
+});
+
+test("only empty completed web search text can bypass the response failure stop", async t => {
+  for (const [operation, response] of [
+    ["planning", () => completedSearch()],
+    ["assessing", () => completedSearch()],
+    ["searching", () => completedSearch({type:"message",role:"assistant",content:[{type:"refusal"}]})],
+    ["searching", () => readOutput(Response.json({status:"incomplete",output:[]}))],
+    ["searching", () => readOutput(new Response(null))],
+    ["searching", () => readOutput(new Response("data: [DONE]\n\n"))],
+  ]) {
+    const agent = createDiscoveryAgent("user",{...provider,generate:operation === "searching" ? provider.generate : response,search:response},
+      {...store,next:async () => ({title:"Web Developer",description:"Required skills: React",
+        evidence:{matched_skills:["React"]}})},false);
+    t.after(()=>agent.stop());
+    await agent.start({...body,web:operation !== "assessing"});
+    await agent.tick();
+    if (operation === "searching") await agent.tick();
+    const status = agent.status();
+    assert.equal(status.state,"failed");
+    assert.equal(status.failure.operation,operation);
+    assert.deepEqual(status.history,[]);
   }
 });
 

@@ -313,7 +313,7 @@ For a failed run, GET /job-ai retains the failed operation (search or analyze) a
 
 ### Discovery-only jobs and AI agent · 18 December 2026
 
-An optional search attempt without a completed web search or usable citations records `issue` as `search_unavailable` or `missing_citations` in the hourly history. Save no leads for that round. Continue local assessment under existing consent. Provider failures, changed evidence and usage limits retain their stop behavior.
+An optional search attempt without a completed web search or usable citations records `issue` as `search_unavailable` or `missing_citations` in the hourly history. If the response parser rejects a completed reply for empty text during this search, record `empty_search_text`. Display a warning, count the attempt, save no leads and wait for the next scheduled round within the session. Continue local assessment under existing consent. Never infer a verified zero-result search from missing text. Empty responses during planning or assessment, transport failures, refusals, changed evidence and usage limits retain their stop behavior.
 
 The [approved Phase 1 plan](PHASE_1_JOB_DISCOVERY.md) supersedes the application-producing path for the four public PH search and Mail adapters. Preserve their observed records and previous application history. New evaluation, including re-evaluation on rule/CV edits, has no send, draft, portal or application authority. Display qualified jobs, provisional information, alerts, unavailable evidence and independent source failures separately. Preserve the active rule's threshold with a 70% floor for these boards. The earlier explicit email runs from licensed feeds and individual assisted review remain separate.
 

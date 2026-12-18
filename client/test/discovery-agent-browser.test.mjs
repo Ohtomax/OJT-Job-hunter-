@@ -79,9 +79,11 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
     if (path === "/discovery/job-analysis") {
       if (request.method()==="POST") state="running";
       if (request.method()==="DELETE") state="stopped";
-      return reply({ state,hours:state==="ready" ? 0 : 8,planned:1,searched:1,analyzed:0,limit:10,
+      return reply({ state,hours:state==="ready" ? 0 : 8,planned:2,searched:2,analyzed:0,limit:10,
         next:state==="running" ? at:null, until:state==="running" ? at:null,
-        history:state==="ready" ? [] : [{at,titles:["React Developer"],found:0,added:0,employers:0,issue:"missing_citations"}],
+        history:state==="ready" ? [] : [
+          {at:new Date(Date.parse(at)-3600000).toISOString(),titles:["React Developer"],found:0,added:0,employers:0,issue:"missing_citations"},
+          {at,titles:["Web Developer"],found:0,added:0,employers:0,issue:"empty_search_text"}],
         leads:state==="ready" ? [] : [{url:"https://jobs.lever.co/company/11111111-1111-4111-a111-111111111111",
           title:"Part-time React role",last_seen_at:at}] });
     }
@@ -103,6 +105,8 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
   await start.click();
   await page.getByRole("link",{name:"Part-time React role"}).waitFor();
   await page.getByText(/No usable employer links returned.*Board assessments can continue/).waitFor();
+  await page.getByText(/ChatGPT returned no search text.*Board assessments can continue/).waitFor();
+  await page.getByText(/Next search ·/).waitFor();
   assert.deepEqual(writes,[["POST","/discovery/job-analysis",{cv,rule,version:2,hours:8,analyses:10,
     web:true,include_targets:false,evidence:["My CV lists React"],sharing:true}]]);
   assert.ok(await page.getByRole("button",{name:"Search and draft"}).isDisabled());
