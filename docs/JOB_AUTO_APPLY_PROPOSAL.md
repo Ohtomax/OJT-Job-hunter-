@@ -10,6 +10,8 @@ Keep the current 70% minimum or a stricter selected rule. Default to at most fiv
 
 ## Conditions for submission
 
+Show the current Gmail, licensed-feed and rule prerequisites when Part-time is selected, before sending any brief. Passing setup only permits configuration. Recheck each opportunity for an explicit part-time schedule, compatible PH eligibility, web-development role, and absence of unpaid work or contradictory requirements before automatic email review.
+
 1. Require a current verified posting from an enabled source, an explicit part-time schedule, a passing rule, current CV evidence and a positive AI assessment. Reject stale, closed, simulated and duplicate postings. Never treat a search card or sparse notification as sufficient evidence.
 2. Validate the letter and answers against the approved evidence. Skip unanswered mandatory questions, unsupported claims and requests for personal declarations, sensitive information, new consent or additional documents. Never invent qualifications, availability, salary expectations or work authorization.
 3. For email, reuse existing Auto-Send, live mailbox, verified employer instructions and attachment checks. A portal link alone cannot authorize email. Keep Gmail in fixture mode during verification.

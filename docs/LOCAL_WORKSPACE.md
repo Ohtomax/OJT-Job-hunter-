@@ -71,6 +71,8 @@ Automatic email requires a connected live mailbox, an Auto-Send rule and a separ
 
 ### Auto-apply for part-time web development
 
+Choose **Search and draft → Part-time** to see your rule, licensed feed and live Gmail prerequisites before previewing a brief. Public board scans, discovery letters and saved-search emails remain separate. A positive setup check grants no permission to send. Review the run limits and employer requirements below.
+
 This channel only delivers applications to a verified employer email address. The LinkedIn and JobStreet PH public page scanners generate portal links. Neither board has a verified automatic form submission adapter. Mail alerts, example listings and web search results cannot authorize delivery.
 
 1. Start the updated workspace to load the migration. Use [AI job search](http://127.0.0.1:3000/job-search) with an active CV, connected ChatGPT, enabled Auto-Send rule with a positive cap, a live connected Gmail mailbox and a current licensed feed for LinkedIn or JobStreet. Fixture mode keeps the sending option disabled. Enabling Auto-Send on a rule also affects its normal email workflow. Review the existing rule before changing it.

@@ -256,7 +256,7 @@ See the [specification and verification plan](PHASE_2_JOB_ASSISTANT.md). Keep li
 - [x] **P2-02** Isolate unusable employer search results from eligible board assessments. The new regression reproduced the stopped run. Eight focused tests, including the next hourly search, provider failure and browser warning, passed with type checks and builds.
 - [x] **P2-03** Prepare opt-in local letters from current recommended matches and approved evidence. The 105-test isolated run included both boards, consent, suspension, invalid evidence, and zero application or delivery writes from discovery. Fifteen checks passed again after preserving the original assessment date on reuse.
 - [x] **P2-04** Connect approved letters to the selected-tab assistant without expanding permissions. Five isolated browser tests passed, including the unpacked popup, mismatch, expiry, withdrawal, changed revision and a refused local recheck. No live portal fill or submission verified.
-- [ ] **P2-05** Surface automatic email requirements and verify existing email and Tracker protections.
+- [x] **P2-05** Surface automatic email requirements and verify existing email and Tracker protections. A failing regression exposed unpaid roles passing the automatic filter. All 31 selected checks passed after the fix, including synthetic Gmail attachments, duplicate protection, ambiguous delivery reconciliation, reply polling and Tracker filters.
 - [ ] **P2-06** Verify both real sources, live AI and supported submission methods separately. Preserve P1-DISC-10 through P1-DISC-12 until proven.
 
 ## Phase 1 — Automatic job discovery and analysis

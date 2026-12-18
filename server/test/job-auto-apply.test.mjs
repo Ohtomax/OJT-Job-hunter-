@@ -17,6 +17,12 @@ test("automatic filters fail closed on other jobs, declarations, prior matches a
     title: "Web Developer", location: "Manila, Philippines", match_score: 70, description };
   const check = patch => applicationBlock({ ...run, rule: { min_match_score: 60 } }, { ...posting, ...patch });
   assert.equal(check({}), undefined);
+  for (const text of ["Unpaid", "Volunteering", "No pay", "Part-time applicants are not accepted",
+    "Not open to applicants from the Philippines", "Must be based in Canada", "Do not offer part-time"]) {
+    assert.equal(check({ description: description + " " + text }),"outside_scope",text);
+  }
+  assert.equal(check({description:"Flexible schedule. Required skills: React."}),"outside_scope");
+  assert.equal(check({title:"React Native Developer"}),"outside_scope");
   for (const patch of [{ match_score: 69 }, { job_ai_run: null }, { first_seen_at: new Date(0) },
     { location: "USA" }, { platform: "other" }, { title: "Web Developer OJT" }, { title: "Web Developer Intern" },
     { title: "Accountant" }, { availability: "closed" }, ...["Full time", "I certify", "Are you authorized?",

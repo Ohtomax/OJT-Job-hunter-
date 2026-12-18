@@ -7,4 +7,4 @@ export {
   postedSubject, singleLine, unsafeInstruction, type PostingInstructions,
 } from "./posting-instructions.js";
 export { portalFixture, availablePortalAnswer } from "./portal-assistance.js";
-export { discoveryPolicyVersion, evaluateDiscoveryJob, isDiscoveryJobTitle, type DiscoveryStatus } from "./job-discovery.js";
+export { allowsPartTimeApplication, discoveryPolicyVersion, evaluateDiscoveryJob, isDiscoveryJobTitle, type DiscoveryStatus } from "./job-discovery.js";

@@ -145,6 +145,8 @@ test("part-time auto-apply exposes blockers, binds the daily cap and allows stop
   async function setup() {
     await page.goto("/job-search");
     await page.getByRole("combobox", { name: "Engagement" }).selectOption("part_time");
+    await page.getByText(configured ? "Email setup available" : "Automatic email unavailable", {exact:true}).waitFor();
+    if (!configured) await page.getByText("A licensed job feed is required.").waitFor();
     await page.getByLabel("Describe the work").fill("Part-time Philippine web development");
     await page.getByLabel(/Share this public brief/).check();
     await page.getByRole("button", { name: "Preview search" }).click();

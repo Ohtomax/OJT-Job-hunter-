@@ -31,6 +31,16 @@ const incompatibleMode = /\b(?:hybrid|on ?site|not (?:a )?remote|no remote|remot
 
 export type DiscoveryStatus = "qualified" | "incomplete" | "excluded" | "expired" | "below_threshold" | "provisional";
 
+// Automatic email needs an unambiguous schedule even when discovery permits mixed options.
+export function allowsPartTimeApplication(posting: { title: string; description: string; location: string | null }) {
+  const text = normalize(posting.title + " " + posting.description);
+  const place = normalize(posting.location ?? "");
+  const scope = text + " " + place;
+  return isDiscoveryJobTitle(posting.title,posting.description) && /\b(?:philippines|ph)\b/.test(place)
+    && containsPhrase(text,"part time") && !containsPhrase(text,"full time")
+    && !negated.test(text) && !forbidden.test(text) && !restriction.test(scope) && !excludedCountry.test(scope);
+}
+
 export function evaluateDiscoveryJob(rules: MatchRule[], source: MatchSource, cv: CvEvidence | null, now: Date) {
   const title = normalize(source.title);
   const location = normalize(source.location ?? "");

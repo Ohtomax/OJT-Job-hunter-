@@ -39,6 +39,25 @@ type SearchStatus = { state: keyof typeof labels; failure?: string; active?: str
     partial: boolean; drafted: number; skipped: number; queued: number } };
 type Command = (method: "POST" | "PATCH" | "DELETE", body?: object) => Promise<void>;
 
+function emailRequirements(options: Options, rule: Rule) {
+  return [
+    ...(!options.licensed ? ["A licensed job feed is required."] : []),
+    ...(!options.live ? ["Live Gmail is disconnected or in test mode."] : []),
+    ...(rule.mode !== "auto_send" || !(rule.daily_email_cap > 0)
+      ? ["This rule requires Auto-Send and a positive email cap."] : []),
+  ];
+}
+
+function EmailReadiness({ options, rule }: { options: Options; rule: Rule }) {
+  const blockers = emailRequirements(options,rule);
+  return <div className="notice">
+    <strong>{blockers.length ? "Automatic email unavailable" : "Email setup available"}</strong>
+    {!!blockers.length && <ul>{blockers.map(reason => <li key={reason}>{reason}</li>)}</ul>}
+    <p>Only licensed jobs with verified employer email instructions qualify. Public scans and alerts cannot send.
+      {" "}<Link to="/settings/connections">Gmail</Link> · <Link to="/rules">Rules</Link></p>
+  </div>;
+}
+
 function Setup({ options, start, disabled }: { options: Options; start: Command; disabled: boolean }) {
   const api = useWorkspace();
   const [preview, setPreview] = useState<Preview>();
@@ -88,6 +107,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
       <option value="contract">Freelance or contract</option><option value="employment">Permanent employment</option>
       <option value="internship">Internship or OJT</option>
     </select></label>
+    {engagement === "part_time" && <EmailReadiness options={options} rule={rule} />}
     <label>Describe the work you want<textarea required minLength={6} maxLength={700} disabled={busy} rows={3}
       placeholder="Remote React web projects open to developers in the Philippines. Exclude senior roles."
       value={brief} onChange={event => setBrief(event.target.value)} /></label>
@@ -99,7 +119,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
   const criteria = preview.criteria;
   const alerts = preview.targets ?? [];
   const cap = Math.min(5, preview.rule.daily_email_cap);
-  const ready = options.live && options.licensed && preview.rule.mode === "auto_send" && cap > 0;
+  const ready = emailRequirements(options,preview.rule).length === 0;
   return <form key={preview.id} onSubmit={begin}>
     <h3>{preview.rule.name} · {criteria.engagement.replace("_", "-")}</h3>
     <p>Search terms can broaden discovery. Your saved rule and {preview.rule.min_match_score}% minimum still apply.</p>
@@ -111,11 +131,7 @@ function Setup({ options, start, disabled }: { options: Options; start: Command;
       <p>Only new Philippine web development jobs from licensed LinkedIn and JobStreet feeds qualify.
         Each employer must explicitly accept email applications. The minimum match is {Math.max(70, preview.rule.min_match_score)}%.</p>
       <p>Public board scans provide portal links only. LinkedIn and JobStreet form submission is unavailable.</p>
-      {!ready && <ul>
-        {!options.licensed && <li>A licensed job feed is required.</li>}
-        {!options.live && <li>Live Gmail is disconnected or in test mode.</li>}
-        {(preview.rule.mode !== "auto_send" || !cap) && <li>This rule requires Auto-Send and a positive email cap.</li>}
-      </ul>}
+      {!ready && <EmailReadiness options={options} rule={preview.rule} />}
       <label className="choice"><input type="checkbox" disabled={!ready} checked={automatic}
         onChange={event => { setAutomatic(event.target.checked); setTargets([]); }} />
         Send my CV and tailored cover letter without asking me to review each application.</label>
