@@ -64,7 +64,7 @@ No deployment, credential handling, live application or personal-data transfer i
 
 If **Preview search** reports a response interruption, check connectivity and retry manually. For incomplete text or invalid search criteria, try a shorter public brief. A failed preview supersedes the previous preview and cannot start a run. The app keeps the brief available for editing. See [response handling](SPECIFICATION.md#chatgpt-response-handling-for-job-previews).
 
-LinkedIn and JobStreet PH public web developer page scans supply local portal opportunities. The Part-time engagement option accepts explicit part-time employment or contract evidence. The existing ChatGPT search domain list, evidence selection, request caps and application review still apply. Local scans operate independently of a ChatGPT run.
+LinkedIn and JobStreet PH public web developer page scans supply local discovery results with original links. As of 18 December this path has no application or drafting authority. The Part-time engagement option accepts explicit part-time employment or contract evidence. The existing ChatGPT search domain list, evidence selection, request caps and application review still apply. Local scans operate independently of a ChatGPT run.
 
 ### Bounded automatic email run
 

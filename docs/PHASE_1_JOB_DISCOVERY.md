@@ -227,3 +227,43 @@ Record each method independently. Keep the platform unverified until an end-to-e
 5. Verify zero applications, drafts, submissions and outbound communications caused by this flow. Record counts and timestamps in the final report alongside changed files, architecture, test results, Git history/status, run and monitoring instructions, remaining owner setup and an updated readiness matrix.
 
 If no permitted channel supplies sufficient evidence, leave the affected checks open. Report the exact method, last result, dependency and next safe action. Continue independent work. Never imply access, job coverage or availability from a green switch, synthetic test or healthy service.
+
+## 6. Implementation report
+
+**18 December 2026 · Verified locally with fixtures. Live acceptance is open.** The changes are in the repository. The inspected running API still serves the prior version. The launcher provisions local service roles and storage access during startup. The audit left that process, workspace database, accounts, settings and saved rules untouched.
+
+### What changed
+
+| Area | Implementation |
+|---|---|
+| PostgreSQL and matching | [Board records and evaluation](../supabase/migrations/20261218000100_discovery_job_matches.sql), [domain policy](../packages/domain/src/job-discovery.ts) and [worker](../worker/src/handlers/qualification-job.ts) preserve canonical links, match evidence, explicit exclusions and unique notices. A shared opportunity with a board observation is excluded from automatic application creation even when another origin provides an email address. |
+| Source reliability | [Durable suspension](../supabase/migrations/20261218000200_board_health.sql), [bounded readers](../worker/src/adapters/job-search-pages.ts), [notification parsing](../worker/src/adapters/job-alert.ts) and [source reporting](../server/src/modules/discovery/discovery-repository.ts) distinguish HTTP denials, layout stages, partial results, cancellations, idle periods and confirmed evidence. |
+| Search and analysis | [Agent](../server/src/modules/job-ai/discovery-agent.ts), [query and evidence policy](../server/src/modules/job-ai/discovery-policy.ts), [storage](../server/src/modules/job-ai/discovery-store.ts) and [owner-scoped schema](../supabase/migrations/20261218000300_discovery_agent.sql) support opted-in hourly search and independent assessments. Private planning selects public role names. Web search receives those terms and optionally approved public employer/title pairs. Advice references selected CV and job evidence. |
+| UI and API | [Automatic discovery](../client/src/features/job-ai/discovery-agent.tsx), [job list and evidence](../client/src/features/dashboard/discovered-jobs.tsx), [status](../client/src/features/discovery/job-channel-status.tsx) and [routes](../server/src/modules/dashboard/jobs-router.ts) expose source-specific controls, searchable rankings, current assessments, notices and original links. The prior brief workflow remains under **Search and draft**. |
+
+The board catalogs still permit only their registered public queries, one index and up to eight details per cycle. The agent cannot grant itself access, change the destination or use a personal Chrome session. Approved title aliases and Philippine remote eligibility apply to board discovery only. Some fields can remain unknown, including dates beyond a source's registered field scope. Employer web citations remain unverified leads. The session history ends when the API restarts. Recent cited URLs and qualified board decisions persist.
+
+### Verification evidence
+
+- The combined run used a separate working copy without workspace settings, PostgreSQL 17 on temporary storage, Redis, network-isolated ClamAV, browser fixtures and simulated providers. All **102 tests passed** with zero skips or failures. The initial recovery test lacked its prerequisite populated workspace. Running local acceptance first resolved that setup failure. All 56 migrations and the controls, retention and board suspension SQL suites passed.
+- The [board integration](../worker/test/job-search-pages.test.mjs) simulated a LinkedIn login barrier while JobStreet completed two scheduled cycles. It produced one 100% match, one duplicate, one notice, one evidence-backed assessment and zero board application, draft or dispatch rows. It also verified that pausing discovery stopped the agent. [Matching checks](../worker/test/discovery-matching.test.mjs) covered mixed Auto-Send sources, legacy worker admission, revisions and rechecks.
+- [Agent tests](../server/test/discovery-agent.test.mjs) covered hourly query changes, unsafe output, consent withdrawal, quota, connection loss, stale evidence, duplicate citations and persistence. [Browser tests](../client/test/discovery-agent-browser.test.mjs) exercised explicit sharing, start, stop, blocked status, narrow screens and the separation from drafting. Provider calls and job content were simulated.
+- [Board benchmarks](../server/test/dashboard.test.mjs) over 10,000 synthetic postings measured p95 **82.3 ms** for jobs and **113.1 ms** for the Jobs dashboard over 20 requests each. The [existing workload](../worker/test/dashboard-acceptance.test.mjs) with 10,000 applications and 10,000 leads measured **89.4 ms** p95 for the first page and **93.5 ms** p95 from synthetic receipt commit through worker processing to a digest read. The latter excludes real mail delivery time, idle intervals and browser polling.
+- Domain, API, worker and local React builds, TypeScript checks and Git whitespace checks passed. The client bundler reported nonfatal dependency directive warnings. The repository has no configured lint command.
+
+### Readiness after implementation
+
+| Feature | Implemented | Tested | Live verified |
+|---|---|---|---|
+| LinkedIn discovery | Bounded reader and alerts | Yes | No. Last direct failure was an unclassified layout error. No genuine alert recorded. |
+| JobStreet PH discovery | Bounded reader and alerts | Yes | No. Last direct read refused, HTTP 401 or 403. No genuine alert recorded. |
+| Background scheduling | Independent due checks and durable suspension | Yes | No successful recurring board reads observed |
+| Notification intake | Mail scripts, producer, worker and channel diagnostics | Yes | No confirmed handoff. Mail was closed. |
+| Job extraction | Allowed fields only | Yes | No current board sample |
+| Duplicate prevention | Canonical IDs, merged observations and unique notices | Yes | Real repeat required |
+| CV matching | Discovery policy with 70% floor | Yes | Genuine qualifying posting required |
+| AI analysis and search | Consent, adaptive queries, limits and evidence checks | Yes | ChatGPT disconnected during inspection |
+| Dashboard synchronization | Filters, ranking, notices and source states | Yes | Real end-to-end timing outstanding |
+| Restart recovery | Persistent blocks and leads, fresh AI consent | Yes | No restart of the personal workspace |
+
+Follow the [local runbook](LOCAL_WORKSPACE.md#automatic-discovery) to load the changes and monitor **Dashboard → Discovered jobs**, **AI job search** and **Sources**. The owner handles sign-in and confirms saved searches and Apple Mail rules. A first genuine email can verify one intake method. Verified qualification still requires current evidence of availability. Check each remaining item against the [live criteria](#live-acceptance-for-each-platform) before closing Phase 1. No Phase 2 work is included.
