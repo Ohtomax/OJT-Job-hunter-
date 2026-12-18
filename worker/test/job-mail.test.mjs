@@ -63,6 +63,27 @@ test("mail rule binds trusted delivery, platform, direct links and permitted fie
   assert.throws(() => jobMailFragment("jobstreet", streetCard.repeat(101), ""));
 });
 
+test("Gmail digests preserve individual jobs across text and unusable HTML without joining neighboring cards", async () => {
+  for (const [channel, url] of [[linkedin,linkedUrl], [jobstreet,streetUrl]]) {
+    const next = url.replace(/\d+\?/, "999?");
+    const text = ["Private greeting", "Title: React Developer", "Company: Example", "Listing: " + url,
+      "Description: Part time remote. Required skills: React.", "Title: PHP Developer", "Employer: Another",
+      "Listing: " + next, "Unsubscribe private@example.test"].join("\r\n");
+    const fragment = jobMailFragment(channel.platform, channel === linkedin
+      ? linkedCard.replace("Example","") : streetCard.replace(streetUrl,"https://example.test/track"), text);
+    assert.match(fragment,/Title: React Developer\nEmployer: Example\nListing: https:.*\nDescription: Part time remote/);
+    assert.match(fragment,/Title: PHP Developer\nEmployer: Another\nListing: https:.*\/999$/);
+    assert.doesNotMatch(fragment,/greeting|unsubscribe|private|tracking|ref=|example\.test/i);
+    assert.equal(jobMailFragment(channel.platform,"", "Title: React Developer\nEmployer: A\nListing: " +
+      url + "\nListing: " + next), "Incomplete job notification");
+    const multi = '<div class="' + (channel === linkedin ? "job-alert-card" : "saved-search-job") +
+      '"><a class="job-title listing-title" href="' + url + '">Developer</a><a href="' + next +
+      '">Other</a><p class="company-name employer-name">Another</p></div>';
+    assert.equal(jobMailFragment(channel.platform,multi,""),"Incomplete job notification");
+    assert.throws(() => jobMailFragment(channel.platform,"", "Title: Web Developer\n".repeat(101)));
+  }
+});
+
 test("scoped producer, loopback controls, receipt replay and discovery-only qualification", dbOptions, async t => {
   const { pool, admin, owner, cv, rule } = await jobFixture(t);
   const cfg = { host: "127.0.0.1", database: process.env.OJT_JOB_AI_DB, port: Number(process.env.OJT_FIXTURE_PG_PORT) };
@@ -131,6 +152,7 @@ test("scoped producer, loopback controls, receipt replay and discovery-only qual
   assert.equal((await admin.query("select * from app.discovery_runs")).rowCount, 2);
   const channels = await (await fetch(origin + "/api/v1/discovery/job-alerts")).json();
   assert.equal(channels.sources.length, 2);
+  assert.deepEqual(channels.rules, jobAlertChannels.map(({id, name, sender}) => ({id, name, sender})));
   for (const row of channels.sources) {
     assert.ok(row.handoff_checked_at);
     assert.ok(row.last_delivery_at);

@@ -73,7 +73,8 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
     const active = configured ? channels.filter(row => row.method === "alert" && row.enabled &&
       !row.policy_unavailable && !row.discovery_paused && jobAlertChannels.some(item => item.id === row.adapter_id))
       .map(row => row.adapter_id) : [];
-    response.json({ configured, active, sources: channels.map(row => sourceProjection(row, restoreHold)) });
+    const rules = jobAlertChannels.map(({ id, name, sender }) => ({ id, name, sender }));
+    response.json({ configured, active, rules, sources: channels.map(row => sourceProjection(row, restoreHold)) });
   });
   async function status(db: Parameters<typeof readAutomation>[0]) {
     return { ...await readAutomation(db, restoreHold), assisted_browser_active: assistedBrowserActive() };

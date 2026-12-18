@@ -16,7 +16,8 @@ type Status = {
   history: { at: string; titles: string[]; found: number; added: number; employers: number; partial: boolean }[];
   leads: { url: string; title: string; last_seen_at: string }[];
 };
-type Channels = { configured: boolean; active: string[]; sources?: JobChannel[] };
+type Channels = { configured: boolean; active: string[]; sources?: JobChannel[];
+  rules?: { id: string; name: string; sender: string }[] };
 const states: Record<string,string> = { ready: "Ready to start", disabled: "Setup required",
   disconnected: "Connect to start", paused: "Stopped by pause", failed: "Stopped after an error",
   running: "Running", complete: "Session complete", stopped: "Stopped", restore_hold: "Paused after restore" };
@@ -133,8 +134,21 @@ export function DiscoveryAgent({ options, data, refresh }: { options?: Options; 
     </div>
     <div className="job-results">
       <Panel title="LinkedIn and JobStreet" icon="rules">
-        <p>Direct scans run separately from AI. Alerts arrive through Apple Mail. <Link to="/sources?module=jobs">Manage sources</Link></p>
+        <p>Direct scans run separately from AI. <Link to="/sources?module=jobs">Manage sources</Link></p>
         {channels.error && <p role="alert">Source status unavailable. Displayed information may be stale.</p>}
+        {channels.data && !channels.error && <details>
+          <summary>Gmail alerts via Apple Mail · {channels.data.configured
+            ? channels.data.active.length + " enabled" : "Intake off"}</summary>
+          {!channels.data.configured && <p>Enable <code>OJT_JOB_ALERTS=1</code> on startup outside restore mode.</p>}
+          <p>Enable saved search emails on each board. Keep Apple Mail and this workspace running.
+            In Mail → Settings → Rules, select your Gmail account, match the exact sender and run the corresponding AppleScript.</p>
+          <ul className="activity-list">{channels.data.rules?.map(rule => <li key={rule.id}>
+            <strong>{rule.name} · {channels.data.active.includes(rule.id) ? "Intake enabled" : "Intake inactive"}</strong>
+            <small>Rule name <code>{rule.id}</code> · Use <code>{rule.id}.scpt</code></small>
+            <small>From <code>{rule.sender}</code></small>
+          </li>)}</ul>
+          <p>Check Last delivery below to confirm an alert arrived. This app cannot verify your Mail rules or read past messages.</p>
+        </details>}
         {channels.data?.sources?.map(source => <JobChannelStatus source={source} key={source.id} />)}
         {channels.data && !channels.data.sources?.length && <p>No source activity confirmed yet.</p>}
       </Panel>

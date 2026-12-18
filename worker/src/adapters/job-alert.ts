@@ -21,8 +21,12 @@ function readMarkup(markup: string, platform: keyof typeof supported, mail = fal
   if (mail && ($(selectors.card).length > 100 || $("a[href]").length > 500 || $("*").length > 15000)) {
     throw new DiscoveryFeedError("alert_item_limit", null);
   }
-  const cards = $(selectors.card).toArray().map(el => {
+  const cards = $(selectors.card).toArray().flatMap(el => {
     const card = $(el);
+    if (mail) {
+      const links = card.find("a[href]").toArray().map(link => directJobLink(platform, $(link).attr("href") ?? ""));
+      if (new Set(links.filter(Boolean)).size > 1 || card.find(selectors.card).length) return [];
+    }
     return {
       title: card.find(selectors.title).first().text(),
       company: card.find(selectors.employer).first().text(),
@@ -62,17 +66,32 @@ function readMarkup(markup: string, platform: keyof typeof supported, mail = fal
 }
 
 function readText(content: string): Entry[] {
-  return content.split(/^\s*---+\s*$/m).filter(block => block.trim()).map(block => {
+  const entries: Entry[] = [];
+  for (const block of content.split(/^[ \t]*---+[ \t]*\r?$/m)) {
+    if (!block.trim()) continue;
     const fields = new Map<string, string>();
-    for (const line of block.split(/\r?\n/)) {
-      const match = line.match(/^(Title|Employer|Listing|Description|Location|Apply):\s*(.+)$/i);
-      if (match) fields.set(match[1].toLowerCase(), match[2]);
+    let ambiguous = false;
+    function finish() {
+      if (entries.length >= 100) throw new DiscoveryFeedError("alert_item_limit", null);
+      entries.push({
+        title: fields.get("title") ?? "", company: fields.get("employer") ?? "",
+        url: ambiguous ? "" : fields.get("listing") ?? "", description: fields.get("description") ?? "",
+        location: fields.get("location") ?? "", portal: fields.get("apply") ?? "",
+      });
+      fields.clear();
+      ambiguous = false;
     }
-    return {
-      title: fields.get("title") ?? "", company: fields.get("employer") ?? "", url: fields.get("listing") ?? "",
-      description: fields.get("description") ?? "", location: fields.get("location") ?? "", portal: fields.get("apply") ?? "",
-    };
-  });
+    for (const line of block.split(/\r?\n/)) {
+      const match = line.match(/^(Title|Company|Employer|Listing|Description|Location|Apply):\s*(.*)$/i);
+      if (!match) continue;
+      const key = match[1].toLowerCase().replace(/^company$/, "employer");
+      if (key === "title" && fields.has("title")) finish();
+      if (fields.has(key) && fields.get(key) !== match[2]) ambiguous = true;
+      fields.set(key, match[2]);
+    }
+    finish();
+  }
+  return entries;
 }
 
 function clean(value: string, max: number) {
@@ -83,8 +102,10 @@ function clean(value: string, max: number) {
 // Reduce a trusted rule delivery to an inert, line-oriented listing fragment.
 export function jobMailFragment(platform: keyof typeof supported, html: string, text: string) {
   const cards = html ? readMarkup(html, platform, true) : [];
-  const entries = cards.length ? cards : readText(text);
-  if (entries.length > 100) throw new DiscoveryFeedError("alert_item_limit", null);
+  if (cards.length > 100) throw new DiscoveryFeedError("alert_item_limit", null);
+  // Select one complete representation. Never merge fields across MIME alternatives.
+  const entries = cards.some(card => directJobLink(platform, card.url.trim()) && clean(card.title,160) && clean(card.company,160))
+    ? cards : readText(text);
   const fragments: string[] = [];
   for (const entry of entries) {
     const url = directJobLink(platform, entry.url.trim());

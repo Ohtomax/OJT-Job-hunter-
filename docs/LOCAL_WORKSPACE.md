@@ -138,6 +138,8 @@ Replaying the same snapshot with rules covering the observed titles and a synthe
 
 ### LinkedIn and JobStreet job alerts
 
+Open **AI job search → Automatic discovery → Gmail alerts via Apple Mail** for the current rule names and sender addresses. Compare each source's last delivery with its last local intake check. The latter only confirms the worker checked for incoming files. No Gmail sending setup is required. An unusable HTML digest can fall back to labeled plain text in the same notification. Conflicting links are skipped.
+
 This optional path assumes a Mac with Gmail already delivering new mail to Apple Mail. It processes only notifications matched by the rules you install. The workspace never needs your platform passwords or general inbox access. Leave this off if your mail client cannot authenticate incoming messages or if your permissions exclude notification processing.
 
 1. Turn on email for the searches you want on [LinkedIn](https://www.linkedin.com/help/linkedin/answer/a511279) and [JobStreet PH](https://help.ph.jobstreet.com/article/Help-Why-have-I-stopped-receiving-my-JobStreet-Job-Alerts). Start with web development contracts in your desired location. Check the sender matches the supported channel below. A different sender, relay, or message format requires separate validation.

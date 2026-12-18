@@ -248,6 +248,17 @@ Start with a failing acceptance case for the intended change. Then run the affec
 
 **JOB-AI-RUN-01 evidence** — Both failing cases passed after implementation. All 61 selected tests passed without skips, including simulated response failures, a failed database connection, privacy, single-attempt behavior, clearing on restart and browser messages. Verified TypeScript and all workspace builds, 53 migrations and both discovery SQL suites on isolated PostgreSQL 17. No lint script is configured. The previous run discarded its precise error. No live ChatGPT search or delivery was attempted.
 
+## Phase 2 — Job assistant
+
+See the [specification and verification plan](PHASE_2_JOB_ASSISTANT.md). Keep live gates separate.
+
+- [x] **P2-01** Improve authenticated Gmail alert extraction and setup diagnostics for each board. The mixed-description regression failed before the change. All 103 isolated tests then passed including receipt replay, both Mail rules, mobile layout, database controls and builds. Genuine delivery remains unverified.
+- [ ] **P2-02** Isolate employer web search failures from eligible board assessments.
+- [ ] **P2-03** Prepare opt-in local letters from current recommended matches and approved evidence.
+- [ ] **P2-04** Connect approved letters to the selected-tab assistant without expanding permissions.
+- [ ] **P2-05** Surface automatic email requirements and verify existing email and Tracker protections.
+- [ ] **P2-06** Verify both real sources, live AI and supported submission methods separately. Preserve P1-DISC-10 through P1-DISC-12 until proven.
+
 ## Phase 1 — Automatic job discovery and analysis
 
 **Approved for implementation.** The [audit and specification](PHASE_1_JOB_DISCOVERY.md) defines the decisions, acceptance checks and baseline. Previous fixture results and approvals do not establish live readiness. Keep Gmail in fixture mode. No submission work.

@@ -15,7 +15,8 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
     if (path === "/job-ai/options") return reply({ cv, evidence:["My CV lists React","Built a small project."],
       rules:[{id:rule,version:2,name:"Part-time",min_match_score:70}], paused:false, live:false });
     if (path === "/job-ai/recent") return reply({items:[]});
-    if (path === "/discovery/job-alerts") return reply({ configured:true,active:["linkedin_mail_ph"],sources:[
+    if (path === "/discovery/job-alerts") return reply({ configured:true,active:["linkedin_mail_ph"],
+      rules:[{id:"linkedin_mail_ph",name:"LinkedIn",sender:"jobalerts-noreply@linkedin.com"}],sources:[
       { id:"one",name:"LinkedIn PH",version:2,method:"browser",operating_state:"blocked",enabled:true,
         reason:"browser_layout_unavailable",coverage:"unverified",discovered_count:0,qualified_count:0,incomplete_count:0,rejected_count:0 },
     ]});
@@ -34,6 +35,9 @@ test("discovery requires evidence and distinct sharing consent, shows blocked ch
   const start = page.getByRole("button",{name:"Start discovery agent"});
   await start.waitFor();
   await page.getByText("Blocked",{exact:true}).waitFor();
+  await page.getByText(/Gmail alerts via Apple Mail/).click();
+  await page.getByText("linkedin_mail_ph.scpt").waitFor();
+  await page.getByText("jobalerts-noreply@linkedin.com").waitFor();
   assert.equal(await start.isEnabled(),false);
   await page.getByRole("button",{name:"Select listed skills"}).click();
   await start.click();
