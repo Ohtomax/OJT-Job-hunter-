@@ -90,11 +90,13 @@ export async function renderPage<T>(policy: SourcePolicy, {
   } catch (error) {
     if (stop.aborted) stop.throwIfAborted();
     if (sourceError instanceof DiscoveryFeedError) throw sourceError;
+    if (search && sourceError) throw new DiscoveryFeedError("provider_unavailable", 60);
     // Navigation can reject before Playwright delivers the close event.
     if (mode === "visible") await Promise.race([closed, setTimeout(150)]);
     if (browserPage?.isClosed() || !browser.isConnected()) throw new DiscoveryFeedError("browser_closed", null);
     if (error instanceof DiscoveryFeedError) throw error;
-    throw new DiscoveryFeedError("browser_layout_unavailable", null);
+    if (search && error instanceof Error && error.name === "TimeoutError") throw new DiscoveryFeedError("provider_timeout", 60);
+    throw new DiscoveryFeedError(search ? "browser_navigation_failed" : "browser_layout_unavailable", null);
   } finally {
     stop.removeEventListener("abort", abort);
     await close();

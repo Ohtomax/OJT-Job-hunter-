@@ -40,7 +40,7 @@ export interface MatchSource {
   last_seen_at: string;
 }
 
-interface CvEvidence {
+export interface CvEvidence {
   skills: { name: string; reference: string }[];
   projects: { title: string; description: string; reference: string }[];
   experience: { title: string; description: string; reference: string }[];
@@ -136,7 +136,7 @@ function requirementsFrom(source: MatchSource): Requirement[] {
   return [...requirements.values()];
 }
 
-function coverage(source: MatchSource, cv: CvEvidence) {
+export function coverage(source: MatchSource, cv: CvEvidence) {
   const requirements = requirementsFrom(source);
   const evidence = [
     ...cv.skills.map(skill => ({ phrase: normalizeSkill(skill.name), reference: skill.reference, kind: "skill" })),

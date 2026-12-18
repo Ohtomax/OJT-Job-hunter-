@@ -1,9 +1,9 @@
 import { createHash } from "node:crypto";
-import type { Pool } from "pg";
+import type { Pool, PoolClient } from "pg";
 import type { RateStore } from "@ojt-job-hunter/server/redis-rate-store";
 import { reserveBrowserSlot } from "@ojt-job-hunter/server/browser-slot";
 import { z } from "zod";
-import { normalizeDiscoveryBatch, registeredAdapter, type DiscoveryAdapter, type DiscoveryBrowserControl, type DiscoveryPage, type SearchFilters } from "../adapters/discovery-feed.js";
+import { normalizeDiscoveryBatch, registeredAdapter, type BoardDiagnostics, type DiscoveryAdapter, type DiscoveryBrowserControl, type DiscoveryPage, type SearchFilters } from "../adapters/discovery-feed.js";
 import { DiscoveryFeedError } from "../adapters/licensed-json-feed.js";
 import { leaseTransaction, type JobLease } from "../queue/lease-transaction.js";
 
@@ -13,6 +13,14 @@ const payload = z.object({
 });
 
 interface DiscoverLease extends JobLease { user_id: string; payload: unknown }
+
+async function recordDiagnostics(db: PoolClient, report: BoardDiagnostics) {
+  const { stage, http_status, cards, details, barrier, skipped } = report;
+  return (await db.query<{ saved: boolean }>(
+    "select app.record_board_diagnostics($1,$2,$3,$4,$5,$6) as saved",
+    [stage, http_status, cards, details, barrier, skipped],
+  )).rows[0]?.saved === true;
+}
 
 interface SearchRule {
   target_titles: string[];
@@ -48,9 +56,11 @@ export function createDiscoveryWorker(
       const run = leaseTransaction(pool, job);
       const data = payload.safeParse(job.payload);
       const runId = data.success ? data.data.run_id : undefined;
-      const finish = (errorCode: string | null, seconds: number | null) => run(async db => {
+      let barrierReport: BoardDiagnostics | undefined;
+      const finish = (errorCode: string | null, seconds: number | null, report?: BoardDiagnostics) => run(async db => {
         const next = seconds === null ? null : new Date(Date.now() + seconds * 1_000);
         if (runId && errorCode) {
+          if (report) await recordDiagnostics(db, report);
           await db.query("select app.set_registered_discovery_failure($1,$2)", [errorCode, next]);
         }
         await db.query("select app.finish_job($1,$2,$3,$4)", [job.job_id, job.lease_token, errorCode, next]);
@@ -159,19 +169,24 @@ export function createDiscoveryWorker(
         }
         if (page.nextCursor && page.nextCursor === context.cursor) throw new DiscoveryFeedError("invalid_feed_cursor", null);
         if (page.listings.length > 100) throw new DiscoveryFeedError("feed_page_too_large", null);
+        if (page.diagnostics?.barrier) barrierReport = page.diagnostics;
         const { observations, duplicates, rejected } = normalizeDiscoveryBatch(adapter.platform, page.listings);
         const args = [context.queryDigest, context.version, page.nextCursor, JSON.stringify(observations)];
         if (runId) {
-          const saved = await run(async db => (await db.query<{ saved: boolean }>(
-            "select app.apply_registered_discovery_page($1,$2,$3,$4::jsonb,$5,$6) as saved",
-            [...args, duplicates, rejected],
-          )).rows[0]?.saved === true);
-          if (!saved) await finish("discovery_admission_changed", null);
+          const saved = await run(async db => {
+            if (page.diagnostics && !await recordDiagnostics(db, page.diagnostics)) return false;
+            return (await db.query<{ saved: boolean }>(
+              "select app.apply_registered_discovery_page($1,$2,$3,$4::jsonb,$5,$6) as saved",
+              [...args, duplicates, rejected + (page.diagnostics?.skipped ?? 0)],
+            )).rows[0]?.saved === true;
+          });
+          if (!saved) await finish(barrierReport?.barrier ?? "discovery_admission_changed", null, barrierReport);
         } else {
           await run(db => db.query("select app.apply_discovery_page($1,$2,$3,$4::jsonb)", args));
         }
       } catch (error) {
-        if (error instanceof DiscoveryFeedError) await finish(error.code, error.retrySeconds);
+        if (barrierReport?.barrier) await finish(barrierReport.barrier, null, barrierReport);
+        else if (error instanceof DiscoveryFeedError) await finish(error.code, error.retrySeconds, error.diagnostics);
         else if (error instanceof DOMException && error.name === "AbortError") await finish("discovery_cancelled", null);
         else await finish("discovery_retry", 30);
       }

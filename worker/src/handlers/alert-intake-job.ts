@@ -33,9 +33,18 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
       nextCheck = Date.now() + 60_000;
       deliveries.clear();
       if (pages) await pool.query("select app.schedule_lead_pages()");
-      if (root) for (const source of sources) {
+      for (const source of sources) {
         const policy = byId.get(source.adapter_id);
         if (!policy) continue;
+        const check = async (reason: string | null) => {
+          if (policy.module === "jobs" && !policy.simulated) {
+            await pool.query("select app.record_job_handoff($1,$2,$3)", [source.id, source.version, reason]);
+          }
+        };
+        if (!root) {
+          await check("handoff_disabled");
+          continue;
+        }
         try {
           const scan = await readAlertSpool(root, policy);
           const keys = scan.deliveries.map(delivery => delivery.rejected ? "invalid:" + delivery.fingerprint : delivery.fingerprint);
@@ -47,7 +56,9 @@ export function createAlertIntakeWorker(pool: Pick<Pool, "connect" | "query">, r
             else deliveries.set(index(source.id, keys[i]), { sourceId: source.id, revision: source.version, data });
           }
           if (scan.overflow) console.warn("A local notification intake exceeded its pending delivery limit.");
+          await check(scan.overflow ? "handoff_full" : null);
         } catch {
+          await check("handoff_unavailable").catch(() => {});
           console.warn("A local notification source could not be read.");
         }
       }

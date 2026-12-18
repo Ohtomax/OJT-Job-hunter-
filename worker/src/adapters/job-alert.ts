@@ -3,6 +3,7 @@ import { load, type CheerioAPI } from "cheerio";
 import { directJobLink, type SourcePolicy } from "@ojt-job-hunter/server/source-catalog";
 import type { AlertEnvelope } from "./alert-spool.js";
 import { normalizeDiscoveryBatch } from "./discovery-feed.js";
+import { jobWorkMode } from "./job-evidence.js";
 import { postingLink } from "./employer-board.js";
 import { DiscoveryFeedError } from "./licensed-json-feed.js";
 
@@ -89,7 +90,10 @@ export function jobMailFragment(platform: keyof typeof supported, html: string, 
     const url = directJobLink(platform, entry.url.trim());
     const title = clean(entry.title, 160);
     const company = clean(entry.company, 160);
-    if (!url || !title || !company) continue;
+    if (!url || !title || !company) {
+      fragments.push("Incomplete job notification");
+      continue;
+    }
     const description = clean(entry.description, 2000);
     const location = clean(entry.location, 160);
     const apply = directJobLink(platform, entry.portal.trim()) === url;
@@ -114,15 +118,17 @@ export function parseJobAlert(policy: SourcePolicy, envelope: AlertEnvelope) {
   const complete = new Set<string>();
   for (const item of items) {
     const link = policy.simulated ? postingLink(policy, item.url.trim()) : directJobLink(platform, item.url.trim());
-    const title = item.title.trim();
-    const company = item.company.trim();
+    // Revalidate at the consumer too, even after an authenticated handoff.
+    const title = policy.simulated ? item.title.trim() : clean(item.title, 160);
+    const company = policy.simulated ? item.company.trim() : clean(item.company, 160);
     if (!link || !title || !company) {
       if (item.url && !link) rejected += 1;
       else skipped += 1;
       continue;
     }
     const key = createHash("sha256").update(link).digest("hex");
-    const description = item.description.trim();
+    const description = policy.simulated ? item.description.trim() : clean(item.description, 2000);
+    const location = policy.simulated ? item.location.trim().slice(0, 255) : clean(item.location, 160);
     if (description.length < 30 || !/\b(required skills?|requirements|qualifications|must have)\b/i.test(description)) {
       if (previews.has(key) || complete.has(key)) duplicates += 1;
       else previews.set(key, { item_key: key, employer: company.slice(0, 255), title: title.slice(0, 255), link });
@@ -135,7 +141,8 @@ export function parseJobAlert(policy: SourcePolicy, envelope: AlertEnvelope) {
       listing_id: key, company, title, listing_url: link,
       description: (policy.simulated ? description : description.replace(
         /([.!?]) +(?=(?:required skills?|requirements|qualifications|must have)\s*[:–-])/gi, "$1\n")).slice(0, 100_000),
-      location: item.location.trim().slice(0, 255) || undefined,
+      location: location || undefined,
+      work_mode: policy.simulated ? null : jobWorkMode(title + " " + location, description),
       portal_url: policy.simulated ? postingLink(policy, item.portal.trim())
         : directJobLink(platform, item.portal.trim()) === link ? link : undefined,
     });

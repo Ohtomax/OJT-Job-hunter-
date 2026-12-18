@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import { jobSearchPages } from "../../integrations/source-catalog.js";
+import { jobAlertChannels, jobSearchPages } from "../../integrations/source-catalog.js";
 
 export type Module = "jobs" | "freelancer" | "facebook";
 export type RunStatus = "running" | "deferred" | "completed" | "partial" | "failed" | "cancelled" | "stopping";
@@ -8,8 +8,13 @@ export type Settings = { version: string; browser_mode: "background" | "visible"
 const runFields = `r.id, r.source_id, s.name as source_name, s.module, s.method, s.simulated,
     case when r.finished_at is null and r.cancel_requested_at is not null then 'stopping' else r.status end as status,
     r.actual_browser_mode, r.started_at, r.finished_at, r.delivered_at, r.next_retry_at, s.next_due_at as next_check_at,
-    r.reason, r.accepted_count, r.duplicate_count, r.incomplete_count, r.rejected_count,
+    r.source_revision, r.diagnostics, r.reason, r.accepted_count, r.duplicate_count, r.incomplete_count, r.rejected_count,
     r.active_job_id is not null as worker_assigned`;
+
+type Diagnostics = {
+  stage: string; http_status: number | null; cards: number; details: number;
+  parser: string; skipped: number; barrier: string | null;
+};
 
 type Run = {
   id: string; source_id: string; source_name: string; module: Module; method: string;
@@ -17,7 +22,7 @@ type Run = {
   started_at: Date; finished_at: Date | null; delivered_at: Date | null;
   next_retry_at: Date | null; next_check_at: Date | null; reason: string | null;
   accepted_count: number; duplicate_count: number; incomplete_count: number; rejected_count: number;
-  worker_assigned: boolean;
+  worker_assigned: boolean; source_revision: string; diagnostics: Diagnostics | null;
 };
 
 type SourceRow = {
@@ -25,21 +30,29 @@ type SourceRow = {
   simulated: boolean; enabled: boolean; interval_minutes: number | null; next_check_at: Date | null;
   policy_unavailable: boolean; status: RunStatus | null; reason: string | null; last_attempt_at: Date | null;
   last_success_at: Date | null; last_delivery_at: Date | null; current_success: boolean;
-  empty_result: boolean;
+  adapter_id: string; suspended_reason: string | null; discovery_paused: boolean; rules_enabled: boolean;
+  last_listing_at: Date | null; verified_listing: boolean; rejected_count: number; incomplete_count: number;
+  discovered_count: number; qualified_count: number; handoff_checked_at: Date | null; handoff_reason: string | null;
+  empty_result: boolean; diagnostics: Diagnostics | null;
 };
 
 export type PageScope = { module?: Module; sourceId?: string; anchor?: string; limit: number };
 
-const sourceFields = `s.id,s.version,s.module,s.platform,s.method,s.name,s.scope,s.simulated,s.enabled,s.interval_minutes,
+const sourceFields = `s.id,s.version,s.adapter_id,s.suspended_reason,s.module,s.platform,s.method,s.name,s.scope,s.simulated,s.enabled,s.interval_minutes,
     case when s.method='browser' and s.module='jobs' and latest.status='deferred'
       then coalesce(latest.next_retry_at,s.next_due_at) else s.next_due_at end as next_check_at,
     (s.reviewed_at > statement_timestamp() or coalesce(s.expires_at <= statement_timestamp(),false)) as policy_unavailable,
+    (select (app.get_automation_settings()).discovery_paused) as discovery_paused,
+    exists(select from app.rules where enabled) as rules_enabled,
+    s.handoff_checked_at,s.handoff_reason,latest.diagnostics,observed.incomplete_count,observed.rejected_count,
+    coalesce(evidence.discovered_count,0) as discovered_count,coalesce(evidence.qualified_count,0) as qualified_count,
+    evidence.last_listing_at,coalesce(evidence.verified_listing,false) as verified_listing,
     latest.status,latest.reason,latest.started_at as last_attempt_at,observed.last_success_at,observed.last_delivery_at,
     coalesce(observed.current_success,false) as current_success,
     coalesce(latest.empty_result,false) as empty_result`;
 const sourceActivity = `
     left join lateral (
-      select status,reason,started_at,next_retry_at,
+      select status,reason,started_at,next_retry_at,diagnostics,
         status='completed' and accepted_count+duplicate_count+incomplete_count+rejected_count=0
           and s.method in ('api','html','browser') as empty_result from app.discovery_runs r
       where r.user_id=s.user_id and r.source_id=s.id and r.source_revision=s.version
@@ -48,25 +61,88 @@ const sourceActivity = `
     left join lateral (
       select max(r.finished_at) filter (where r.status='completed') as last_success_at,
         max(r.delivered_at) as last_delivery_at,
+        coalesce(sum(r.incomplete_count),0)::int as incomplete_count,coalesce(sum(r.rejected_count),0)::int as rejected_count,
         bool_or(r.source_revision=s.version and r.status='completed') as current_success
       from app.discovery_runs r where r.user_id=s.user_id and r.source_id=s.id
-    ) observed on true`;
+        and (r.source_revision=s.version or s.adapter_id not in ('linkedin_web_ph','jobstreet_web_ph','linkedin_mail_ph','jobstreet_mail_ph'))
+    ) observed on true
+    left join (
+      select l.user_id,l.adapter_id,l.board_revision,max(l.last_seen_at) as last_listing_at,
+        count(distinct l.listing_url)::int as discovered_count,
+        count(distinct l.listing_url) filter (where d.eligible)::int as qualified_count,
+        bool_or(l.last_verified_at>now()-interval '24 hours' and l.availability='open'
+          and (l.expires_at is null or l.expires_at>now())) as verified_listing
+      from app.listing_sources l
+      left join app.discovery_job_decisions d on d.user_id=l.user_id and d.listing_id=l.id
+      where l.user_id=(select app.candidate_subject()) and l.board_revision is not null and l.is_current
+      group by l.user_id,l.adapter_id,l.board_revision
+    ) evidence on evidence.user_id=s.user_id and evidence.adapter_id=s.adapter_id and evidence.board_revision=s.version`;
+
+function boardState(row: SourceRow, reason: string | null, blocked: boolean) {
+  if (!row.enabled) return "disabled";
+  if (blocked) return "blocked";
+  if (row.discovery_paused || reason === "no_enabled_rule") return "paused";
+  if (row.status === "running") return "running";
+  if (row.status === "deferred") return "backoff";
+  if (row.status === "failed" || row.handoff_reason) return "stale";
+  const now = Date.now();
+  if (row.method === "alert") {
+    if (row.handoff_checked_at && now - row.handoff_checked_at.getTime() > 180_000) return "stale";
+    if (row.status === "partial") return "partial";
+    if (!row.last_delivery_at) return "waiting";
+    return now - row.last_delivery_at.getTime() > 8 * 86_400_000 ? "stale" : "receiving";
+  }
+  if (row.next_check_at && now - row.next_check_at.getTime() > 180_000) return "stale";
+  if (row.status === "partial") return "partial";
+  return row.empty_result ? "empty" : "scheduled";
+}
+
+function recovery(state: string, reason: string | null, alert: boolean) {
+  if (reason === "restore_hold") return "Complete the local restore review before resuming discovery.";
+  if (state === "blocked") {
+    if (reason === "browser_confinement_unavailable" || reason === "display_unavailable")
+      return "Check the local browser and sandbox before reviewing this source.";
+    return "Review permission and the failed stage. Leave this scan disabled until the cause is resolved.";
+  }
+  if (reason === "no_enabled_rule") return "Enable a matching rule to schedule this scan.";
+  if (state === "paused") return "Resume discovery in Automation Center.";
+  if (state === "waiting" || (state === "stale" && alert))
+    return "Check the saved search email setting, Apple Mail rule and local intake. Delivery is unconfirmed.";
+  if (state === "partial") return alert ? "Check the incomplete or rejected notification counts." : "Review skipped cards and the last scan.";
+  if (state === "stale") return "Check the worker and last run before changing the source.";
+  if (state === "backoff") return "Wait for the scheduled retry.";
+  if (state === "scheduled") return "The local worker checks due sources every minute.";
+  return null;
+}
 
 export function sourceProjection(row: SourceRow, restoreHold: boolean) {
-  const { policy_unavailable: unavailable, current_success: success, status, ...fields } = row;
-  const reason = !row.enabled ? null : restoreHold ? "restore_hold" : unavailable ? "source_review_unavailable" : row.reason;
-  const pageBlocked = !row.simulated && row.method === "browser" && status === "failed" &&
+  const { policy_unavailable: unavailable, current_success: success, status, adapter_id: adapter,
+    suspended_reason: block, discovery_paused: paused, rules_enabled: rules, verified_listing: verified, ...fields } = row;
+  const search = jobSearchPages.find(board => board.id === adapter);
+  const board = !row.simulated && row.module === "jobs" && (search || jobAlertChannels.some(item => item.id === adapter));
+  const pageBlocked = !!block || (!row.simulated && row.method === "browser" && status === "failed" &&
     ["browser_login_required", "browser_challenge", "browser_layout_unavailable", "provider_authorization_required",
-      "source_redirect_denied", "source_review_unavailable"].includes(reason ?? "");
-  if (pageBlocked) fields.next_check_at = null;
-  const health = !row.enabled ? "disabled" : restoreHold || unavailable || pageBlocked ? "blocked" : status === "running" ? "running"
+      "source_redirect_denied", "source_review_unavailable"].includes(row.reason ?? ""));
+  const reason = !row.enabled ? null : restoreHold ? "restore_hold" : unavailable ? "source_review_unavailable"
+    : block ?? (board && search && !rules && !pageBlocked ? "no_enabled_rule" : row.handoff_reason ?? row.reason);
+  const blocked = restoreHold || unavailable || pageBlocked;
+  if (blocked || !row.enabled || (board && (paused || reason === "no_enabled_rule"))) fields.next_check_at = null;
+  const health = !row.enabled ? "disabled" : blocked ? "blocked" : status === "running" ? "running"
     : status === "deferred" ? "deferred" : status === "failed" ? "error" : "ready";
-  const coverage = row.simulated || status === "failed" ? "unverified" : status === "partial" ? "limited"
-    : success && (row.method !== "alert" || row.last_delivery_at) ? "verified" : "unverified";
-  const search = row.module === "jobs" && row.method === "browser" && !row.simulated
-    ? jobSearchPages.find(board => board.platform === row.platform) : undefined;
+  const state = boardState(row, reason, blocked);
+  const channelCoverage = verified && !blocked && status !== "partial" ? "verified"
+    : row.last_listing_at ? "limited" : "unverified";
+  const coverage = board ? channelCoverage : row.simulated || status === "failed" ? "unverified"
+    : status === "partial" ? "limited" : success && (row.method !== "alert" || row.last_delivery_at) ? "verified" : "unverified";
   return { ...fields, version: Number(row.version), reason, health, coverage,
+    ...(board && { operating_state: state, recovery_action: recovery(state, reason, row.method === "alert") }),
     ...(search && { search_url: search.index }) };
+}
+
+export async function listJobChannels(db: PoolClient, adapters: string[]) {
+  return (await db.query<SourceRow>(`select ${sourceFields} from app.discovery_sources s ${sourceActivity}
+    where s.user_id=app.current_workspace() and s.adapter_id=any($1::text[]) and s.module='jobs' and not s.simulated
+    order by s.platform,s.method`, [adapters])).rows;
 }
 
 export async function listSources(db: PoolClient, scope: PageScope) {

@@ -104,6 +104,9 @@ export function createSourceReader({
         throw new DiscoveryFeedError("provider_authorization_required", null);
       }
       return await readBounded(response);
+    } catch (error) {
+      if (error instanceof DiscoveryFeedError) error.httpStatus = response.status;
+      throw error;
     } finally {
       await response.body?.cancel().catch(() => {});
       await close();

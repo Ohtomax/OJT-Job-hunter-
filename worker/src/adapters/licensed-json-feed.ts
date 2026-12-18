@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { platformKey, registeredAdapter, type DiscoveryAdapter } from "./discovery-feed.js";
+import { platformKey, registeredAdapter, type BoardDiagnostics, type DiscoveryAdapter } from "./discovery-feed.js";
 
 const licensedFeed = z.strictObject({
   id: registeredAdapter, platform: platformKey,
@@ -23,6 +23,8 @@ const feedResponse = z.object({ listings: z.array(z.unknown()).max(100), next_cu
 const maximumFeedBytes = 2 * 1024 * 1024;
 
 export class DiscoveryFeedError extends Error {
+  diagnostics?: BoardDiagnostics;
+  httpStatus?: number;
   constructor(readonly code: string, readonly retrySeconds: number | null) { super(code); }
 }
 

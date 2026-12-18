@@ -62,8 +62,11 @@ test("JobStreet limits detail reads, validates attribution and part-time evidenc
     return detail;
   });
   assert.equal(calls,9);
-  assert.equal(result.listings.length,5);
-  assert.match(result.listings[0].description,/Part time\nRequired skills: React and TypeScript/);
+  const open = result.listings.filter(item => item.availability === "open");
+  assert.equal(open.length,5);
+  assert.match(open[0].description,/Part time\nRequired skills: React and TypeScript/);
+  assert.deepEqual(result.listings.filter(item => item.availability === "closed").map(item => item.listing_id), ["3"]);
+  assert.equal(result.diagnostics.skipped,1);
 });
 
 test("empty results, unknown layouts, cancellation, login and security checks are distinct", onMac, async () => {
@@ -102,7 +105,7 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   await admin.query("update app.profiles set active_cv_version_id=$2 where user_id=$1", [owner, cv]);
   const sources = registerSources(jobSearchCatalog, policy => createJobSearchAdapter(policy, async (_, url) => {
     if (policy.platform === "linkedin") return '<input type="password">';
-    return url.pathname.startsWith("/job/") ? detail : jobstreet(123);
+    return url.pathname.startsWith("/job/") ? detail : jobstreet(123).replace("Manila", "Manila (Remote)");
   }));
   await syncSourceCatalog(pool, sources);
   const worker = createDiscoveryWorker(pool, sources.map(source => source.adapter), { retryAfter: async () => 0 });
@@ -139,10 +142,19 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   const blocked = results.find(board => board.name.startsWith("LinkedIn"));
   const scanned = results.find(board => board.name.startsWith("JobStreet"));
   assert.equal(blocked.health, "blocked", JSON.stringify(blocked));
+  assert.equal(blocked.operating_state, "blocked");
+  assert.equal(blocked.reason, "browser_login_required");
+  assert.equal(blocked.diagnostics.stage, "index_cards");
+  assert.equal(blocked.diagnostics.http_status, 200);
   assert.equal(blocked.next_check_at, null);
   const edit = { expected_version: blocked.version, interval_minutes: 120 };
   assert.equal((await call("/discovery/sources/" + blocked.id, "PATCH", edit)).status, 409);
   assert.equal(scanned.health, "ready", JSON.stringify(scanned));
+  assert.equal(scanned.operating_state, "scheduled");
+  assert.equal(scanned.diagnostics.stage, "complete");
+  assert.equal(scanned.diagnostics.details, 1);
+  assert.equal(scanned.discovered_count, 1);
+  assert.ok(scanned.last_listing_at);
   const previews = await call("/discovery/sources/" + scanned.id + "/previews");
   assert.equal(previews.status, 200);
   assert.deepEqual((await previews.json()).items.map(row => row.link), ["https://ph.jobstreet.com/job/123"]);
@@ -153,7 +165,10 @@ test("board controls, shared schedule, blocked source, CV qualification, preview
   for (let i = 0; i < 10 && await qualify(); i++) { /* drain both rules */ }
   assert.equal((await admin.query("select * from app.opportunities where user_id=$1", [owner])).rowCount, 1);
   const { rows: applications } = await admin.query("select cv_version_id,match_score from app.applications where user_id=$1", [owner]);
-  assert.deepEqual(applications, [{ cv_version_id: cv, match_score: 100 }]);
+  assert.deepEqual(applications, []);
+  assert.deepEqual((await admin.query(`select cv_version_id,score,eligible,notice_at is not null as notified,duplicate_count
+    from app.discovery_job_decisions where user_id=$1`, [owner])).rows,
+  [{ cv_version_id: cv, score: 100, eligible: true, notified: true, duplicate_count: 1 }]);
   const { rows: sends } = await admin.query("select id from app.dispatches where user_id=$1", [owner]);
   assert.deepEqual(sends, []);
 });

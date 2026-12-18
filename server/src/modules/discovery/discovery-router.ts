@@ -5,7 +5,7 @@ import { HttpError } from "../../http/errors.js";
 import { directJobLink, jobSearchPages, facebookGroupRoot, jobAlertChannels } from "../../integrations/source-catalog.js";
 import { createCandidateTransaction } from "../../integrations/candidate-transaction.js";
 import type { CandidateIdentity } from "../../middleware/candidate-auth.js";
-import { listBoardPostings, listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
+import { listBoardPostings, listJobChannels, listJobPreviews, listRuns, listSources, readAutomation, readSource, sourceProjection, type Settings } from "./discovery-repository.js";
 
 const idSchema = z.uuid();
 const queryFields = {
@@ -64,17 +64,16 @@ function page<T extends { id: string }>(rows: T[], limit: number, scope: string)
 }
 
 export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, restoreHold: boolean, assistedBrowserActive: () => boolean,
-  mailAlerts = false) {
+  mailAlerts = false, onPause?: () => void) {
   const transaction = createCandidateTransaction(pool);
   router.get("/discovery/job-alerts", async (_request, response) => {
     const configured = mailAlerts && !restoreHold;
-    const active = configured ? await transaction(response.locals.candidate, async db =>
-      (await db.query<{ adapter_id: string }>(`select adapter_id from app.discovery_sources
-        where user_id=app.current_workspace() and module='jobs' and method='alert' and enabled and not simulated
-          and reviewed_at<=now() and (expires_at is null or expires_at>now())
-          and not (app.get_automation_settings()).discovery_paused and adapter_id=any($1::text[])`,
-      [jobAlertChannels.map(channel => channel.id)])).rows.map(row => row.adapter_id)) : [];
-    response.json({ configured, active });
+    const channels = await transaction(response.locals.candidate, db => listJobChannels(db,
+      [...jobAlertChannels, ...jobSearchPages].map(channel => channel.id)));
+    const active = configured ? channels.filter(row => row.method === "alert" && row.enabled &&
+      !row.policy_unavailable && !row.discovery_paused && jobAlertChannels.some(item => item.id === row.adapter_id))
+      .map(row => row.adapter_id) : [];
+    response.json({ configured, active, sources: channels.map(row => sourceProjection(row, restoreHold)) });
   });
   async function status(db: Parameters<typeof readAutomation>[0]) {
     return { ...await readAutomation(db, restoreHold), assisted_browser_active: assistedBrowserActive() };
@@ -101,6 +100,7 @@ export function mountDiscovery(router: Router, pool: Pick<Pool, "connect">, rest
       if (!result?.user_id) throw conflict();
       return status(db);
     });
+    if (input.discovery_paused === true) onPause?.();
     response.json(body);
   });
   for (const action of ["show", "stop"] as const) {

@@ -47,6 +47,12 @@ test("mail rule binds trusted delivery, platform, direct links and permitted fie
       assert.equal(await mailEnvelope(channel, Buffer.from(bad)), null);
     }
     assert.equal(await mailEnvelope(channel, Buffer.from(raw), Date.now() + 86410000), null);
+    const multipart = raw.split("Content-Type:")[0] + [
+      'Content-Type: multipart/mixed; boundary="synthetic"', "", "--synthetic", "Content-Type: text/plain", "",
+      "Saved search result", "--synthetic", "Content-Type: application/octet-stream",
+      'Content-Disposition: attachment; filename="fixture.bin"', "", "ignored", "--synthetic--",
+    ].join("\r\n");
+    assert.equal(await mailEnvelope(channel, Buffer.from(multipart)), null);
   }
   for (const url of ["https://ph.jobstreet.com/job/1/apply", "https://www.linkedin.com/jobs/search/4",
     "https://www.linkedin.com/jobs/view/1/../2", "https://www.linkedin.com.evil.test/jobs/view/1", "http://ph.jobstreet.com/job/3"]) {
@@ -57,7 +63,7 @@ test("mail rule binds trusted delivery, platform, direct links and permitted fie
   assert.throws(() => jobMailFragment("jobstreet", streetCard.repeat(101), ""));
 });
 
-test("scoped producer, loopback controls, receipt replay and portal-only qualification", dbOptions, async t => {
+test("scoped producer, loopback controls, receipt replay and discovery-only qualification", dbOptions, async t => {
   const { pool, admin, owner, cv, rule } = await jobFixture(t);
   const cfg = { host: "127.0.0.1", database: process.env.OJT_JOB_AI_DB, port: Number(process.env.OJT_FIXTURE_PG_PORT) };
   const discovery = new pg.Pool({ ...cfg, user: "ojt_discovery_worker_fixture" });
@@ -123,12 +129,24 @@ test("scoped producer, loopback controls, receipt replay and portal-only qualifi
   for (const channel of jobAlertChannels) assert.ok(await deliver(channel));
   await consume();
   assert.equal((await admin.query("select * from app.discovery_runs")).rowCount, 2);
+  const channels = await (await fetch(origin + "/api/v1/discovery/job-alerts")).json();
+  assert.equal(channels.sources.length, 2);
+  for (const row of channels.sources) {
+    assert.ok(row.handoff_checked_at);
+    assert.ok(row.last_delivery_at);
+    assert.equal(row.next_check_at, null);
+    assert.notEqual(row.coverage, "verified");
+    assert.equal(row.operating_state, row.platform === "linkedin" ? "partial" : "receiving");
+    assert.equal(row.discovered_count, row.platform === "linkedin" ? 0 : 1);
+  }
   assert.deepEqual((await admin.query("select link from app.job_alert_previews")).rows,
     [{ link: "https://www.linkedin.com/jobs/view/123" }]);
   assert.deepEqual((await admin.query("select listing_url,application_method,recruiter_email from app.listing_sources")).rows,
     [{ listing_url: "https://ph.jobstreet.com/job/417", application_method: "external_portal", recruiter_email: null }]);
   assert.ok(await createQualificationWorker(discovery)());
-  assert.equal((await admin.query("select * from app.applications")).rowCount, 1);
+  assert.equal((await admin.query("select * from app.applications")).rowCount, 0);
+  assert.deepEqual((await admin.query("select status,reason,notice_at from app.discovery_job_matches")).rows,
+    [{ status: "incomplete", reason: "missing_part_time", notice_at: null }]);
   async function request(path, body, expected = 200) {
     const response = await fetch(origin + "/api/v1/job-ai" + path, { method: body ? "POST" : "GET",
       headers: { Origin: origin, ...(body && { "Content-Type": "application/json" }) }, body: body && JSON.stringify(body) });

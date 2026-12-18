@@ -36,7 +36,16 @@ export interface DiscoveryAdapter {
   fetchPage(filters: SearchFilters, cursor: string | null, signal?: AbortSignal, browser?: DiscoveryBrowserControl): Promise<DiscoveryPage>;
 }
 
-export type DiscoveryPage = { listings: unknown[]; nextCursor: string | null };
+export type BoardDiagnostics = {
+  stage: "browser" | "index_read" | "index_navigation" | "index_cards" | "index_identity" |
+    "detail_read" | "detail_body" | "detail_navigation" | "complete";
+  cards: number;
+  details: number;
+  skipped: number;
+  http_status: number | null;
+  barrier: string | null;
+};
+export type DiscoveryPage = { listings: unknown[]; nextCursor: string | null; diagnostics?: BoardDiagnostics };
 export type DiscoveryBrowserControl = {
   mode: "background" | "visible";
   attach: (focus: () => Promise<void>) => void;
