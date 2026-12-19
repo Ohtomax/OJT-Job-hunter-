@@ -119,3 +119,7 @@ Visible mode displays the approved index and up to eight admitted posting docume
 ### Overnight reporting over existing sources
 
 [Overnight Agent](OVERNIGHT_AGENT.md) pins source revisions and checks local results periodically. Each source worker remains responsible for due reads, concurrency, cooldowns and access blocks. A manual run-trigger checks this same local pipeline within the configured cadence. Alert arrival and source reads remain independent of the report schedule. Runtime permissions and exact source scope are checked again before AI assessment and results are fenced at commit. Freelancer cards require explicit open evidence to become verified for overnight preparation. A later completed category read without the same open observation downgrades the existing result to unverified.
+
+### Direct job board rate limits
+
+A direct LinkedIn or JobStreet scan ends at the first HTTP 429. Existing validated details are saved through the same leased transaction as a partial outcome. A throttled scan without a usable detail ends as a failure. The source cooldown survives a worker restart and source settings changes. The provider's retry delay sets a minimum. Consecutive throttles use a minimum of one, two, four, eight, 16 and then 24 hours, with the escalation cleared by a clean completed scan. The source scheduler and read admission honor the cooldown. Job alerts and other boards keep their independent schedules. See [board rate-limit recovery](BOARD_RATE_LIMIT_PLAN.md).

@@ -57,10 +57,17 @@ export function createDiscoveryWorker(
       const data = payload.safeParse(job.payload);
       const runId = data.success ? data.data.run_id : undefined;
       let barrierReport: BoardDiagnostics | undefined;
-      const finish = (errorCode: string | null, seconds: number | null, report?: BoardDiagnostics) => run(async db => {
+      let throttle: { report: BoardDiagnostics; seconds: number } | undefined;
+      const saveThrottle = async (db: PoolClient, seconds: number) => (await db.query<{saved:boolean}>(
+        "select app.record_board_throttle($1) as saved",[seconds],
+      )).rows[0]?.saved === true;
+      const finish = (errorCode: string | null, seconds: number | null, report?: BoardDiagnostics,
+        providerRetrySeconds?: number) => run(async db => {
         const next = seconds === null ? null : new Date(Date.now() + seconds * 1_000);
         if (runId && errorCode) {
-          if (report) await recordDiagnostics(db, report);
+          if (report && await recordDiagnostics(db, report) && providerRetrySeconds !== undefined) {
+            await saveThrottle(db, providerRetrySeconds);
+          }
           await db.query("select app.set_registered_discovery_failure($1,$2)", [errorCode, next]);
         }
         await db.query("select app.finish_job($1,$2,$3,$4)", [job.job_id, job.lease_token, errorCode, next]);
@@ -170,22 +177,40 @@ export function createDiscoveryWorker(
         if (page.nextCursor && page.nextCursor === context.cursor) throw new DiscoveryFeedError("invalid_feed_cursor", null);
         if (page.listings.length > 100) throw new DiscoveryFeedError("feed_page_too_large", null);
         if (page.diagnostics?.barrier) barrierReport = page.diagnostics;
+        if (page.providerRetrySeconds !== undefined && page.diagnostics?.http_status === 429) {
+          throttle = { report: page.diagnostics, seconds: page.providerRetrySeconds };
+        }
         const { observations, duplicates, rejected } = normalizeDiscoveryBatch(adapter.platform, page.listings);
         const args = [context.queryDigest, context.version, page.nextCursor, JSON.stringify(observations)];
         if (runId) {
           const saved = await run(async db => {
             if (page.diagnostics && !await recordDiagnostics(db, page.diagnostics)) return false;
+            if (throttle) {
+              if (!await saveThrottle(db, throttle.seconds)) return false;
+              if (!observations.length) {
+                const ended = await db.query<{saved:boolean}>(
+                  "select app.set_registered_discovery_failure('provider_throttled',null) as saved",
+                );
+                if (!ended.rows[0]?.saved) return false;
+                return (await db.query<{saved:boolean}>("select app.finish_job($1,$2,'provider_throttled',null) as saved",
+                  [job.job_id,job.lease_token])).rows[0]?.saved === true;
+              }
+            }
             return (await db.query<{ saved: boolean }>(
               "select app.apply_registered_discovery_page($1,$2,$3,$4::jsonb,$5,$6) as saved",
               [...args, duplicates, rejected + (page.diagnostics?.skipped ?? 0)],
             )).rows[0]?.saved === true;
           });
-          if (!saved) await finish(barrierReport?.barrier ?? "discovery_admission_changed", null, barrierReport);
+          if (!saved) {
+            if (throttle) await finish("provider_throttled", null, throttle.report, throttle.seconds);
+            else await finish(barrierReport?.barrier ?? "discovery_admission_changed", null, barrierReport);
+          }
         } else {
           await run(db => db.query("select app.apply_discovery_page($1,$2,$3,$4::jsonb)", args));
         }
       } catch (error) {
-        if (barrierReport?.barrier) await finish(barrierReport.barrier, null, barrierReport);
+        if (throttle) await finish("provider_throttled", null, throttle.report, throttle.seconds);
+        else if (barrierReport?.barrier) await finish(barrierReport.barrier, null, barrierReport);
         else if (error instanceof DiscoveryFeedError) await finish(error.code, error.retrySeconds, error.diagnostics);
         else if (error instanceof DOMException && error.name === "AbortError") await finish("discovery_cancelled", null);
         else await finish("discovery_retry", 30);

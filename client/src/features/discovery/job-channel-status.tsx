@@ -12,6 +12,7 @@ export type JobChannel = {
   last_delivery_at: string | null; next_check_at: string | null; last_listing_at: string | null;
   discovered_count: number; qualified_count: number; rejected_count: number; incomplete_count: number;
   handoff_checked_at: string | null; recovery_action: string | null; diagnostics: Run["diagnostics"];
+  last_accepted_count?: number | null;
 };
 
 export function JobChannelStatus({ source, heading = true, format = timeLabel }: {
@@ -21,10 +22,11 @@ export function JobChannelStatus({ source, heading = true, format = timeLabel }:
   const state = source.operating_state;
   const alert = source.method === "alert";
   const info = source.diagnostics;
+  const limited = source.reason === "provider_throttled" && (state === "partial" || state === "backoff");
   return <div className="job-channel">
     <div className="source-line">
       {heading && <strong>{source.name}</strong>}
-      <span className="health" data-state={state}>{states[state]}</span>
+      <span className="health" data-state={state}>{limited ? (state === "partial" ? "Partial · rate limited" : "Rate limited") : states[state]}</span>
     </div>
     <small>{alert ? "Email alerts" : "Direct scan"} · {source.enabled ? "Enabled" : "Disabled"} · {source.coverage} coverage</small>
     <small>Revision {source.version} · {source.discovered_count} discovered · {source.qualified_count} qualified here
@@ -34,7 +36,8 @@ export function JobChannelStatus({ source, heading = true, format = timeLabel }:
       {alert ? <> · Last delivery {time(source.last_delivery_at)} · Checks on arrival</>
         : <> · Next check {source.next_check_at ? time(source.next_check_at) : "unscheduled"}</>}</small>
     {alert && <small>Last local intake check {time(source.handoff_checked_at)}. Mail delivery depends on your saved search and Mail rule.</small>}
-    {source.reason && <small className="sync-warning">{source.reason.replaceAll("_", " ")}</small>}
+    {limited && source.last_accepted_count != null && <small>{source.last_accepted_count} saved in the last scan.</small>}
+    {source.reason && !limited && <small className="sync-warning">{source.reason.replaceAll("_", " ")}</small>}
     {info && <small>{info.stage}{info.http_status && ` · HTTP ${info.http_status}`} · {info.cards} cards · {info.details} details · {info.parser}</small>}
     {source.recovery_action && <small>{source.recovery_action}</small>}
   </div>;

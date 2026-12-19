@@ -45,7 +45,7 @@ export type BoardDiagnostics = {
   http_status: number | null;
   barrier: string | null;
 };
-export type DiscoveryPage = { listings: unknown[]; nextCursor: string | null; diagnostics?: BoardDiagnostics };
+export type DiscoveryPage = { listings: unknown[]; nextCursor: string | null; diagnostics?: BoardDiagnostics; providerRetrySeconds?: number };
 export type DiscoveryBrowserControl = {
   mode: "background" | "visible";
   attach: (focus: () => Promise<void>) => void;

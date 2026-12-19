@@ -12,7 +12,7 @@ type BrowserMode = "background" | "visible";
 export type Run = {
   id: string; source_name: string; module: Module; method: string; simulated: boolean;
   status: string; actual_browser_mode: BrowserMode | null; started_at: string;
-  next_check_at: string | null; accepted_count: number; duplicate_count: number;
+  next_check_at: string | null; next_retry_at?: string | null; accepted_count: number; duplicate_count: number;
   incomplete_count: number; rejected_count: number; reason: string | null;
   diagnostics?: { stage: string; http_status: number | null; cards: number; details: number; parser: string } | null;
 };
@@ -37,7 +37,8 @@ export function RunActivity({ runs }: { runs: Run[] }) {
   return runs.length ? <ul className="activity-list">{runs.map(run => <li key={run.id}>
     <strong>{run.source_name}</strong>{run.simulated ? " (simulated)" : ""} · {run.status} · {timeLabel(run.started_at)}
     <small>{run.accepted_count} accepted, {run.duplicate_count} repeated, {run.incomplete_count} incomplete, {run.rejected_count} rejected
-    {run.reason && <> · {run.reason.replaceAll("_", " ")}</>}</small>
+    {run.reason && <> · {run.reason === "provider_throttled" ? "rate limited" : run.reason.replaceAll("_", " ")}</>}</small>
+    {run.reason === "provider_throttled" && run.next_retry_at && <small>Next eligible check {timeLabel(run.next_retry_at)}</small>}
     {run.diagnostics && <small>{run.diagnostics.stage}{run.diagnostics.http_status && ` · HTTP ${run.diagnostics.http_status}`}
       {" · "}{run.diagnostics.cards} cards · {run.diagnostics.details} details · {run.diagnostics.parser}</small>}
   </li>)}</ul> : <EmptyState>No discovery activity yet.</EmptyState>;

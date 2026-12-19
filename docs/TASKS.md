@@ -296,3 +296,14 @@ See the [approved scoped plan](OVERNIGHT_AGENT.md). Source permissions, genuine 
 - [ ] **OVERNIGHT-06** Conduct the separately approved eight-hour Mac acceptance run. Record actual source coverage, missed checks, real AI behavior, drafts, duplicate handling and zero overnight submissions. Keep earlier board and extension live checks open until proven.
 
 **Local evidence · 19 December 2026.** 69 focused checks passed with zero skips, including PostgreSQL-backed run recovery, eight simulated cycles, a scoped alert fixture, Chromium setup and reporting, and the unpacked extension. All 57 migrations and three discovery SQL suites passed on isolated PostgreSQL 17. Workspace builds and TypeScript checks passed. No lint script is configured. The broader server, worker and client suites also passed with optional infrastructure-dependent tests skipped. No live provider, board, mailbox or outbound operation was used.
+
+## Direct board rate-limit recovery
+
+See the [approved recovery plan](BOARD_RATE_LIMIT_PLAN.md).
+
+- [x] **BOARD-429-01** Preserve validated details on a 429 and record a partial scan. End a 429 with no usable details as a rate-limited failure. Stop further requests in the scan.
+- [x] **BOARD-429-02** Persist per-source cooldown and honor it during scheduling and admission. Respect provider advice, increase the minimum on repeated failures and reset after a clean scan. Verify worker restart, cadence changes, prequeued work and independent healthy sources in PostgreSQL.
+- [x] **BOARD-429-03** Show saved counts and next eligible check and verify the browser workflow along with existing board authorization and discovery behavior.
+- [ ] **BOARD-429-04** Observe a permitted real source cycle after applying the new migration. Keep the prior LinkedIn and JobStreet live acceptance gates open.
+
+**Local evidence · 19 December 2026.** 40 focused checks passed without skips, including the simulated 429, valid partial results, restart and cadence guards, a prequeued read denied during cooldown, the run history UI, and the Overnight Agent regression. All 58 migrations applied in the isolated PostgreSQL fixture. Discovery controls, retention and hard board suspension SQL checks passed. The migration preserved the provider wait from a pre-upgrade fixture run. Workspace builds and TypeScript checks passed. The repository has no lint script. No live board read or app restart was initiated for verification.

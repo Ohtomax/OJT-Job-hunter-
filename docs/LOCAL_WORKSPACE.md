@@ -290,3 +290,7 @@ For an isolated popup test, run `OJT_EXTENSION_FIXTURE=1 node --test client/test
 5. Open **Morning report** and **Run opportunities**. Check availability, original links and source failures first. Open verified letters or freelance suggestions for review. The run never sends any submissions. **Stop run** ends that run. Pause independent source scans through **Automation Center**.
 
 The [overnight plan and limitations](OVERNIGHT_AGENT.md) describe the intended live acceptance run.
+
+### Direct source rate limits
+
+In **Job Sources**, **Partial · rate limited** means the scanner saved the usable portion and stopped on HTTP 429. Check the saved count and **Next check**. **Show run history** records the corresponding `Next eligible check`. The source waits for the provider's delay or a longer local cooldown. Keep the existing source setting while it waits. A check can still produce zero matches. Job alert intake runs independently.

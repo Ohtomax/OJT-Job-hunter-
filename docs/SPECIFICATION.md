@@ -328,3 +328,7 @@ The [approved exception](PHASE_2_JOB_ASSISTANT.md) permits local cover letters w
 ### Overnight Agent
 
 Local workspaces offer `GET /overnight` with optional `run` ID, `POST /overnight` to start, `PATCH /overnight/:id` for pause, resume, stop and run-now, and `POST /overnight/:id/approval` for fresh AI sharing. Mutations on existing runs require the current generation. Start defaults are eight hours, a 60-minute check interval and a 70% local job floor. Use the stricter saved rule. Platform selections are LinkedIn, JobStreet PH and Freelancer.com and require an enabled, approved method. The run references normal source activity without scheduling duplicate requests. Optional AI uses selected excerpts and current verified opportunities. Local cover letters, proposal suggestions and supported screening suggestions remain review material. See [overnight settings and recovery](OVERNIGHT_AGENT.md).
+
+### Direct job board rate limiting
+
+A direct HTTP 429 closes the current scan and establishes a persisted source cooldown. Already validated observations can commit as a partial result. If none can be saved, the result is a rate-limited failure. The source and run read APIs expose the last accepted count and next eligible time. A 429 grants no additional source authority and does not retry any requests in the same scan. Existing permission blocks, matching rules and dispatch boundaries continue to apply.

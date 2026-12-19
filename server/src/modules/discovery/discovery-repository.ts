@@ -7,7 +7,8 @@ export type Settings = { version: string; browser_mode: "background" | "visible"
 
 const runFields = `r.id, r.source_id, s.name as source_name, s.module, s.method, s.simulated,
     case when r.finished_at is null and r.cancel_requested_at is not null then 'stopping' else r.status end as status,
-    r.actual_browser_mode, r.started_at, r.finished_at, r.delivered_at, r.next_retry_at, s.next_due_at as next_check_at,
+    r.actual_browser_mode, r.started_at, r.finished_at, r.delivered_at, r.next_retry_at,
+    greatest(s.next_due_at,s.provider_cooldown_until) as next_check_at,
     r.source_revision, r.diagnostics, r.reason, r.accepted_count, r.duplicate_count, r.incomplete_count, r.rejected_count,
     r.active_job_id is not null as worker_assigned`;
 
@@ -34,13 +35,15 @@ type SourceRow = {
   last_listing_at: Date | null; verified_listing: boolean; rejected_count: number; incomplete_count: number;
   discovered_count: number; qualified_count: number; handoff_checked_at: Date | null; handoff_reason: string | null;
   empty_result: boolean; diagnostics: Diagnostics | null;
+  provider_cooldown_until: Date | null; last_accepted_count: number | null;
 };
 
 export type PageScope = { module?: Module; sourceId?: string; anchor?: string; limit: number };
 
 const sourceFields = `s.id,s.version,s.adapter_id,s.suspended_reason,s.module,s.platform,s.method,s.name,s.scope,s.simulated,s.enabled,s.interval_minutes,
-    case when s.method='browser' and s.module='jobs' and latest.status='deferred'
-      then coalesce(latest.next_retry_at,s.next_due_at) else s.next_due_at end as next_check_at,
+    greatest(s.provider_cooldown_until,case when s.method='browser' and s.module='jobs' and latest.status='deferred'
+      then coalesce(latest.next_retry_at,s.next_due_at) else s.next_due_at end) as next_check_at,
+    s.provider_cooldown_until,latest.accepted_count as last_accepted_count,
     (s.reviewed_at > statement_timestamp() or coalesce(s.expires_at <= statement_timestamp(),false)) as policy_unavailable,
     (select (app.get_automation_settings()).discovery_paused) as discovery_paused,
     exists(select from app.rules where enabled) as rules_enabled,
@@ -52,7 +55,7 @@ const sourceFields = `s.id,s.version,s.adapter_id,s.suspended_reason,s.module,s.
     coalesce(latest.empty_result,false) as empty_result`;
 const sourceActivity = `
     left join lateral (
-      select status,reason,started_at,next_retry_at,diagnostics,
+      select status,reason,started_at,next_retry_at,diagnostics,accepted_count,
         status='completed' and accepted_count+duplicate_count+incomplete_count+rejected_count=0
           and s.method in ('api','html','browser') as empty_result from app.discovery_runs r
       where r.user_id=s.user_id and r.source_id=s.id and r.source_revision=s.version
@@ -78,10 +81,11 @@ const sourceActivity = `
       group by l.user_id,l.adapter_id,l.board_revision
     ) evidence on evidence.user_id=s.user_id and evidence.adapter_id=s.adapter_id and evidence.board_revision=s.version`;
 
-function boardState(row: SourceRow, reason: string | null, blocked: boolean) {
+function boardState(row: SourceRow, reason: string | null, blocked: boolean, coolingDown: boolean) {
   if (!row.enabled) return "disabled";
   if (blocked) return "blocked";
   if (row.discovery_paused || reason === "no_enabled_rule") return "paused";
+  if (coolingDown) return row.status === "partial" ? "partial" : "backoff";
   if (row.status === "running") return "running";
   if (row.status === "deferred") return "backoff";
   if (row.status === "failed" || row.handoff_reason) return "stale";
@@ -120,22 +124,26 @@ export function sourceProjection(row: SourceRow, restoreHold: boolean) {
     suspended_reason: block, discovery_paused: paused, rules_enabled: rules, verified_listing: verified, ...fields } = row;
   const search = jobSearchPages.find(board => board.id === adapter);
   const board = !row.simulated && row.module === "jobs" && (search || jobAlertChannels.some(item => item.id === adapter));
+  const coolingDown = !!search && !!row.provider_cooldown_until && row.provider_cooldown_until.getTime() > Date.now();
   const pageBlocked = !!block || (!row.simulated && row.method === "browser" && status === "failed" &&
     ["browser_login_required", "browser_challenge", "browser_layout_unavailable", "provider_authorization_required",
       "source_redirect_denied", "source_review_unavailable"].includes(row.reason ?? ""));
   const reason = !row.enabled ? null : restoreHold ? "restore_hold" : unavailable ? "source_review_unavailable"
-    : block ?? (board && search && !rules && !pageBlocked ? "no_enabled_rule" : row.handoff_reason ?? row.reason);
+    : block ?? (board && search && !rules && !pageBlocked ? "no_enabled_rule"
+      : coolingDown && !pageBlocked ? "provider_throttled" : row.handoff_reason ?? row.reason);
   const blocked = restoreHold || unavailable || pageBlocked;
   if (blocked || !row.enabled || (board && (paused || reason === "no_enabled_rule"))) fields.next_check_at = null;
-  const health = !row.enabled ? "disabled" : blocked ? "blocked" : status === "running" ? "running"
+  const health = !row.enabled ? "disabled" : blocked ? "blocked" : coolingDown ? "deferred" : status === "running" ? "running"
     : status === "deferred" ? "deferred" : status === "failed" ? "error" : "ready";
-  const state = boardState(row, reason, blocked);
+  const state = boardState(row, reason, blocked, coolingDown);
   const channelCoverage = verified && !blocked && status !== "partial" ? "verified"
     : row.last_listing_at ? "limited" : "unverified";
   const coverage = board ? channelCoverage : row.simulated || status === "failed" ? "unverified"
     : status === "partial" ? "limited" : success && (row.method !== "alert" || row.last_delivery_at) ? "verified" : "unverified";
   return { ...fields, version: Number(row.version), reason, health, coverage,
-    ...(board && { operating_state: state, recovery_action: recovery(state, reason, row.method === "alert") }),
+    ...(board && { operating_state: state, recovery_action: coolingDown && (state === "backoff" || state === "partial")
+      ? "The provider rate-limited this source. The scanner will wait until the next eligible check."
+      : recovery(state, reason, row.method === "alert") }),
     ...(search && { search_url: search.index }) };
 }
 

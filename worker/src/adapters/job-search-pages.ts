@@ -206,6 +206,9 @@ export function createJobSearchAdapter(policy: SourcePolicy, read: SourceReader 
           ? new DiscoveryFeedError("provider_timeout", 60) : cause;
         if (!(error instanceof DiscoveryFeedError)) throw error;
         error.diagnostics = diagnostics;
+        if (error.code === "provider_throttled" && diagnostics.http_status === 429 && error.retrySeconds !== null) {
+          return { listings, nextCursor: null, diagnostics, providerRetrySeconds: error.retrySeconds };
+        }
         // Never continue after a barrier. The lease transaction binds partial
         // observations and the suspension to the same revision.
         if (listings.length && error.retrySeconds === null && error.code !== "browser_closed") {

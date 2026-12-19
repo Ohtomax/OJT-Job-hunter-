@@ -128,3 +128,29 @@ test("job boards require permission, keep the sending warning and link recent li
   await page.getByRole("button", { name: "Show recent job listings" }).click();
   assert.equal(await page.getByRole("link", { name: "Web Developer", exact: true }).getAttribute("href"), url);
 });
+
+test("job sources show retained results and the next eligible check after rate limiting", browserOptions, async context => {
+  const next = "2026-12-19T04:00:00Z";
+  const last = "2026-12-19T01:00:00Z";
+  const board = {id:"linkedin",name:"LinkedIn · Part-time web developers",platform:"linkedin",method:"browser",
+    module:"jobs",scope:"Philippines",simulated:false,enabled:true,version:2,health:"deferred",operating_state:"partial",
+    coverage:"limited",reason:"provider_throttled",last_accepted_count:2,discovered_count:2,qualified_count:1,
+    incomplete_count:0,rejected_count:0,interval_minutes:60,next_check_at:next,last_attempt_at:last,last_listing_at:last,
+    diagnostics:{stage:"detail_read",http_status:429,cards:60,details:3,parser:"ph_web_v1"}};
+  const {page}=await startBrowserFixture(context,({path,reply})=>{
+    if (path==="/profile") return reply({active_cv_version_id:null});
+    if (path==="/discovery/sources") return reply({items:[board],next_cursor:null});
+    if (path==="/discovery/sources/linkedin/runs") return reply({items:[{
+      id:"run",source_name:board.name,status:"partial",started_at:last,accepted_count:2,duplicate_count:0,
+      incomplete_count:0,rejected_count:0,reason:"provider_throttled",next_retry_at:next,diagnostics:board.diagnostics,
+    }],next_cursor:null});
+    return reply({},404);
+  },undefined,{local:true});
+  await page.goto("/sources?module=jobs");
+  await page.getByText("Partial · rate limited",{exact:true}).waitFor();
+  await page.getByText("2 saved in the last scan.",{exact:true}).waitFor();
+  await page.getByText(/Next check /).waitFor();
+  await page.getByRole("button",{name:"Show run history"}).click();
+  await page.getByText(/2 accepted.*rate limited/).waitFor();
+  await page.getByText(/Next eligible check /).waitFor();
+});

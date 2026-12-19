@@ -12,6 +12,7 @@ import { jobSearchPages, parseSourceCatalog } from "@ojt-job-hunter/server/sourc
 import { createJobSearchAdapter, jobSearchCatalog } from "../dist/adapters/job-search-pages.js";
 import { openMacBrowser } from "../dist/adapters/mac-browser.js";
 import { normalizeDiscoveryBatch } from "../dist/adapters/discovery-feed.js";
+import { DiscoveryFeedError } from "../dist/adapters/licensed-json-feed.js";
 
 const controls = { mode: "background", attach() {} };
 const policies = parseSourceCatalog(jobSearchCatalog);
@@ -49,6 +50,41 @@ test("LinkedIn reads the fixed search and one canonical detail without cookies, 
   assert.equal(item.portal_url,urls[1]);
   assert.equal(item.recruiter_email,null);
   assert.doesNotMatch(item.description,/@/);
+});
+
+test("LinkedIn preserves completed detail reads and makes no further reads after a 429", onMac, async () => {
+  const reads = [];
+  const policy = policies.find(row => row.platform === "linkedin");
+  const index = jobSearchPages.find(row => row.platform === "linkedin").index;
+  const cards = [11,12,13].map(id => `<li class="base-search-card"><a class="base-card__full-link" href="/jobs/view/${id}"></a>
+    <h3 class="base-search-card__title">Part-time Web Developer</h3><h4 class="base-search-card__subtitle">Example</h4></li>`).join("");
+  const page = await scan(policy,async (_,url) => {
+    reads.push(url.href);
+    if (url.href === index) return `<ul class="jobs-search__results-list">${cards}</ul>`;
+    if (url.pathname.endsWith("/11")) return '<div class="show-more-less-html__markup">Required skills: React. Remote in the Philippines.</div>';
+    const error = new DiscoveryFeedError("provider_throttled",10800);
+    error.httpStatus = 429;
+    throw error;
+  });
+  assert.deepEqual(reads,[index,"https://www.linkedin.com/jobs/view/11","https://www.linkedin.com/jobs/view/12"]);
+  assert.deepEqual(page.listings.map(item=>item.listing_id),["11"]);
+  assert.equal(page.providerRetrySeconds,10800);
+  assert.equal(page.diagnostics.http_status,429);
+});
+
+test("a 429 on the search page retains no jobs and reports the provider delay", onMac, async () => {
+  const policy = policies.find(row=>row.platform === "linkedin");
+  let reads = 0;
+  const page = await scan(policy,async () => {
+    reads++;
+    const error = new DiscoveryFeedError("provider_throttled",60);
+    error.httpStatus = 429;
+    throw error;
+  });
+  assert.equal(reads,1);
+  assert.deepEqual(page.listings,[]);
+  assert.equal(page.providerRetrySeconds,60);
+  assert.equal(page.diagnostics.stage,"index_read");
 });
 
 test("JobStreet limits detail reads, validates attribution and part-time evidence, and preserves descriptions", onMac, async () => {
