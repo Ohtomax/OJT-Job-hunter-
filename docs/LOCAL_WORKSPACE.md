@@ -14,6 +14,16 @@ If readiness returns 503 after reinstalling Docker, check `docker context show`,
 
 To try the default workflow, save a name, upload and activate a CV containing TypeScript, PostgreSQL and React evidence, and create an approval rule targeting “Software Engineer Intern” and “Full-Stack Developer”. Upload an Endorsement Letter as a submission document, review the draft’s selected attachment, and approve. The tracked email and recruiter reply are synthetic. Open the portal queue to record the simulated portal submission separately.
 
+## AI Study Assistant
+
+1. Start the workspace with Docker Desktop running and `CHATGPT_PLUS_LOCAL=1` enabled. The standard launcher applies the study migration on startup. Open [AI Study Assistant](http://127.0.0.1:3000/study) under Workspace.
+2. If disconnected, choose **Connect ChatGPT**, follow the sign-in link, then return and choose **Check connection**. Existing ChatGPT usage limits apply. The workspace can run only one inference at a time.
+3. Type a topic such as “React hooks and state”. Choose a level and English or Filipino. Select notes, a quiz, or both. Practical examples can include code. Choose 5 or 10 questions and optionally turn off explanations.
+4. **Generate study materials** sends the topic and settings to ChatGPT. Avoid personal details. Review important claims and answers against course materials. If generation fails, try a narrower topic or five questions. The library saves complete lessons automatically.
+5. Choose **Start quiz**, select one answer per question and choose **Check answers**. Revisit missed concepts using **Practice missed questions** or **Retake full quiz**. Practice counts as an attempt while the library score reflects the latest full quiz. The lesson shows the most recent review and up to 20 recent scores.
+
+The local app must stay running to open saved lessons and grade quizzes. ChatGPT can be disconnected for these actions. No CV, job source, Gmail account or browser extension is needed.
+
 ## Optional providers
 
 Create an ignored root `.env.local` file only when you need overrides. Keep its permissions restricted.

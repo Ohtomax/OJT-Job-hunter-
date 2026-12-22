@@ -313,4 +313,6 @@ See the [approved recovery plan](BOARD_RATE_LIMIT_PLAN.md).
 [Approved design](superpowers/specs/2026-12-22-study-design.md) and [implementation plan](superpowers/plans/2026-12-22-study.md).
 
 - [x] STUDY-01 Validate topic generation and persist private lessons, grading and attempt history with isolated database tests. All 59 migrations and four study tests passed on PostgreSQL 17 with simulated inference, including concurrent replay and a foreign candidate.
-- [ ] STUDY-02 Verify local generation, examples, interactive quizzes, feedback, library, progress and retakes in Chrome with simulated ChatGPT.
+- [x] STUDY-02 Verify local generation, examples, interactive quizzes, feedback, library, progress and retakes in Chrome with simulated ChatGPT.
+
+**Study verification, December 22.** Three browser cases and the navigation regression passed. A separate built-client check in headless Chrome used Express, PostgreSQL 17, simulated ChatGPT and fixture Gmail. A full 9/10 score remained 90% after a disconnected reload and 1/1 practice. Pagination and 20-score history were checked with 13 additional lessons and 21 attempts. Client and server type checks and builds passed. The normal workspace migration and live provider output remain unverified.

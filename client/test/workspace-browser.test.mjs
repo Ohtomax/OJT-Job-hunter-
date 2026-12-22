@@ -10,7 +10,8 @@ test("workspace navigation adapts to mobile and restores keyboard focus", browse
   await page.goto("/profile");
   const navigation = page.getByRole("navigation", { name: "Workspace" });
   await navigation.waitFor();
-  assert.equal(await navigation.getByRole("link").count(), 13);
+  assert.equal(await navigation.getByRole("link").count(), 14);
+  assert.equal(await navigation.getByRole("link", { name: "AI Study Assistant" }).getAttribute("href"), "/study");
   assert.equal(await navigation.getByRole("link", { name: "AI job search" }).getAttribute("href"), "/job-search");
   assert.ok((await navigation.boundingBox()).width < 320);
   await page.getByRole("button", { name: "Collapse sidebar" }).press("Enter");

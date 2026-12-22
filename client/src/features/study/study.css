@@ -1,0 +1,55 @@
+.study-layout, .study-stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.35rem;
+  align-items: start;
+}
+.study-fields { padding: 0; border: 0; gap: 1.35rem; }
+.study-options { display: grid; gap: 1rem; }
+.study-options .choice:has(:disabled) { color: var(--muted); }
+.study-row {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  padding-block: 1rem;
+  border-top: 1px solid var(--line);
+}
+.study-row > span:first-child { min-width: 0; flex: 1; }
+.study-row small { display: block; margin-top: 0.2rem; }
+.study-row:hover strong { color: var(--accent); }
+.study-row .health { flex: none; font-size: 0.78rem; }
+.study-row:last-child { padding-bottom: 0; }
+.study-score { background: var(--accent-light); padding: 1.1rem; border-radius: 0.8rem; }
+.study-score strong { font-size: 1.5rem; color: var(--accent); }
+.study-score p { margin-top: 0.25rem; }
+.study-section + .study-section { border-top: 1px solid var(--line); margin-top: 1.4rem; }
+.study-section { padding-top: 1.35rem; }
+.study-section:first-of-type { padding-top: 0; }
+.study-score + .study-section { padding-top: 1.35rem; }
+.study-section h3 { margin: 0.75rem 0; }
+.study-section p, .study-section pre, .study-question .choice { white-space: pre-wrap; }
+.study-section pre {
+  background: #192640;
+  color: #e1edff;
+  padding: 1.15rem;
+  border-radius: 0.7rem;
+  font: 0.9rem/1.65 ui-monospace, monospace;
+  margin: 1rem 0 0;
+}
+.study > .panel { max-width: 54rem; margin-inline: auto; }
+.study-progress { display: flex; align-items: center; gap: 1rem; font-size: 0.9rem; }
+.study-progress progress { flex: 1; min-width: 0; }
+.study-question { gap: 0.45rem; }
+.study-question legend { max-width: 100%; }
+.study-question .choice { padding: 0.7rem; border-radius: 0.6rem; cursor: pointer; }
+.study-question .choice:hover { background: var(--surface); }
+.study-question .choice:has(:checked) { background: var(--accent-light); color: var(--accent); }
+@media (min-width: 40rem) {
+  .study-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .study-options.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (min-width: 74rem) {
+  .study-layout { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); }
+  .study-layout.reading { grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); }
+  .study-layout.reading aside { grid-area: 1 / 2; }
+}

@@ -14,6 +14,7 @@ const groups: { title: string; links: Destination[] }[] = [
   { title: "Workspace", links: [
     { path: "/dashboard", title: "Dashboard", icon: "dashboard", local: true },
     { path: "/profile", title: "Profile & CV", icon: "user" },
+    { path: "/study", title: "AI Study Assistant", icon: "book", local: true },
     { path: "/documents", title: "OJT Documents", icon: "documents" },
   ] },
   { title: "Job Hunter", links: [
