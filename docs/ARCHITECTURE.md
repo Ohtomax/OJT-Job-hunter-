@@ -198,3 +198,7 @@ The [Phase 2 exception](PHASE_2_JOB_ASSISTANT.md) adds an optional local cover l
 ### Overnight Agent
 
 The loopback API coordinates [Overnight Agent](OVERNIGHT_AGENT.md) with a durable PostgreSQL journal. The existing workers still own acquisition, scheduling, source permissions and request budgets. A run references selected source revisions and current job or lead decisions. Only the API process holds approved résumé excerpts and calls the existing ChatGPT client. The journal cannot renew AI sharing after a restart. The run capability has no connection to application creation, dispatch, portal automation or bidding.
+
+## Local study module
+
+The /study React page uses candidate requests and the shared ChatGPT controls. Its Express routes are mounted only in local mode. One generation uses the existing bounded text integration with lesson settings only. Study reads and grading use owner transactions without provider access. No CV, mail, applications, browser or discovery workers participate.

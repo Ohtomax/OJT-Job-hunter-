@@ -359,3 +359,7 @@ The local API retains one `discovery_job_assessments` result per owner and match
 ### Direct board provider cooldown
 
 `discovery_sources.provider_cooldown_until` and `provider_throttle_streak` retain the HTTP 429 delay for registered direct PH board sources across run history, source edits, and worker restarts. Only the leased discovery runtime can set these values from current 429 diagnostics. A clean direct scan clears prior throttling. A rate-limited terminal run retains its stage, HTTP status, accepted and duplicate counts and `next_retry_at` as the earliest future check. Source revision and hard permission suspensions remain independent guards.
+
+## Study materials
+
+Migration 20261222000100 adds app.study_lessons (owner, lesson, immutable settings and validated JSON material) and app.study_attempts (owner, lesson, attempt, optional source attempt, question indices, answers and correct count). Composite keys keep practice within one lesson. Both tables force RLS matching the candidate subject and current workspace. The API can select and insert only. Rows remain local for the workspace lifetime and cascade on owner deletion.

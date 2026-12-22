@@ -403,3 +403,7 @@ The owner [links a workspace tab](LOCAL_WORKSPACE.md#selected-job-in-chrome), op
 2. The journal admits a bounded cycle. Existing source workers and Mail intake keep their own permissions and timing. The cycle records current normalized matches and can include scoped unverified alerts in its report. An optional AI call prioritizes existing opportunities, then assesses eligible items without controlling a personal browser tab.
 3. A verified recommendation can become a local letter or a separate freelance suggestion. Unsupported screening questions remain for the user. Review the result in the workspace and use the selected-job extension only for an explicitly released letter.
 4. The run records pause, stop, partial work and completed cycles. A restart requires AI confirmation again. At the end, review the report, source outcomes and current drafts. See [the full contract](OVERNIGHT_AGENT.md).
+
+## Study sessions
+
+Generate sends the confirmed topic and settings once through the shared ChatGPT connection. Validation precedes the insert and no database transaction spans inference. Failure leaves prior lessons intact. A saved quiz can run without ChatGPT. The server grades the entire quiz or the previous attempt’s missed indices, records the attempt once and returns the review. Identical retries reuse the result. Practice records never overwrite full scores.

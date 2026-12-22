@@ -332,3 +332,13 @@ Local workspaces offer `GET /overnight` with optional `run` ID, `POST /overnight
 ### Direct job board rate limiting
 
 A direct HTTP 429 closes the current scan and establishes a persisted source cooldown. Already validated observations can commit as a partial result. If none can be saved, the result is a rate-limited failure. The source and run read APIs expose the last accepted count and next eligible time. A 429 grants no additional source authority and does not retry any requests in the same scan. Existing permission blocks, matching rules and dispatch boundaries continue to apply.
+
+## AI Study Assistant
+
+The [approved design](superpowers/specs/2026-12-22-study-design.md) covers the standalone local /study page. All routes below are relative to /api/v1.
+
+- POST /study requires topic, difficulty, language, notes, examples, count (0, 5 or 10), explanations and consent=true. Zero disables the quiz. Examples require notes. Explanations require a quiz. At least one of notes and quiz is required. Return 201 with the saved id after validating plain text, unique prompts and choices, both question types and answer bounds.
+- GET /study?page=1 returns up to 12 recent lesson summaries in items and a more flag. Each has id, settings, date, attempts and fullScore (latest full percentage or null).
+- GET /study/:id returns settings, sections, questions without keys, up to 20 history entries and latest graded review or null.
+- POST /study/:id/attempts takes a fresh UUID id, ordered zero-based answers and optional practiceFrom attempt UUID. The server derives the question list. Return the id, date, practice flag, correct and total counts, missed indices and review with selected and correct choices and explanations.
+- Invalid inputs return 422, missing lessons or attempts 404, a conflicting replay or disconnected session 409 and malformed AI content 502. Existing admission and ChatGPT limits apply.

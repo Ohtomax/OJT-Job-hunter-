@@ -38,6 +38,7 @@ import { mountSelectedPosting } from "../modules/job-ai/selected-posting.js";
 import { mountJobAi } from "../modules/job-ai/job-ai-router.js";
 import { createDiscoveryAgent, mountDiscoveryAgent } from "../modules/job-ai/discovery-agent.js";
 import { discoveryStore } from "../modules/job-ai/discovery-store.js";
+import { mountStudy } from "../modules/study/router.js";
 import { createOvernightAgent, mountOvernightAgent } from "../modules/overnight/agent.js";
 import { createPortalAssist, mountPortalAssist } from "../modules/applications/portal-assist.js";
 
@@ -93,6 +94,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
     discoveryStore(pool,local.workspaceId,!!local.mailAlerts), !!local.discoveryRestoreHold);
   const overnight = local && createOvernightAgent(pool,local.workspaceId,chatgptPlan,!!local.discoveryRestoreHold,!!local.mailAlerts);
   if (local) {
+    mountStudy(candidate, pool, chatgptPlan);
     if (overnight) {
       mountOvernightAgent(candidate,overnight);
       if (local.overnightBackground) overnight.schedule();
@@ -125,7 +127,7 @@ export function createApp({ pool, authenticate, rateStore, webOrigin, trustedPro
   if (local) {
     app.use("/assets", express.static(join(local.frontend, "assets"), { immutable: true, maxAge: "1y", index: false }));
     app.get(["/", "/profile", "/documents", "/settings/connections", "/rules", "/approval", "/portal", "/tracker",
-      "/dashboard", "/job-search", "/automation", "/sources", "/freelancer", "/facebook"],
+      "/dashboard", "/job-search", "/study", "/automation", "/sources", "/freelancer", "/facebook"],
       (_request, response, next) => {
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("Content-Security-Policy", [

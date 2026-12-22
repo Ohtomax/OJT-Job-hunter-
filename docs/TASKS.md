@@ -307,3 +307,10 @@ See the [approved recovery plan](BOARD_RATE_LIMIT_PLAN.md).
 - [ ] **BOARD-429-04** Observe a permitted real source cycle after applying the new migration. Keep the prior LinkedIn and JobStreet live acceptance gates open.
 
 **Local evidence · 19 December 2026.** 40 focused checks passed without skips, including the simulated 429, valid partial results, restart and cadence guards, a prequeued read denied during cooldown, the run history UI, and the Overnight Agent regression. All 58 migrations applied in the isolated PostgreSQL fixture. Discovery controls, retention and hard board suspension SQL checks passed. The migration preserved the provider wait from a pre-upgrade fixture run. Workspace builds and TypeScript checks passed. The repository has no lint script. No live board read or app restart was initiated for verification.
+
+## AI Study Assistant
+
+[Approved design](superpowers/specs/2026-12-22-study-design.md) and [implementation plan](superpowers/plans/2026-12-22-study.md).
+
+- [x] STUDY-01 Validate topic generation and persist private lessons, grading and attempt history with isolated database tests. All 59 migrations and four study tests passed on PostgreSQL 17 with simulated inference, including concurrent replay and a foreign candidate.
+- [ ] STUDY-02 Verify local generation, examples, interactive quizzes, feedback, library, progress and retakes in Chrome with simulated ChatGPT.
